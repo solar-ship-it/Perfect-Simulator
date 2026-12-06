@@ -1,0 +1,506 @@
+package com.example.ui.canvas
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.domain.model.*
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class SymbolRenderState(
+    val isConducting: Boolean = false,
+    val isTrippedOrFault: Boolean = false,
+    val isSwitchClosed: Boolean = true,
+    val ledIntensity: Float = 0f, // 0..1
+    val rotorAngleDeg: Float = 0f,
+    val logicStateHigh: Boolean? = null,
+    val liveReadout: String? = null
+)
+
+/**
+ * Draws standardized IEC 60617 or ANSI/IEEE schematic symbols centered at (0,0) in grid units.
+ */
+object SchematicSymbolRenderer {
+
+    fun DrawScope.drawComponentSymbol(
+        spec: ComponentSpec,
+        placed: PlacedComponent,
+        gridPx: Float,
+        standard: SymbolStandard,
+        strokeColor: Color,
+        accentColor: Color,
+        faultColor: Color,
+        activeColor: Color,
+        renderState: SymbolRenderState,
+        textMeasurer: TextMeasurer? = null
+    ) {
+        val strokeWidth = (2.1f).coerceAtLeast(gridPx * 0.085f)
+        val effectiveColor = when {
+            renderState.isTrippedOrFault -> faultColor
+            placed.customColorArgb != null -> Color(placed.customColorArgb)
+            else -> strokeColor
+        }
+
+        withTransform({
+            rotate(placed.rotationDeg, pivot = Offset.Zero)
+            scale(
+                scaleX = if (placed.mirrorX) -1f else 1f,
+                scaleY = if (placed.mirrorY) -1f else 1f,
+                pivot = Offset.Zero
+            )
+        }) {
+            val u = gridPx
+            val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+            // Draw terminal leads from pin positions toward body
+            spec.pins.forEach { pin ->
+                val px = pin.localX * u
+                val py = pin.localY * u
+                val leadTargetX = when {
+                    pin.localX <= -1.5f -> -0.9f * u
+                    pin.localX >= 1.5f -> 0.9f * u
+                    else -> px
+                }
+                val leadTargetY = when {
+                    pin.localY <= -1.5f -> -0.9f * u
+                    pin.localY >= 1.5f -> 0.9f * u
+                    else -> py
+                }
+                if (spec.symbolShape != SymbolShape.JUNCTION && spec.symbolShape != SymbolShape.WIRE_LABEL) {
+                    drawLine(effectiveColor, Offset(px, py), Offset(leadTargetX, leadTargetY), strokeWidth)
+                }
+            }
+
+            when (spec.symbolShape) {
+                SymbolShape.RESISTOR, SymbolShape.VAR_RESISTOR, SymbolShape.THERMISTOR_LDR, SymbolShape.MOV -> {
+                    if (standard == SymbolStandard.IEC) {
+                        drawRect(
+                            color = effectiveColor,
+                            topLeft = Offset(-0.9f * u, -0.35f * u),
+                            size = Size(1.8f * u, 0.7f * u),
+                            style = stroke
+                        )
+                    } else {
+                        val path = Path().apply {
+                            moveTo(-0.9f * u, 0f)
+                            lineTo(-0.7f * u, -0.36f * u)
+                            lineTo(-0.42f * u, 0.36f * u)
+                            lineTo(-0.14f * u, -0.36f * u)
+                            lineTo(0.14f * u, 0.36f * u)
+                            lineTo(0.42f * u, -0.36f * u)
+                            lineTo(0.7f * u, 0.36f * u)
+                            lineTo(0.9f * u, 0f)
+                        }
+                        drawPath(path, effectiveColor, style = stroke)
+                    }
+                    if (spec.symbolShape == SymbolShape.VAR_RESISTOR || spec.symbolShape == SymbolShape.THERMISTOR_LDR) {
+                        drawLine(accentColor, Offset(-0.7f * u, 0.65f * u), Offset(0.7f * u, -0.65f * u), strokeWidth)
+                        drawLine(accentColor, Offset(0.7f * u, -0.65f * u), Offset(0.45f * u, -0.65f * u), strokeWidth)
+                        drawLine(accentColor, Offset(0.7f * u, -0.65f * u), Offset(0.7f * u, -0.4f * u), strokeWidth)
+                    }
+                    if (spec.symbolShape == SymbolShape.MOV) {
+                        drawLine(accentColor, Offset(-0.7f * u, -0.6f * u), Offset(0.7f * u, 0.6f * u), strokeWidth)
+                    }
+                }
+
+                SymbolShape.POTENTIOMETER -> {
+                    drawRect(effectiveColor, Offset(-0.9f * u, -0.32f * u), Size(1.8f * u, 0.64f * u), style = stroke)
+                    val wiperRatio = (placed.getParam("wiperPos", 50.0) / 100.0).toFloat().coerceIn(0.05f, 0.95f)
+                    val wx = (-0.8f + wiperRatio * 1.6f) * u
+                    drawLine(accentColor, Offset(0f, -1.0f * u), Offset(wx, -0.32f * u), strokeWidth)
+                    drawCircle(accentColor, radius = strokeWidth * 1.4f, center = Offset(wx, -0.35f * u))
+                }
+
+                SymbolShape.CAPACITOR, SymbolShape.POLARIZED_CAP -> {
+                    drawLine(effectiveColor, Offset(-0.9f * u, 0f), Offset(-0.18f * u, 0f), strokeWidth)
+                    drawLine(effectiveColor, Offset(0.18f * u, 0f), Offset(0.9f * u, 0f), strokeWidth)
+                    drawLine(effectiveColor, Offset(-0.18f * u, -0.65f * u), Offset(-0.18f * u, 0.65f * u), strokeWidth * 1.3f)
+                    if (spec.symbolShape == SymbolShape.POLARIZED_CAP) {
+                        val arcPath = Path().apply {
+                            moveTo(0.32f * u, -0.65f * u)
+                            quadraticTo(0.06f * u, 0f, 0.32f * u, 0.65f * u)
+                        }
+                        drawPath(arcPath, effectiveColor, style = stroke)
+                        // Plus sign on left
+                        drawLine(accentColor, Offset(-0.65f * u, -0.45f * u), Offset(-0.45f * u, -0.45f * u), strokeWidth * 0.8f)
+                        drawLine(accentColor, Offset(-0.55f * u, -0.55f * u), Offset(-0.55f * u, -0.35f * u), strokeWidth * 0.8f)
+                    } else {
+                        drawLine(effectiveColor, Offset(0.18f * u, -0.65f * u), Offset(0.18f * u, 0.65f * u), strokeWidth * 1.3f)
+                    }
+                }
+
+                SymbolShape.INDUCTOR -> {
+                    val path = Path().apply {
+                        moveTo(-0.9f * u, 0f)
+                        for (i in 0 until 4) {
+                            val startX = (-0.9f + i * 0.45f) * u
+                            val midX = startX + 0.225f * u
+                            val endX = startX + 0.45f * u
+                            quadraticTo(midX, -0.65f * u, endX, 0f)
+                        }
+                    }
+                    drawPath(path, effectiveColor, style = stroke)
+                }
+
+                SymbolShape.TRANSFORMER, SymbolShape.AUTOTRANSFORMER -> {
+                    // Primary coils on left, core bars in center, secondary coils on right
+                    for (i in 0 until 3) {
+                        val cy = (-0.6f + i * 0.6f) * u
+                        drawArc(effectiveColor, -90f, 180f, false, Offset(-0.85f * u, cy - 0.3f * u), Size(0.55f * u, 0.6f * u), style = stroke)
+                        drawArc(effectiveColor, 90f, 180f, false, Offset(0.3f * u, cy - 0.3f * u), Size(0.55f * u, 0.6f * u), style = stroke)
+                    }
+                    drawLine(accentColor, Offset(-0.1f * u, -0.8f * u), Offset(-0.1f * u, 0.8f * u), strokeWidth)
+                    drawLine(accentColor, Offset(0.1f * u, -0.8f * u), Offset(0.1f * u, 0.8f * u), strokeWidth)
+                }
+
+                SymbolShape.FUSE -> {
+                    drawRect(effectiveColor, Offset(-0.8f * u, -0.3f * u), Size(1.6f * u, 0.6f * u), style = stroke)
+                    if (!renderState.isTrippedOrFault) {
+                        drawLine(effectiveColor, Offset(-0.9f * u, 0f), Offset(0.9f * u, 0f), strokeWidth)
+                    } else {
+                        drawLine(faultColor, Offset(-0.9f * u, 0f), Offset(-0.25f * u, -0.15f * u), strokeWidth)
+                        drawLine(faultColor, Offset(0.25f * u, 0.15f * u), Offset(0.9f * u, 0f), strokeWidth)
+                    }
+                }
+
+                SymbolShape.SWITCH, SymbolShape.PUSH_BUTTON, SymbolShape.BREAKER, SymbolShape.PROTECTION_BREAKER -> {
+                    drawCircle(effectiveColor, strokeWidth * 1.4f, Offset(-0.8f * u, 0f))
+                    drawCircle(effectiveColor, strokeWidth * 1.4f, Offset(0.8f * u, 0f))
+                    val bladeColor = if (renderState.isTrippedOrFault) faultColor else if (renderState.isSwitchClosed) activeColor else effectiveColor
+                    if (renderState.isSwitchClosed && !renderState.isTrippedOrFault) {
+                        drawLine(bladeColor, Offset(-0.8f * u, 0f), Offset(0.8f * u, 0f), strokeWidth * 1.2f)
+                    } else {
+                        drawLine(bladeColor, Offset(-0.8f * u, 0f), Offset(0.65f * u, -0.65f * u), strokeWidth * 1.2f)
+                    }
+                    if (spec.symbolShape == SymbolShape.BREAKER || spec.symbolShape == SymbolShape.PROTECTION_BREAKER) {
+                        drawRect(effectiveColor.copy(alpha = 0.5f), Offset(-0.5f * u, -0.75f * u), Size(1.0f * u, 1.1f * u), style = stroke)
+                    }
+                }
+
+                SymbolShape.RELAY -> {
+                    drawRect(effectiveColor, Offset(-0.9f * u, -0.9f * u), Size(1.8f * u, 1.8f * u), style = stroke)
+                    // Coil on left
+                    val coilColor = if (renderState.isConducting) activeColor else effectiveColor
+                    drawRect(coilColor, Offset(-0.7f * u, -0.45f * u), Size(0.55f * u, 0.9f * u), style = stroke)
+                    drawLine(coilColor, Offset(-0.7f * u, 0.45f * u), Offset(-0.15f * u, -0.45f * u), strokeWidth * 0.8f)
+                    // Contact on right
+                    val contactEnd = if (renderState.isConducting) Offset(0.7f * u, -0.45f * u) else Offset(0.4f * u, -0.1f * u)
+                    drawLine(activeColor, Offset(0.7f * u, 0.45f * u), contactEnd, strokeWidth)
+                }
+
+                SymbolShape.GROUND, SymbolShape.EARTH, SymbolShape.NEUTRAL -> {
+                    drawLine(effectiveColor, Offset(0f, -1f * u), Offset(0f, 0f), strokeWidth)
+                    drawLine(effectiveColor, Offset(-0.65f * u, 0f), Offset(0.65f * u, 0f), strokeWidth * 1.2f)
+                    drawLine(effectiveColor, Offset(-0.42f * u, 0.3f * u), Offset(0.42f * u, 0.3f * u), strokeWidth * 1.1f)
+                    drawLine(effectiveColor, Offset(-0.18f * u, 0.6f * u), Offset(0.18f * u, 0.6f * u), strokeWidth)
+                }
+
+                SymbolShape.JUNCTION -> {
+                    drawCircle(activeColor, radius = strokeWidth * 2.2f, center = Offset.Zero)
+                }
+
+                SymbolShape.TERMINAL_BLOCK -> {
+                    drawRect(effectiveColor, Offset(-0.85f * u, -0.45f * u), Size(1.7f * u, 0.9f * u), style = stroke)
+                    drawCircle(accentColor, strokeWidth * 1.6f, Offset(-0.4f * u, 0f), style = stroke)
+                    drawCircle(accentColor, strokeWidth * 1.6f, Offset(0.4f * u, 0f), style = stroke)
+                }
+
+                SymbolShape.DC_SOURCE, SymbolShape.BATTERY -> {
+                    drawCircle(effectiveColor, radius = 0.9f * u, center = Offset.Zero, style = stroke)
+                    // + and - bars
+                    drawLine(accentColor, Offset(-0.4f * u, -0.25f * u), Offset(0.4f * u, -0.25f * u), strokeWidth * 1.2f)
+                    drawLine(effectiveColor, Offset(-0.22f * u, 0.25f * u), Offset(0.22f * u, 0.25f * u), strokeWidth * 1.6f)
+                    drawLine(accentColor, Offset(-0.15f * u, -0.58f * u), Offset(0.15f * u, -0.58f * u), strokeWidth * 0.9f)
+                    drawLine(accentColor, Offset(0f, -0.73f * u), Offset(0f, -0.43f * u), strokeWidth * 0.9f)
+                }
+
+                SymbolShape.AC_SOURCE, SymbolShape.THREE_PHASE_SOURCE, SymbolShape.WAVE_GEN, SymbolShape.OSCILLATOR -> {
+                    drawCircle(effectiveColor, radius = 0.9f * u, center = Offset.Zero, style = stroke)
+                    val wavePath = Path().apply {
+                        moveTo(-0.55f * u, 0f)
+                        cubicTo(-0.3f * u, -0.55f * u, -0.05f * u, -0.55f * u, 0f, 0f)
+                        cubicTo(0.05f * u, 0.55f * u, 0.3f * u, 0.55f * u, 0.55f * u, 0f)
+                    }
+                    drawPath(wavePath, accentColor, style = stroke)
+                }
+
+                SymbolShape.CURRENT_SOURCE -> {
+                    drawCircle(effectiveColor, radius = 0.9f * u, center = Offset.Zero, style = stroke)
+                    drawLine(accentColor, Offset(0f, 0.5f * u), Offset(0f, -0.5f * u), strokeWidth)
+                    drawLine(accentColor, Offset(0f, -0.5f * u), Offset(-0.25f * u, -0.2f * u), strokeWidth)
+                    drawLine(accentColor, Offset(0f, -0.5f * u), Offset(0.25f * u, -0.2f * u), strokeWidth)
+                }
+
+                SymbolShape.CONTROLLED_SOURCE -> {
+                    val diamond = Path().apply {
+                        moveTo(0f, -0.95f * u)
+                        lineTo(0.95f * u, 0f)
+                        lineTo(0f, 0.95f * u)
+                        lineTo(-0.95f * u, 0f)
+                        close()
+                    }
+                    drawPath(diamond, effectiveColor, style = stroke)
+                    drawCircle(accentColor, strokeWidth * 1.5f, Offset.Zero)
+                }
+
+                SymbolShape.SOLAR_PV -> {
+                    drawRect(effectiveColor, Offset(-0.9f * u, -0.8f * u), Size(1.8f * u, 1.6f * u), style = stroke)
+                    drawLine(accentColor, Offset(-0.9f * u, 0f), Offset(0.9f * u, 0f), strokeWidth * 0.8f)
+                    drawLine(accentColor, Offset(0f, -0.8f * u), Offset(0f, 0.8f * u), strokeWidth * 0.8f)
+                    drawLine(Color(0xFFFACC15), Offset(-1.2f * u, -1.1f * u), Offset(-0.7f * u, -0.6f * u), strokeWidth)
+                    drawLine(Color(0xFFFACC15), Offset(-0.7f * u, -1.25f * u), Offset(-0.25f * u, -0.8f * u), strokeWidth)
+                }
+
+                SymbolShape.DIODE, SymbolShape.ZENER, SymbolShape.SCHOTTKY, SymbolShape.LED, SymbolShape.PHOTODIODE, SymbolShape.DIAC -> {
+                    val diodeColor = if (renderState.isConducting) activeColor else effectiveColor
+                    if (spec.symbolShape == SymbolShape.LED && renderState.ledIntensity > 0.05f) {
+                        val glowColor = when (placed.getStringParam("color", "Green")) {
+                            "Red" -> Color(0xFFFF3B5C)
+                            "Blue" -> Color(0xFF38BDF8)
+                            "Amber" -> Color(0xFFFBBF24)
+                            "White" -> Color(0xFFF8FAFC)
+                            else -> Color(0xFF34D399)
+                        }
+                        drawCircle(glowColor.copy(alpha = (0.25f + 0.55f * renderState.ledIntensity).coerceIn(0f, 0.85f)), radius = 1.05f * u, center = Offset.Zero)
+                    }
+                    val tri = Path().apply {
+                        moveTo(-0.45f * u, -0.5f * u)
+                        lineTo(0.45f * u, 0f)
+                        lineTo(-0.45f * u, 0.5f * u)
+                        close()
+                    }
+                    drawPath(tri, diodeColor, style = stroke)
+                    drawLine(diodeColor, Offset(0.45f * u, -0.55f * u), Offset(0.45f * u, 0.55f * u), strokeWidth * 1.2f)
+                    if (spec.symbolShape == SymbolShape.ZENER) {
+                        drawLine(diodeColor, Offset(0.45f * u, -0.55f * u), Offset(0.7f * u, -0.7f * u), strokeWidth)
+                        drawLine(diodeColor, Offset(0.45f * u, 0.55f * u), Offset(0.2f * u, 0.7f * u), strokeWidth)
+                    } else if (spec.symbolShape == SymbolShape.SCHOTTKY) {
+                        drawLine(diodeColor, Offset(0.45f * u, -0.55f * u), Offset(0.68f * u, -0.55f * u), strokeWidth)
+                        drawLine(diodeColor, Offset(0.68f * u, -0.55f * u), Offset(0.68f * u, -0.35f * u), strokeWidth)
+                        drawLine(diodeColor, Offset(0.45f * u, 0.55f * u), Offset(0.22f * u, 0.55f * u), strokeWidth)
+                        drawLine(diodeColor, Offset(0.22f * u, 0.55f * u), Offset(0.22f * u, 0.35f * u), strokeWidth)
+                    } else if (spec.symbolShape == SymbolShape.LED) {
+                        drawLine(accentColor, Offset(0.1f * u, -0.7f * u), Offset(0.55f * u, -1.1f * u), strokeWidth * 0.9f)
+                        drawLine(accentColor, Offset(0.45f * u, -0.6f * u), Offset(0.9f * u, -1.0f * u), strokeWidth * 0.9f)
+                    }
+                }
+
+                SymbolShape.SCR, SymbolShape.TRIAC -> {
+                    val thyColor = if (renderState.isConducting) activeColor else effectiveColor
+                    val tri = Path().apply {
+                        moveTo(-0.45f * u, -0.45f * u)
+                        lineTo(0.45f * u, 0f)
+                        lineTo(-0.45f * u, 0.45f * u)
+                        close()
+                    }
+                    drawPath(tri, thyColor, style = stroke)
+                    drawLine(thyColor, Offset(0.45f * u, -0.5f * u), Offset(0.45f * u, 0.5f * u), strokeWidth)
+                    drawLine(accentColor, Offset(0f, 1.0f * u), Offset(0.35f * u, 0.2f * u), strokeWidth)
+                }
+
+                SymbolShape.BRIDGE_RECTIFIER -> {
+                    val diamond = Path().apply {
+                        moveTo(0f, -0.95f * u)
+                        lineTo(0.95f * u, 0f)
+                        lineTo(0f, 0.95f * u)
+                        lineTo(-0.95f * u, 0f)
+                        close()
+                    }
+                    drawPath(diamond, effectiveColor, style = stroke)
+                    drawLine(accentColor, Offset(-0.35f * u, 0f), Offset(0.35f * u, 0f), strokeWidth)
+                }
+
+                SymbolShape.BJT_NPN, SymbolShape.BJT_PNP -> {
+                    val trColor = if (renderState.isConducting) activeColor else effectiveColor
+                    drawCircle(trColor.copy(alpha = 0.55f), 0.92f * u, Offset.Zero, style = stroke)
+                    drawLine(trColor, Offset(-0.35f * u, -0.55f * u), Offset(-0.35f * u, 0.55f * u), strokeWidth * 1.4f)
+                    drawLine(trColor, Offset(-0.9f * u, 0f), Offset(-0.35f * u, 0f), strokeWidth)
+                    drawLine(trColor, Offset(-0.35f * u, -0.25f * u), Offset(0.85f * u, -0.9f * u), strokeWidth)
+                    drawLine(trColor, Offset(-0.35f * u, 0.25f * u), Offset(0.85f * u, 0.9f * u), strokeWidth)
+                    drawCircle(accentColor, strokeWidth * 1.3f, Offset(0.45f * u, 0.62f * u))
+                }
+
+                SymbolShape.MOSFET_N, SymbolShape.MOSFET_P, SymbolShape.IGBT, SymbolShape.JFET -> {
+                    val fetColor = if (renderState.isConducting) activeColor else effectiveColor
+                    drawCircle(fetColor.copy(alpha = 0.55f), 0.92f * u, Offset.Zero, style = stroke)
+                    // Insulated gate bar
+                    drawLine(fetColor, Offset(-0.45f * u, -0.55f * u), Offset(-0.45f * u, 0.55f * u), strokeWidth * 1.2f)
+                    drawLine(fetColor, Offset(-0.9f * u, 0.45f * u), Offset(-0.45f * u, 0.45f * u), strokeWidth)
+                    // Broken channel segments
+                    for (seg in listOf(-0.5f, 0f, 0.5f)) {
+                        drawLine(fetColor, Offset(-0.22f * u, (seg - 0.14f) * u), Offset(-0.22f * u, (seg + 0.14f) * u), strokeWidth * 1.3f)
+                    }
+                    drawLine(fetColor, Offset(-0.22f * u, -0.5f * u), Offset(0.85f * u, -0.9f * u), strokeWidth)
+                    drawLine(fetColor, Offset(-0.22f * u, 0.5f * u), Offset(0.85f * u, 0.9f * u), strokeWidth)
+                    drawLine(accentColor, Offset(-0.22f * u, 0f), Offset(0.55f * u, 0f), strokeWidth)
+                }
+
+                SymbolShape.OPAMP, SymbolShape.COMPARATOR -> {
+                    val tri = Path().apply {
+                        moveTo(-0.9f * u, -0.95f * u)
+                        lineTo(0.95f * u, 0f)
+                        lineTo(-0.9f * u, 0.95f * u)
+                        close()
+                    }
+                    drawPath(tri, effectiveColor, style = stroke)
+                    // + and - signs
+                    drawLine(accentColor, Offset(-0.7f * u, -0.45f * u), Offset(-0.42f * u, -0.45f * u), strokeWidth * 0.9f)
+                    drawLine(accentColor, Offset(-0.56f * u, -0.59f * u), Offset(-0.56f * u, -0.31f * u), strokeWidth * 0.9f)
+                    drawLine(effectiveColor, Offset(-0.7f * u, 0.45f * u), Offset(-0.42f * u, 0.45f * u), strokeWidth * 0.9f)
+                }
+
+                SymbolShape.GATE_AND, SymbolShape.GATE_NAND -> {
+                    val path = Path().apply {
+                        moveTo(-0.85f * u, -0.75f * u)
+                        lineTo(0f, -0.75f * u)
+                        cubicTo(0.85f * u, -0.75f * u, 0.85f * u, 0.75f * u, 0f, 0.75f * u)
+                        lineTo(-0.85f * u, 0.75f * u)
+                        close()
+                    }
+                    val gateColor = if (renderState.logicStateHigh == true) activeColor else effectiveColor
+                    drawPath(path, gateColor, style = stroke)
+                    if (spec.symbolShape == SymbolShape.GATE_NAND) {
+                        drawCircle(gateColor, 0.16f * u, Offset(0.82f * u, 0f), style = stroke)
+                    }
+                }
+
+                SymbolShape.GATE_OR, SymbolShape.GATE_NOR, SymbolShape.GATE_XOR, SymbolShape.GATE_XNOR -> {
+                    val gateColor = if (renderState.logicStateHigh == true) activeColor else effectiveColor
+                    val path = Path().apply {
+                        moveTo(-0.85f * u, -0.75f * u)
+                        quadraticTo(-0.3f * u, 0f, -0.85f * u, 0.75f * u)
+                        quadraticTo(0.35f * u, 0.75f * u, 0.85f * u, 0f)
+                        quadraticTo(0.35f * u, -0.75f * u, -0.85f * u, -0.75f * u)
+                    }
+                    drawPath(path, gateColor, style = stroke)
+                    if (spec.symbolShape == SymbolShape.GATE_XOR || spec.symbolShape == SymbolShape.GATE_XNOR) {
+                        val arc = Path().apply {
+                            moveTo(-1.05f * u, -0.75f * u)
+                            quadraticTo(-0.5f * u, 0f, -1.05f * u, 0.75f * u)
+                        }
+                        drawPath(arc, accentColor, style = stroke)
+                    }
+                    if (spec.symbolShape == SymbolShape.GATE_NOR || spec.symbolShape == SymbolShape.GATE_XNOR) {
+                        drawCircle(gateColor, 0.16f * u, Offset(0.95f * u, 0f), style = stroke)
+                    }
+                }
+
+                SymbolShape.GATE_NOT, SymbolShape.BUFFER -> {
+                    val gateColor = if (renderState.logicStateHigh == true) activeColor else effectiveColor
+                    val tri = Path().apply {
+                        moveTo(-0.75f * u, -0.65f * u)
+                        lineTo(0.65f * u, 0f)
+                        lineTo(-0.75f * u, 0.65f * u)
+                        close()
+                    }
+                    drawPath(tri, gateColor, style = stroke)
+                    if (spec.symbolShape == SymbolShape.GATE_NOT) {
+                        drawCircle(gateColor, 0.16f * u, Offset(0.82f * u, 0f), style = stroke)
+                    }
+                }
+
+                SymbolShape.MOTOR_AC, SymbolShape.MOTOR_DC, SymbolShape.GENERATOR, SymbolShape.WIND_TURBINE -> {
+                    drawCircle(effectiveColor, 0.95f * u, Offset.Zero, style = stroke)
+                    val rotorRad = renderState.rotorAngleDeg * PI / 180.0
+                    val rx = (cos(rotorRad) * 0.65f * u).toFloat()
+                    val ry = (sin(rotorRad) * 0.65f * u).toFloat()
+                    val rotorColor = if (renderState.isConducting) activeColor else accentColor
+                    drawLine(rotorColor, Offset(-rx, -ry), Offset(rx, ry), strokeWidth * 1.2f)
+                    drawLine(rotorColor, Offset(ry, -rx), Offset(-ry, rx), strokeWidth * 1.2f)
+                    drawCircle(rotorColor, 0.25f * u, Offset.Zero)
+                }
+
+                SymbolShape.WIRE_LABEL, SymbolShape.OFF_PAGE_CONN -> {
+                    val tagPath = Path().apply {
+                        moveTo(-0.95f * u, 0f)
+                        lineTo(-0.4f * u, -0.45f * u)
+                        lineTo(0.95f * u, -0.45f * u)
+                        lineTo(0.95f * u, 0.45f * u)
+                        lineTo(-0.4f * u, 0.45f * u)
+                        close()
+                    }
+                    drawPath(tagPath, accentColor, style = stroke)
+                }
+
+                else -> {
+                    // IC / Converter / Instrument / Protection / Digital Block representation
+                    drawRoundRect(
+                        color = effectiveColor,
+                        topLeft = Offset(-0.95f * u, -0.85f * u),
+                        size = Size(1.9f * u, 1.7f * u),
+                        cornerRadius = CornerRadius(0.2f * u, 0.2f * u),
+                        style = stroke
+                    )
+                    // Internal symbol glyph hint
+                    when (spec.symbolShape) {
+                        SymbolShape.OSCILLOSCOPE, SymbolShape.SPECTRUM_ANALYZER, SymbolShape.LOGIC_ANALYZER -> {
+                            val scopePath = Path().apply {
+                                moveTo(-0.65f * u, 0.2f * u)
+                                lineTo(-0.35f * u, -0.35f * u)
+                                lineTo(0f, 0.35f * u)
+                                lineTo(0.35f * u, -0.35f * u)
+                                lineTo(0.65f * u, 0.1f * u)
+                            }
+                            drawPath(scopePath, activeColor, style = stroke)
+                        }
+                        SymbolShape.CONVERTER_DCDC, SymbolShape.CONVERTER_INVERTER, SymbolShape.CONVERTER_RECTIFIER, SymbolShape.VFD_CONTROLLER -> {
+                            drawLine(accentColor, Offset(-0.6f * u, 0.5f * u), Offset(0.6f * u, -0.5f * u), strokeWidth)
+                        }
+                        SymbolShape.CLOCK_GEN -> {
+                            val clk = Path().apply {
+                                moveTo(-0.6f * u, 0.3f * u)
+                                lineTo(-0.3f * u, 0.3f * u)
+                                lineTo(-0.3f * u, -0.3f * u)
+                                lineTo(0.15f * u, -0.3f * u)
+                                lineTo(0.15f * u, 0.3f * u)
+                                lineTo(0.55f * u, 0.3f * u)
+                            }
+                            drawPath(clk, activeColor, style = stroke)
+                        }
+                        else -> {
+                            drawCircle(accentColor.copy(alpha = 0.7f), 0.22f * u, Offset.Zero, style = stroke)
+                        }
+                    }
+                }
+            }
+
+            // Draw short tag inside IC blocks when textMeasurer is available
+            if (textMeasurer != null && spec.symbolShape in setOf(
+                    SymbolShape.TIMER_555, SymbolShape.REGULATOR, SymbolShape.FLIP_FLOP,
+                    SymbolShape.MUX_DEMUX, SymbolShape.ADDER_ALU, SymbolShape.COUNTER_REG,
+                    SymbolShape.MEMORY_MCU, SymbolShape.INSTRUMENT_METER, SymbolShape.ENERGY_METER,
+                    SymbolShape.PROTECTION_RELAY, SymbolShape.STARTER, SymbolShape.FILTER_BLOCK,
+                    SymbolShape.CONVERTER_DCDC, SymbolShape.CONVERTER_INVERTER, SymbolShape.CONVERTER_RECTIFIER,
+                    SymbolShape.VFD_CONTROLLER
+                )
+            ) {
+                val badge = spec.refPrefix.take(4)
+                val layout = textMeasurer.measure(
+                    text = badge,
+                    style = TextStyle(
+                        color = accentColor,
+                        fontSize = (u * 0.32f).coerceIn(7f, 13f).sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                drawText(
+                    layout,
+                    topLeft = Offset(-layout.size.width / 2f, -layout.size.height / 2f)
+                )
+            }
+        }
+    }
+}

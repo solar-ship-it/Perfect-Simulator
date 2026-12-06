@@ -1,0 +1,6 @@
+{
+  "name": "Perfect Simulator",
+  "description": "Professional electrical and electronics engineering schematic designer, multi-domain MNA circuit simulator, virtual oscilloscope, and engineering calculator suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,696 @@
+package com.example.ui.viewmodel
+
+import android.app.Application
+import android.content.Intent
+import androidx.compose.ui.geometry.Offset
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.db.AppDatabase
+import com.example.data.db.SimHistoryEntity
+import com.example.data.repository.ProjectRepository
+import com.example.data.settings.SettingsStore
+import com.example.data.settings.UserSettings
+import com.example.data.storage.ProjectSerialization
+import com.example.data.storage.ReportExporter
+import com.example.domain.model.*
+import com.example.domain.registry.CircuitTemplates
+import com.example.domain.registry.ComponentLibraryRegistry
+import com.example.simulation.*
+import com.example.ui.canvas.EditorToolMode
+import com.example.ui.theme.AppThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import kotlin.math.roundToInt
+
+enum class ExportFormat(val label: String, val mime: String) {
+    PDF("PDF Report", "application/pdf"),
+    CSV("CSV Waveforms", "text/csv"),
+    PNG("PNG Diagram", "image/png"),
+    PROJECT_JSON("Project (.psim.json)", "application/json")
+}
+
+data class SimulatorUiState(
+    val activeProject: CircuitProject = CircuitTemplates.rcLowPassFilter().copy(
+        id = UUID.randomUUID().toString(),
+        isTemplate = false
+    ),
+    val activeSheetId: String = "main",
+    val toolMode: EditorToolMode = EditorToolMode.SELECT_MOVE,
+    val selectedComponentIds: Set<String> = emptySet(),
+    val selectedWireId: String? = null,
+    val pendingWireStart: Pair<String, String>? = null,
+    val clipboardComponents: List<PlacedComponent> = emptyList(),
+    val zoomScale: Float = 1.0f,
+    val panOffset: Offset = Offset(40f, 40f),
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val simConfig: SimulationConfig = SimulationConfig(),
+    val simulationResult: SimulationResult? = null,
+    val isSimulating: Boolean = false,
+    val isAnimating: Boolean = false,
+    val animationSpeed: Float = 1.0f,
+    val animationFrameIndex: Int = 0,
+    val animationPhase: Float = 0f,
+    val drcIssues: List<DrcIssue> = emptyList(),
+    val statusBanner: String? = null,
+    val hasUnsavedChanges: Boolean = false
+)
+
+class SimulatorViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db = AppDatabase.getInstance(application)
+    private val repository = ProjectRepository(db.projectDao())
+    private val settingsStore = SettingsStore(application)
+
+    private val _uiState = MutableStateFlow(SimulatorUiState())
+    val uiState: StateFlow<SimulatorUiState> = _uiState.asStateFlow()
+
+    val settings: StateFlow<UserSettings> = settingsStore.settingsFlow.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings()
+    )
+
+    val savedProjects: StateFlow<List<CircuitProject>> = repository.allProjects.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val simHistory: StateFlow<List<SimHistoryEntity>> = repository.simHistory.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    val customPresets: StateFlow<List<CustomComponentPreset>> = repository.customPresets.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
+    private val undoStack = ArrayDeque<CircuitProject>()
+    private val redoStack = ArrayDeque<CircuitProject>()
+    private var animationJob: Job? = null
+    private var autosaveJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.seedTemplatesIfEmpty()
+            val recovery = settingsStore.settingsFlow.first().recoveryJson
+            if (!recovery.isNullOrBlank()) {
+                runCatching { ProjectSerialization.fromJson(recovery) }.getOrNull()?.let { recovered ->
+                    _uiState.update { it.copy(activeProject = recovered, statusBanner = "Recovered unsaved workspace: ${recovered.name}") }
+                }
+            } else {
+                // Default initial simulation on starter RC circuit so live metrics appear right away if user runs
+                refreshDrc()
+            }
+        }
+        startAnimationLoop()
+    }
+
+    private fun startAnimationLoop() {
+        animationJob?.cancel()
+        animationJob = viewModelScope.launch {
+            while (true) {
+                delay(33L) // ~30 FPS
+                val st = _uiState.value
+                if (st.isAnimating && st.simulationResult?.converged == true) {
+                    val ts = st.simulationResult.timeSeries
+                    val nextFrame = if (ts.isNotEmpty()) (st.animationFrameIndex + 1) % ts.size else 0
+                    val nextPhase = (st.animationPhase + 0.03f * st.animationSpeed) % 1000f
+                    _uiState.update {
+                        it.copy(animationFrameIndex = nextFrame, animationPhase = nextPhase)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mutateProject(recordUndo: Boolean = true, transform: (CircuitProject) -> CircuitProject) {
+        val current = _uiState.value.activeProject
+        if (recordUndo) {
+            undoStack.addLast(current)
+            if (undoStack.size > 40) undoStack.removeFirst()
+            redoStack.clear()
+        }
+        val updated = transform(current).copy(updatedAt = System.currentTimeMillis())
+        _uiState.update {
+            it.copy(
+                activeProject = updated,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                hasUnsavedChanges = true
+            )
+        }
+        refreshDrc()
+        scheduleAutosave(updated)
+    }
+
+    private fun scheduleAutosave(project: CircuitProject) {
+        autosaveJob?.cancel()
+        autosaveJob = viewModelScope.launch {
+            delay(1200L)
+            settingsStore.saveRecoverySnapshot(ProjectSerialization.toJson(project))
+            if (settings.value.autosaveEnabled) {
+                repository.saveProject(project)
+                _uiState.update { it.copy(hasUnsavedChanges = false) }
+            }
+        }
+    }
+
+    fun refreshDrc() {
+        val st = _uiState.value
+        val net = ConnectivityEngine.compile(st.activeProject, st.activeSheetId)
+        _uiState.update { it.copy(drcIssues = net.drcIssues) }
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        val prev = undoStack.removeLast()
+        redoStack.addLast(_uiState.value.activeProject)
+        _uiState.update {
+            it.copy(
+                activeProject = prev,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty(),
+                selectedComponentIds = emptySet(),
+                selectedWireId = null
+            )
+        }
+        refreshDrc()
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        val next = redoStack.removeLast()
+        undoStack.addLast(_uiState.value.activeProject)
+        _uiState.update {
+            it.copy(
+                activeProject = next,
+                canUndo = undoStack.isNotEmpty(),
+                canRedo = redoStack.isNotEmpty()
+            )
+        }
+        refreshDrc()
+    }
+
+    fun setToolMode(mode: EditorToolMode) {
+        _uiState.update { it.copy(toolMode = mode, pendingWireStart = null) }
+    }
+
+    fun updateZoomPan(zoom: Float, pan: Offset) {
+        _uiState.update { it.copy(zoomScale = zoom.coerceIn(0.45f, 3.0f), panOffset = pan) }
+    }
+
+    fun fitToScreen() {
+        _uiState.update { it.copy(zoomScale = 1.0f, panOffset = Offset(32f, 32f)) }
+    }
+
+    fun selectComponent(instanceId: String?, multiSelect: Boolean) {
+        _uiState.update { st ->
+            if (instanceId == null) {
+                st.copy(selectedComponentIds = emptySet(), selectedWireId = null)
+            } else if (multiSelect) {
+                val next = if (instanceId in st.selectedComponentIds) st.selectedComponentIds - instanceId else st.selectedComponentIds + instanceId
+                st.copy(selectedComponentIds = next, selectedWireId = null)
+            } else {
+                st.copy(selectedComponentIds = setOf(instanceId), selectedWireId = null)
+            }
+        }
+    }
+
+    fun selectWire(wireId: String?) {
+        _uiState.update { it.copy(selectedWireId = wireId, selectedComponentIds = emptySet()) }
+    }
+
+    fun addComponentToCanvas(typeId: String, gridX: Float = 10f, gridY: Float = 8f, preset: CustomComponentPreset? = null) {
+        val sheetId = _uiState.value.activeSheetId
+        var createdId = ""
+        mutateProject { proj ->
+            val offset = (proj.components.size % 5) * 1.5f
+            val comp = ComponentLibraryRegistry.instantiateComponent(
+                typeId = typeId,
+                x = (gridX + offset).roundToInt().toFloat(),
+                y = (gridY + (offset % 3)).roundToInt().toFloat(),
+                existingComponents = proj.components,
+                sheetId = sheetId,
+                preset = preset
+            )
+            createdId = comp.instanceId
+            proj.copy(components = proj.components + comp)
+        }
+        _uiState.update { it.copy(selectedComponentIds = setOf(createdId), statusBanner = "Placed component") }
+    }
+
+    fun moveComponent(instanceId: String, newX: Float, newY: Float) {
+        mutateProject(recordUndo = false) { proj ->
+            proj.copy(components = proj.components.map {
+                if (it.instanceId == instanceId) it.copy(x = newX, y = newY) else it
+            })
+        }
+    }
+
+    fun rotateSelected(deltaDeg: Float = 90f) {
+        val sel = _uiState.value.selectedComponentIds
+        if (sel.isEmpty()) return
+        mutateProject { proj ->
+            proj.copy(components = proj.components.map {
+                if (it.instanceId in sel) it.copy(rotationDeg = (it.rotationDeg + deltaDeg) % 360f) else it
+            })
+        }
+    }
+
+    fun mirrorSelected(horizontal: Boolean) {
+        val sel = _uiState.value.selectedComponentIds
+        if (sel.isEmpty()) return
+        mutateProject { proj ->
+            proj.copy(components = proj.components.map {
+                if (it.instanceId in sel) {
+                    if (horizontal) it.copy(mirrorX = !it.mirrorX) else it.copy(mirrorY = !it.mirrorY)
+                } else it
+            })
+        }
+    }
+
+    fun duplicateSelected() {
+        val sel = _uiState.value.selectedComponentIds
+        if (sel.isEmpty()) return
+        val newIds = mutableSetOf<String>()
+        mutateProject { proj ->
+            val copies = proj.components.filter { it.instanceId in sel }.map { orig ->
+                val inst = ComponentLibraryRegistry.instantiateComponent(
+                    orig.typeId, orig.x + 2f, orig.y + 2f, proj.components
+                ).copy(
+                    rotationDeg = orig.rotationDeg,
+                    mirrorX = orig.mirrorX,
+                    mirrorY = orig.mirrorY,
+                    numericParams = orig.numericParams,
+                    stringParams = orig.stringParams,
+                    customLabel = orig.customLabel,
+                    sheetId = orig.sheetId
+                )
+                newIds.add(inst.instanceId)
+                inst
+            }
+            proj.copy(components = proj.components + copies)
+        }
+        _uiState.update { it.copy(selectedComponentIds = newIds) }
+    }
+
+    fun copySelected() {
+        val st = _uiState.value
+        val copied = st.activeProject.components.filter { it.instanceId in st.selectedComponentIds }
+        _uiState.update { it.copy(clipboardComponents = copied, statusBanner = "Copied ${copied.size} component(s)") }
+    }
+
+    fun pasteClipboard() {
+        val clip = _uiState.value.clipboardComponents
+        if (clip.isEmpty()) return
+        val newIds = mutableSetOf<String>()
+        mutateProject { proj ->
+            val pasted = clip.map { orig ->
+                val inst = ComponentLibraryRegistry.instantiateComponent(orig.typeId, orig.x + 3f, orig.y + 3f, proj.components).copy(
+                    rotationDeg = orig.rotationDeg,
+                    mirrorX = orig.mirrorX,
+                    mirrorY = orig.mirrorY,
+                    numericParams = orig.numericParams,
+                    stringParams = orig.stringParams,
+                    sheetId = _uiState.value.activeSheetId
+                )
+                newIds.add(inst.instanceId)
+                inst
+            }
+            proj.copy(components = proj.components + pasted)
+        }
+        _uiState.update { it.copy(selectedComponentIds = newIds) }
+    }
+
+    fun groupSelected() {
+        val sel = _uiState.value.selectedComponentIds
+        if (sel.size < 2) return
+        val gid = UUID.randomUUID().toString().take(8)
+        mutateProject { proj ->
+            proj.copy(components = proj.components.map { if (it.instanceId in sel) it.copy(groupId = gid) else it })
+        }
+        _uiState.update { it.copy(statusBanner = "Grouped ${sel.size} components") }
+    }
+
+    fun ungroupSelected() {
+        val sel = _uiState.value.selectedComponentIds
+        mutateProject { proj ->
+            proj.copy(components = proj.components.map { if (it.instanceId in sel) it.copy(groupId = null) else it })
+        }
+    }
+
+    fun alignSelected(horizontal: Boolean) {
+        val sel = _uiState.value.selectedComponentIds
+        if (sel.size < 2) return
+        mutateProject { proj ->
+            val targets = proj.components.filter { it.instanceId in sel }
+            val avg = if (horizontal) targets.map { it.y }.average().roundToInt().toFloat()
+            else targets.map { it.x }.average().roundToInt().toFloat()
+            proj.copy(components = proj.components.map {
+                if (it.instanceId in sel) {
+                    if (horizontal) it.copy(y = avg) else it.copy(x = avg)
+                } else it
+            })
+        }
+    }
+
+    fun autoRenumberComponents() {
+        mutateProject { proj ->
+            val counters = mutableMapOf<String, Int>()
+            val renamed = proj.components.map { c ->
+                val prefix = ComponentLibraryRegistry.findByTypeId(c.typeId)?.refPrefix ?: "X"
+                val idx = (counters[prefix] ?: 0) + 1
+                counters[prefix] = idx
+                c.copy(refDes = "$prefix$idx")
+            }
+            proj.copy(components = renamed)
+        }
+        _uiState.update { it.copy(statusBanner = "Auto-numbered all reference designators") }
+    }
+
+    fun deleteSelection() {
+        val st = _uiState.value
+        val selComps = st.selectedComponentIds
+        val selWire = st.selectedWireId
+        if (selComps.isEmpty() && selWire == null) return
+        mutateProject { proj ->
+            proj.copy(
+                components = proj.components.filterNot { it.instanceId in selComps },
+                wires = proj.wires.filterNot {
+                    it.id == selWire || it.startComponentId in selComps || it.endComponentId in selComps
+                }
+            )
+        }
+        _uiState.update { it.copy(selectedComponentIds = emptySet(), selectedWireId = null) }
+    }
+
+    fun onPinTapped(componentId: String, pinId: String) {
+        val pending = _uiState.value.pendingWireStart
+        if (pending == null) {
+            _uiState.update { it.copy(pendingWireStart = componentId to pinId, statusBanner = "Tap target terminal to complete wire") }
+        } else {
+            if (pending.first == componentId && pending.second == pinId) {
+                _uiState.update { it.copy(pendingWireStart = null, statusBanner = null) }
+                return
+            }
+            mutateProject { proj ->
+                val newWire = WireSegment(
+                    id = UUID.randomUUID().toString(),
+                    startComponentId = pending.first,
+                    startPinId = pending.second,
+                    endComponentId = componentId,
+                    endPinId = pinId,
+                    sheetId = _uiState.value.activeSheetId
+                )
+                proj.copy(wires = proj.wires + newWire)
+            }
+            _uiState.update { it.copy(pendingWireStart = null, statusBanner = "Wire connected") }
+        }
+    }
+
+    fun updateComponentProperties(
+        instanceId: String,
+        refDes: String,
+        customLabel: String,
+        rotationDeg: Float,
+        customColorArgb: Long?,
+        numericParams: Map<String, Double>,
+        stringParams: Map<String, String>
+    ) {
+        mutateProject { proj ->
+            proj.copy(components = proj.components.map {
+                if (it.instanceId == instanceId) {
+                    it.copy(
+                        refDes = refDes,
+                        customLabel = customLabel,
+                        rotationDeg = rotationDeg,
+                        customColorArgb = customColorArgb,
+                        numericParams = numericParams,
+                        stringParams = stringParams
+                    )
+                } else it
+            })
+        }
+    }
+
+    fun updateWireProperties(wireId: String, netName: String, colorArgb: Long?) {
+        mutateProject { proj ->
+            proj.copy(wires = proj.wires.map {
+                if (it.id == wireId) it.copy(netName = netName, colorArgb = colorArgb) else it
+            })
+        }
+    }
+
+    fun addAnnotation(text: String, x: Float = 8f, y: Float = 3f) {
+        if (text.isBlank()) return
+        mutateProject { proj ->
+            val ann = CircuitAnnotation(UUID.randomUUID().toString(), text, x, y, sheetId = _uiState.value.activeSheetId)
+            proj.copy(annotations = proj.annotations + ann)
+        }
+    }
+
+    fun addSubSheet(name: String) {
+        if (name.isBlank()) return
+        val newId = "sheet_${UUID.randomUUID().toString().take(6)}"
+        mutateProject { proj ->
+            proj.copy(sheets = proj.sheets + CircuitSheet(newId, name, isSubSheet = true))
+        }
+        _uiState.update { it.copy(activeSheetId = newId) }
+    }
+
+    fun selectSheet(sheetId: String) {
+        _uiState.update { it.copy(activeSheetId = sheetId, selectedComponentIds = emptySet(), selectedWireId = null) }
+    }
+
+    fun setSimMode(mode: SimulationMode) {
+        _uiState.update { it.copy(simConfig = it.simConfig.copy(mode = mode)) }
+    }
+
+    fun updateSimConfig(config: SimulationConfig) {
+        _uiState.update { it.copy(simConfig = config) }
+    }
+
+    fun runSimulation(overrideMode: SimulationMode? = null) {
+        val currentState = _uiState.value
+        val config = if (overrideMode != null) currentState.simConfig.copy(mode = overrideMode) else currentState.simConfig
+        _uiState.update { it.copy(isSimulating = true, simConfig = config, statusBanner = "Solving ${config.mode.shortName}...") }
+
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                CircuitSimulationEngine.simulate(currentState.activeProject, config, currentState.activeSheetId)
+            }
+            repository.logSimulation(
+                project = currentState.activeProject,
+                mode = config.mode.displayName,
+                converged = result.converged,
+                elapsedMs = result.elapsedMs,
+                summary = if (result.converged) "Converged in ${result.iterationsUsed} iter" else (result.solverLogs.lastOrNull() ?: "Failed")
+            )
+            _uiState.update {
+                it.copy(
+                    simulationResult = result,
+                    isSimulating = false,
+                    isAnimating = result.converged,
+                    animationFrameIndex = 0,
+                    drcIssues = result.drcIssues,
+                    statusBanner = if (result.converged)
+                        "${config.mode.shortName} converged (${result.elapsedMs}ms)"
+                    else "Solver failed — inspect DRC / Console"
+                )
+            }
+        }
+    }
+
+    fun stopSimulation() {
+        _uiState.update { it.copy(isAnimating = false, statusBanner = "Simulation stopped") }
+    }
+
+    fun togglePlayPause() {
+        _uiState.update { it.copy(isAnimating = !it.isAnimating) }
+    }
+
+    fun stepAnimation(delta: Int) {
+        val st = _uiState.value
+        val ts = st.simulationResult?.timeSeries ?: return
+        if (ts.isEmpty()) return
+        val next = ((st.animationFrameIndex + delta) % ts.size + ts.size) % ts.size
+        _uiState.update { it.copy(isAnimating = false, animationFrameIndex = next) }
+    }
+
+    fun setAnimationSpeed(speed: Float) {
+        _uiState.update { it.copy(animationSpeed = speed) }
+    }
+
+    fun saveCurrentProject() {
+        val proj = _uiState.value.activeProject
+        viewModelScope.launch {
+            repository.saveProject(proj)
+            settingsStore.saveRecoverySnapshot(null)
+            _uiState.update { it.copy(hasUnsavedChanges = false, statusBanner = "Saved '${proj.name}'") }
+        }
+    }
+
+    fun createNewBlankProject(name: String = "Untitled Circuit", folder: String = "General") {
+        val proj = CircuitProject(
+            id = UUID.randomUUID().toString(),
+            name = name.ifBlank { "Untitled Circuit" },
+            description = "Custom schematic project",
+            folder = folder,
+            symbolStandard = settings.value.symbolStandard
+        )
+        loadProject(proj)
+    }
+
+    fun loadTemplate(template: CircuitProject) {
+        val copy = template.copy(
+            id = UUID.randomUUID().toString(),
+            name = "${template.name}",
+            isTemplate = false,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis()
+        )
+        loadProject(copy)
+    }
+
+    fun loadProject(project: CircuitProject) {
+        undoStack.clear()
+        redoStack.clear()
+        _uiState.update {
+            it.copy(
+                activeProject = project,
+                activeSheetId = project.sheets.firstOrNull()?.id ?: "main",
+                selectedComponentIds = emptySet(),
+                selectedWireId = null,
+                pendingWireStart = null,
+                simulationResult = null,
+                isAnimating = false,
+                canUndo = false,
+                canRedo = false,
+                statusBanner = "Loaded '${project.name}'"
+            )
+        }
+        refreshDrc()
+    }
+
+    fun duplicateProject(project: CircuitProject) {
+        viewModelScope.launch {
+            val copy = project.copy(
+                id = UUID.randomUUID().toString(),
+                name = "${project.name} (Copy)",
+                createdAt = System.currentTimeMillis(),
+                updatedAt = System.currentTimeMillis()
+            )
+            repository.saveProject(copy)
+            _uiState.update { it.copy(statusBanner = "Duplicated '${copy.name}'") }
+        }
+    }
+
+    fun deleteProject(id: String) {
+        viewModelScope.launch {
+            repository.deleteProject(id)
+            _uiState.update { it.copy(statusBanner = "Deleted project") }
+        }
+    }
+
+    fun renameActiveProject(newName: String, newFolder: String) {
+        if (newName.isBlank()) return
+        mutateProject { proj -> proj.copy(name = newName.trim(), folder = newFolder.trim().ifBlank { "General" }) }
+    }
+
+    fun saveCustomPresetFromSelected(presetName: String) {
+        val st = _uiState.value
+        val compId = st.selectedComponentIds.firstOrNull() ?: return
+        val comp = st.activeProject.components.firstOrNull { it.instanceId == compId } ?: return
+        val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return
+        val preset = CustomComponentPreset(
+            id = UUID.randomUUID().toString(),
+            name = presetName.ifBlank { "${spec.name} Custom" },
+            baseTypeId = comp.typeId,
+            category = spec.category,
+            numericParams = comp.numericParams,
+            stringParams = comp.stringParams
+        )
+        ComponentLibraryRegistry.savePreset(preset)
+        viewModelScope.launch {
+            repository.saveCustomPreset(preset)
+            _uiState.update { it.copy(statusBanner = "Saved custom preset '${preset.name}'") }
+        }
+    }
+
+    fun registerCustomPlugin(name: String, refPrefix: String, category: ComponentCategory, pinCount: Int, defaultResistance: Double) {
+        val typeId = "custom_${name.lowercase().replace(Regex("[^a-z0-9]"), "_")}_${System.currentTimeMillis() % 1000}"
+        val pins = if (pinCount == 3) {
+            listOf(PinDefinition("p1", "1", -2f, 0f), PinDefinition("p2", "2", 2f, 0f), PinDefinition("p3", "3", 0f, 2f))
+        } else {
+            listOf(PinDefinition("p1", "1", -2f, 0f), PinDefinition("p2", "2", 2f, 0f))
+        }
+        val spec = ComponentSpec(
+            typeId = typeId,
+            name = name,
+            refPrefix = refPrefix.uppercase().take(4).ifBlank { "X" },
+            category = category,
+            symbolShape = SymbolShape.RESISTOR,
+            description = "User-defined custom plugin component model.",
+            datasheetSummary = "Custom user model",
+            pins = pins,
+            parameters = listOf(ParameterDefinition("resistance", "Equivalent R", "Ω", defaultResistance, 0.01, 1e9)),
+            supportLevel = SimulationSupportLevel.FULL_MNA,
+            isCustomPlugin = true
+        )
+        ComponentLibraryRegistry.registerPluginComponent(spec)
+        _uiState.update { it.copy(statusBanner = "Registered custom component '$name'") }
+    }
+
+    fun importProjectJson(jsonStr: String) {
+        runCatching { ProjectSerialization.fromJson(jsonStr) }
+            .onSuccess { imported ->
+                val ready = imported.copy(id = UUID.randomUUID().toString(), updatedAt = System.currentTimeMillis())
+                viewModelScope.launch { repository.saveProject(ready) }
+                loadProject(ready)
+            }
+            .onFailure {
+                _uiState.update { it.copy(statusBanner = "Import failed: invalid .psim JSON format") }
+            }
+    }
+
+    fun exportAndShare(format: ExportFormat) {
+        val ctx = getApplication<Application>()
+        val st = _uiState.value
+        viewModelScope.launch {
+            val file: File = withContext(Dispatchers.IO) {
+                when (format) {
+                    ExportFormat.PDF -> ReportExporter.exportPdfReport(ctx, st.activeProject, st.simulationResult)
+                    ExportFormat.CSV -> ReportExporter.exportWaveformCsv(ctx, st.activeProject, st.simulationResult)
+                    ExportFormat.PNG -> ReportExporter.exportSchematicPng(ctx, st.activeProject)
+                    ExportFormat.PROJECT_JSON -> ReportExporter.exportProjectFile(ctx, st.activeProject)
+                }
+            }
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = format.mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, "Export ${format.label}").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { ctx.startActivity(chooser) }
+            _uiState.update { it.copy(statusBanner = "Generated ${file.name}") }
+        }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) { viewModelScope.launch { settingsStore.setThemeMode(mode) } }
+    fun setSymbolStandard(std: SymbolStandard) {
+        viewModelScope.launch { settingsStore.setSymbolStandard(std) }
+        mutateProject(recordUndo = false) { it.copy(symbolStandard = std) }
+    }
+    fun setElectronFlow(enabled: Boolean) { viewModelScope.launch { settingsStore.setElectronFlow(enabled) } }
+    fun setShowGrid(show: Boolean) { viewModelScope.launch { settingsStore.setShowGrid(show) } }
+    fun setSnapToGrid(snap: Boolean) { viewModelScope.launch { settingsStore.setSnapToGrid(snap) } }
+    fun setAutosave(enabled: Boolean) { viewModelScope.launch { settingsStore.setAutosave(enabled) } }
+    fun dismissBanner() { _uiState.update { it.copy(statusBanner = null) } }
+}
