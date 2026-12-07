@@ -2,6 +2,7 @@ package com.example.ui.viewmodel
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
@@ -11,6 +12,7 @@ import com.example.data.db.SimHistoryEntity
 import com.example.data.repository.ProjectRepository
 import com.example.data.settings.SettingsStore
 import com.example.data.settings.UserSettings
+import com.example.data.storage.DiagramExportStyle
 import com.example.data.storage.ProjectSerialization
 import com.example.data.storage.ReportExporter
 import com.example.domain.model.*
@@ -200,11 +202,81 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun updateZoomPan(zoom: Float, pan: Offset) {
-        _uiState.update { it.copy(zoomScale = zoom.coerceIn(0.45f, 3.0f), panOffset = pan) }
+        _uiState.update { it.copy(zoomScale = zoom.coerceIn(0.35f, 3.5f), panOffset = pan) }
     }
 
-    fun fitToScreen() {
-        _uiState.update { it.copy(zoomScale = 1.0f, panOffset = Offset(32f, 32f)) }
+    fun zoomBy(factor: Float, viewportWidthPx: Float = 0f, viewportHeightPx: Float = 0f) {
+        _uiState.update { st ->
+            val oldZoom = st.zoomScale
+            val newZoom = (oldZoom * factor).coerceIn(0.35f, 3.5f)
+            val newPan = if (viewportWidthPx > 0f && viewportHeightPx > 0f) {
+                val center = Offset(viewportWidthPx / 2f, viewportHeightPx / 2f)
+                val ratio = newZoom / oldZoom
+                center - (center - st.panOffset) * ratio
+            } else {
+                st.panOffset
+            }
+            st.copy(zoomScale = newZoom, panOffset = newPan)
+        }
+    }
+
+    fun fitToScreen(
+        viewportWidthPx: Float = 0f,
+        viewportHeightPx: Float = 0f,
+        baseCellPx: Float = 54f
+    ) {
+        val st = _uiState.value
+        val comps = st.activeProject.components.filter { it.sheetId == st.activeSheetId }
+        if (viewportWidthPx <= 0f || viewportHeightPx <= 0f || comps.isEmpty()) {
+            _uiState.update { it.copy(zoomScale = 1.0f, panOffset = Offset(32f, 80f)) }
+            return
+        }
+
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        comps.forEach { c ->
+            minX = minOf(minX, c.x - 2.4f)
+            maxX = maxOf(maxX, c.x + 2.4f)
+            minY = minOf(minY, c.y - 2.2f)
+            maxY = maxOf(maxY, c.y + 2.2f)
+            val spec = ComponentLibraryRegistry.findByTypeId(c.typeId)
+            spec?.pins?.forEach { p ->
+                val wp = c.getPinWorldPosition(p)
+                minX = minOf(minX, wp.x - 1.2f)
+                maxX = maxOf(maxX, wp.x + 1.2f)
+                minY = minOf(minY, wp.y - 1.2f)
+                maxY = maxOf(maxY, wp.y + 1.2f)
+            }
+        }
+        st.activeProject.annotations.filter { it.sheetId == st.activeSheetId }.forEach { a ->
+            minX = minOf(minX, a.x - 0.5f)
+            maxX = maxOf(maxX, a.x + 5f)
+            minY = minOf(minY, a.y - 1.0f)
+            maxY = maxOf(maxY, a.y + 1.0f)
+        }
+
+        val worldW = (maxX - minX).coerceAtLeast(6f)
+        val worldH = (maxY - minY).coerceAtLeast(6f)
+        val padX = (viewportWidthPx * 0.08f).coerceAtLeast(24f)
+        val padTop = (viewportHeightPx * 0.14f).coerceAtLeast(72f)
+        val padBottom = (viewportHeightPx * 0.16f).coerceAtLeast(80f)
+        val availW = (viewportWidthPx - padX * 2f).coerceAtLeast(80f)
+        val availH = (viewportHeightPx - padTop - padBottom).coerceAtLeast(80f)
+
+        val targetGridPx = minOf(availW / worldW, availH / worldH)
+        val fitZoom = (targetGridPx / baseCellPx.coerceAtLeast(16f)).coerceIn(0.35f, 2.2f)
+        val effectiveGridPx = baseCellPx * fitZoom
+
+        val centerWorldX = (minX + maxX) / 2f
+        val centerWorldY = (minY + maxY) / 2f
+        val centerViewX = viewportWidthPx / 2f
+        val centerViewY = padTop + availH / 2f
+
+        val panX = centerViewX - centerWorldX * effectiveGridPx
+        val panY = centerViewY - centerWorldY * effectiveGridPx
+        _uiState.update { it.copy(zoomScale = fitZoom, panOffset = Offset(panX, panY)) }
     }
 
     fun selectComponent(instanceId: String?, multiSelect: Boolean) {
@@ -657,29 +729,110 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
             }
     }
 
-    fun exportAndShare(format: ExportFormat) {
+    fun exportAndShare(
+        format: ExportFormat,
+        style: DiagramExportStyle = DiagramExportStyle.PRINT_LIGHT
+    ) {
         val ctx = getApplication<Application>()
         val st = _uiState.value
         viewModelScope.launch {
-            val file: File = withContext(Dispatchers.IO) {
-                when (format) {
-                    ExportFormat.PDF -> ReportExporter.exportPdfReport(ctx, st.activeProject, st.simulationResult)
-                    ExportFormat.CSV -> ReportExporter.exportWaveformCsv(ctx, st.activeProject, st.simulationResult)
-                    ExportFormat.PNG -> ReportExporter.exportSchematicPng(ctx, st.activeProject)
-                    ExportFormat.PROJECT_JSON -> ReportExporter.exportProjectFile(ctx, st.activeProject)
+            runCatching {
+                val file: File = withContext(Dispatchers.IO) {
+                    when (format) {
+                        ExportFormat.PDF -> ReportExporter.exportPdfReport(ctx, st.activeProject, st.simulationResult, style)
+                        ExportFormat.CSV -> ReportExporter.exportWaveformCsv(ctx, st.activeProject, st.simulationResult)
+                        ExportFormat.PNG -> ReportExporter.exportSchematicPng(ctx, st.activeProject, st.simulationResult, st.activeSheetId, style)
+                        ExportFormat.PROJECT_JSON -> ReportExporter.exportProjectFile(ctx, st.activeProject)
+                    }
                 }
+                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+                val summary = buildShareSummary(st)
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = format.mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "${st.activeProject.name} (${format.label})")
+                    putExtra(Intent.EXTRA_TEXT, summary)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(shareIntent, "Share ${format.label}").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ctx.startActivity(chooser)
+                _uiState.update { it.copy(statusBanner = "Ready to share ${file.name}") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusBanner = "Share failed: ${err.message ?: "error"}") }
             }
-            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = format.mime
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    fun saveDiagramToDevice(
+        format: ExportFormat,
+        style: DiagramExportStyle = DiagramExportStyle.PRINT_LIGHT
+    ) {
+        val ctx = getApplication<Application>()
+        val st = _uiState.value
+        viewModelScope.launch {
+            runCatching {
+                val saved = withContext(Dispatchers.IO) {
+                    when (format) {
+                        ExportFormat.PNG -> ReportExporter.savePngToDevice(ctx, st.activeProject, st.simulationResult, st.activeSheetId, style)
+                        ExportFormat.PDF -> ReportExporter.savePdfToDevice(ctx, st.activeProject, st.simulationResult, style)
+                        else -> {
+                            val file = if (format == ExportFormat.CSV) {
+                                ReportExporter.exportWaveformCsv(ctx, st.activeProject, st.simulationResult)
+                            } else {
+                                ReportExporter.exportProjectFile(ctx, st.activeProject)
+                            }
+                            com.example.data.storage.SavedExportResult(file.name, file.absolutePath, null, file)
+                        }
+                    }
+                }
+                _uiState.update { it.copy(statusBanner = "Saved to ${saved.displayLocation}") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusBanner = "Save failed: ${err.message ?: "error"}") }
             }
-            val chooser = Intent.createChooser(shareIntent, "Export ${format.label}").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+
+    fun writeDiagramToUri(
+        uri: Uri,
+        format: ExportFormat,
+        style: DiagramExportStyle = DiagramExportStyle.PRINT_LIGHT
+    ) {
+        val ctx = getApplication<Application>()
+        val st = _uiState.value
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                        when (format) {
+                            ExportFormat.PNG -> ReportExporter.writeSchematicPngToStream(out, st.activeProject, st.simulationResult, st.activeSheetId, style)
+                            ExportFormat.PDF -> ReportExporter.writePdfReportToStream(out, st.activeProject, st.simulationResult, style)
+                            ExportFormat.CSV -> {
+                                val f = ReportExporter.exportWaveformCsv(ctx, st.activeProject, st.simulationResult)
+                                f.inputStream().use { it.copyTo(out) }
+                            }
+                            ExportFormat.PROJECT_JSON -> {
+                                out.write(ProjectSerialization.toJson(st.activeProject).toByteArray())
+                            }
+                        }
+                    }
+                }
+                _uiState.update { it.copy(statusBanner = "Saved ${format.label} to selected location") }
+            }.onFailure { err ->
+                _uiState.update { it.copy(statusBanner = "Save As failed: ${err.message ?: "error"}") }
             }
-            runCatching { ctx.startActivity(chooser) }
-            _uiState.update { it.copy(statusBanner = "Generated ${file.name}") }
+        }
+    }
+
+    private fun buildShareSummary(st: SimulatorUiState): String {
+        val p = st.activeProject
+        val sim = st.simulationResult
+        return buildString {
+            append("${p.name} (${p.components.size} components, ${p.wires.size} wires, ${p.symbolStandard.label})")
+            if (sim != null && sim.converged) {
+                append("\nSim: ${sim.mode.displayName} | Pin=${DomainSimulators.formatEng(sim.totalInputPowerW, "W")} | Eff=${String.format(java.util.Locale.US, "%.1f%%", sim.efficiencyPercent)}")
+            }
         }
     }
 

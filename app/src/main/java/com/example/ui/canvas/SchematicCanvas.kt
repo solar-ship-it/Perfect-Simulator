@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -17,16 +20,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.example.domain.model.*
 import com.example.domain.registry.ComponentLibraryRegistry
-import com.example.simulation.ComponentSimTelemetry
 import com.example.simulation.DomainSimulators
 import com.example.simulation.SimulationResult
 import com.example.ui.canvas.SchematicSymbolRenderer.drawComponentSymbol
@@ -34,6 +36,8 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 enum class EditorToolMode {
@@ -68,8 +72,10 @@ fun SchematicCanvas(
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val baseGridPx = 28f * zoomScale
+    val baseCellPx = with(density) { 18.dp.toPx() }
+    val baseGridPx = baseCellPx * zoomScale
 
     val comps = remember(project.components, activeSheetId) {
         project.components.filter { it.sheetId == activeSheetId }
@@ -92,12 +98,14 @@ fun SchematicCanvas(
     val activeBranchCurrents = currentSample?.branchCurrents ?: simulationResult?.branchCurrents ?: emptyMap()
 
     // Keep latest callbacks/state for pointerInput
+    val latestCellPx by rememberUpdatedState(baseCellPx)
     val latestZoom by rememberUpdatedState(zoomScale)
     val latestPan by rememberUpdatedState(panOffset)
     val latestComps by rememberUpdatedState(comps)
     val latestWires by rememberUpdatedState(wires)
     val latestSelected by rememberUpdatedState(selectedComponentIds)
     val latestMode by rememberUpdatedState(toolMode)
+    val latestPendingPin by rememberUpdatedState(pendingWireStart)
 
     Box(
         modifier = modifier
@@ -106,14 +114,16 @@ fun SchematicCanvas(
             .testTag("schematic_canvas")
             .pointerInput(Unit) {
                 detectTransformGestures { centroid, pan, zoom, _ ->
-                    val newZoom = (latestZoom * zoom).coerceIn(0.45f, 3.0f)
-                    val newPan = latestPan + pan
+                    val oldZoom = latestZoom
+                    val newZoom = (oldZoom * zoom).coerceIn(0.35f, 3.5f)
+                    val scaleChange = newZoom / oldZoom
+                    val newPan = centroid - (centroid - latestPan) * scaleChange + pan
                     onZoomPanChange(newZoom, newPan)
                 }
             }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
-                    val gPx = 28f * latestZoom
+                    val gPx = latestCellPx * latestZoom
                     val wx = (offset.x - latestPan.x) / gPx
                     val wy = (offset.y - latestPan.y) / gPx
 
@@ -132,7 +142,7 @@ fun SchematicCanvas(
                         }
                     }
 
-                    if (hitPin != null && (latestMode == EditorToolMode.WIRE || pendingWireStart != null)) {
+                    if (hitPin != null && (latestMode == EditorToolMode.WIRE || latestPendingPin != null)) {
                         onPinTapped(hitPin!!.first, hitPin!!.second)
                         return@detectTapGestures
                     }
@@ -173,7 +183,7 @@ fun SchematicCanvas(
 
                 detectDragGestures(
                     onDragStart = { offset ->
-                        val gPx = 28f * latestZoom
+                        val gPx = latestCellPx * latestZoom
                         val wx = (offset.x - latestPan.x) / gPx
                         val wy = (offset.y - latestPan.y) / gPx
                         val hit = latestComps.lastOrNull { comp ->
@@ -194,7 +204,7 @@ fun SchematicCanvas(
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        val gPx = 28f * latestZoom
+                        val gPx = latestCellPx * latestZoom
                         val id = draggingId
                         if (id != null) {
                             dragAccumX += dragAmount.x / gPx
@@ -219,9 +229,42 @@ fun SchematicCanvas(
                 drawEngineeringGrid(baseGridPx, panOffset, labColors.gridMinor, labColors.gridMajor)
             }
 
-            // 2. Draw Wires with Orthogonal Routing, Crossing Bridges, Junction Dots, and Live Current Animation
+            // Track occupied bounding rects (symbols, pins, annotations, placed labels) to avoid text overlaps
+            val occupiedRects = mutableListOf<Rect>()
+            val pillBg = labColors.canvasBackground.copy(alpha = 0.90f)
+            val labelPadX = (baseGridPx * 0.14f).coerceIn(4f, 9f)
+            val labelPadY = (baseGridPx * 0.08f).coerceIn(2f, 5f)
+            val labelGap = (baseGridPx * 0.24f).coerceIn(6f, 14f)
+
+            val labelFontSp = (baseGridPx * 0.31f).coerceIn(15f, 34f).toSp()
+            val telFontSp = (baseGridPx * 0.26f).coerceIn(13f, 28f).toSp()
+            val netFontSp = (baseGridPx * 0.26f).coerceIn(12f, 24f).toSp()
+            val annFontSp = (baseGridPx * 0.40f).coerceIn(16f, 38f).toSp()
+
+            // Pre-reserve all component bodies and pin positions so labels never sit on symbols/pins
+            comps.forEach { comp ->
+                val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return@forEach
+                val cx = comp.x * baseGridPx + panOffset.x
+                val cy = comp.y * baseGridPx + panOffset.y
+                occupiedRects += Rect(
+                    left = cx - 0.96f * baseGridPx,
+                    top = cy - 0.88f * baseGridPx,
+                    right = cx + 0.96f * baseGridPx,
+                    bottom = cy + 0.88f * baseGridPx
+                )
+                spec.pins.forEach { pin ->
+                    val wp = comp.getPinWorldPosition(pin)
+                    val px = wp.x * baseGridPx + panOffset.x
+                    val py = wp.y * baseGridPx + panOffset.y
+                    val pr = 0.26f * baseGridPx
+                    occupiedRects += Rect(px - pr, py - pr, px + pr, py + pr)
+                }
+            }
+
+            // 2. Draw Wires + Junction Dots (wire net badges placed in pass 4 after components)
             val netlist = simulationResult?.netlist
             val wireNodes = netlist?.wireToNode ?: emptyMap()
+            val pendingNetLabels = mutableListOf<Triple<Offset, String, Color>>()
 
             wires.forEach { wire ->
                 val poly = buildWirePolyline(wire, comps)
@@ -269,14 +312,9 @@ fun SchematicCanvas(
                     drawAnimatedFlowDots(poly, baseGridPx, panOffset, phase, particleColor)
                 }
 
-                // Net name badge on wire midpoint
-                if (wire.netName.isNotBlank()) {
+                if (wire.netName.isNotBlank() && baseGridPx >= 22f) {
                     val mid = toScreen(poly[poly.size / 2], baseGridPx, panOffset)
-                    val layout = textMeasurer.measure(
-                        wire.netName,
-                        TextStyle(color = wireColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
-                    )
-                    drawText(layout, topLeft = Offset(mid.x + 4f, mid.y - layout.size.height - 2f))
+                    pendingNetLabels += Triple(mid, wire.netName, wireColor)
                 }
             }
 
@@ -293,11 +331,15 @@ fun SchematicCanvas(
                 if (count >= 3) {
                     val sx = (k.first / 4f) * baseGridPx + panOffset.x
                     val sy = (k.second / 4f) * baseGridPx + panOffset.y
-                    drawCircle(labColors.voltagePositive, radius = 5.5f, center = Offset(sx, sy))
+                    drawCircle(labColors.voltagePositive, radius = (baseGridPx * 0.14f).coerceIn(4f, 7f), center = Offset(sx, sy))
                 }
             }
 
-            // 3. Draw Placed Components + Pins + Live Telemetry Badges
+            // 3. Draw Placed Components + Pins (symbols first, then clean non-overlapping text labels)
+            val isDarkCanvas = labColors.canvasBackground.red < 0.5f
+            val defaultStrokeColor = if (isDarkCanvas) Color(0xFFE2E8F0) else Color(0xFF0F172A)
+            val defaultLabelColor = if (isDarkCanvas) Color(0xFFCBD5E1) else Color(0xFF1E293B)
+
             comps.forEach { comp ->
                 val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return@forEach
                 val cx = comp.x * baseGridPx + panOffset.x
@@ -308,12 +350,12 @@ fun SchematicCanvas(
                 if (isSelected) {
                     drawCircle(
                         color = labColors.voltagePositive.copy(alpha = 0.14f),
-                        radius = 1.65f * baseGridPx,
+                        radius = 1.55f * baseGridPx,
                         center = Offset(cx, cy)
                     )
                     drawCircle(
                         color = labColors.voltagePositive,
-                        radius = 1.65f * baseGridPx,
+                        radius = 1.55f * baseGridPx,
                         center = Offset(cx, cy),
                         style = Stroke(width = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f)))
                     )
@@ -333,7 +375,6 @@ fun SchematicCanvas(
                     logicStateHigh = tel?.logicHigh
                 )
 
-                // Translate to component center and draw symbol
                 drawContext.canvas.save()
                 drawContext.canvas.translate(cx, cy)
                 drawComponentSymbol(
@@ -341,7 +382,7 @@ fun SchematicCanvas(
                     placed = comp,
                     gridPx = baseGridPx,
                     standard = project.symbolStandard,
-                    strokeColor = Color(0xFFE2E8F0).takeIf { labColors.canvasBackground.red < 0.5f } ?: Color(0xFF0F172A),
+                    strokeColor = defaultStrokeColor,
                     accentColor = labColors.currentFlow,
                     faultColor = labColors.faultColor,
                     activeColor = labColors.logicHigh,
@@ -361,31 +402,125 @@ fun SchematicCanvas(
                         toolMode == EditorToolMode.WIRE -> labColors.voltagePositive
                         else -> Color(0xFF94A3B8)
                     }
-                    drawCircle(
-                        color = pinColor,
-                        radius = if (isPending) 8f else if (toolMode == EditorToolMode.WIRE) 6f else 4f,
-                        center = Offset(px, py)
+                    val pinR = when {
+                        isPending -> (baseGridPx * 0.20f).coerceIn(6f, 10f)
+                        toolMode == EditorToolMode.WIRE -> (baseGridPx * 0.16f).coerceIn(5f, 8f)
+                        else -> (baseGridPx * 0.10f).coerceIn(3.5f, 5.5f)
+                    }
+                    drawCircle(color = pinColor, radius = pinR, center = Offset(px, py))
+                }
+            }
+
+            // 4. Draw Annotations first so component labels steer clear of them
+            annotations.forEach { ann ->
+                val ax = ann.x * baseGridPx + panOffset.x
+                val ay = ann.y * baseGridPx + panOffset.y
+                val layout = textMeasurer.measure(
+                    text = ann.text,
+                    style = TextStyle(
+                        color = ann.colorArgb?.let { Color(it) } ?: labColors.warningColor,
+                        fontSize = annFontSp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+                val w = layout.size.width.toFloat()
+                val h = layout.size.height.toFloat()
+                drawRoundRect(
+                    color = pillBg,
+                    topLeft = Offset(ax - labelPadX, ay - labelPadY),
+                    size = Size(w + labelPadX * 2f, h + labelPadY * 2f),
+                    cornerRadius = CornerRadius(6f, 6f)
+                )
+                drawText(layout, topLeft = Offset(ax, ay))
+                occupiedRects += Rect(ax - labelPadX, ay - labelPadY, ax + w + labelPadX, ay + h + labelPadY)
+            }
+
+            // 5. Draw Component Labels & Live Readouts with Collision-Free Orientation-Aware Placement
+            comps.forEach { comp ->
+                val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return@forEach
+                val cx = comp.x * baseGridPx + panOffset.x
+                val cy = comp.y * baseGridPx + panOffset.y
+                val isSelected = comp.instanceId in selectedComponentIds
+                val tel = activeTelemetry[comp.instanceId]
+
+                val rawTitle = comp.customLabel.ifBlank { comp.refDes }
+                val shortTitle = if (rawTitle.length > 14) rawTitle.take(13) + "…" else rawTitle
+                val valueSummary = if (baseGridPx >= 24f) getPrimaryValueLabel(comp, spec) else ""
+                val displayLabel = if (valueSummary.isNotEmpty() && (shortTitle.length + valueSummary.length <= 20)) {
+                    "$shortTitle • $valueSummary"
+                } else {
+                    shortTitle
+                }
+
+                val labelLayout = textMeasurer.measure(
+                    text = displayLabel,
+                    style = TextStyle(
+                        color = if (isSelected) labColors.voltagePositive else defaultLabelColor,
+                        fontSize = labelFontSp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = JetBrainsMonoFontFamily
+                    ),
+                    maxLines = 1
+                )
+                val lw = labelLayout.size.width.toFloat()
+                val lh = labelLayout.size.height.toFloat()
+
+                val rotNorm = ((comp.rotationDeg % 360f) + 360f) % 360f
+                val isVertical = rotNorm in 45f..135f || rotNorm in 225f..315f
+                val isGround = spec.symbolShape in setOf(SymbolShape.GROUND, SymbolShape.EARTH, SymbolShape.NEUTRAL)
+                val halfBodyX = 0.98f * baseGridPx
+                val halfBodyY = 0.92f * baseGridPx
+
+                val labelCandidates = when {
+                    isGround -> listOf(
+                        Offset(cx - lw / 2f, cy + 0.72f * baseGridPx),
+                        Offset(cx + 0.78f * baseGridPx, cy - lh / 2f),
+                        Offset(cx - 0.78f * baseGridPx - lw, cy - lh / 2f)
+                    )
+                    isVertical -> listOf(
+                        Offset(cx + halfBodyX + labelGap, cy - lh * 0.65f),
+                        Offset(cx - halfBodyX - labelGap - lw, cy - lh * 0.65f),
+                        Offset(cx + labelGap, cy - 1.45f * baseGridPx - lh),
+                        Offset(cx - labelGap - lw, cy - 1.45f * baseGridPx - lh),
+                        Offset(cx + labelGap, cy + 1.25f * baseGridPx),
+                        Offset(cx - lw / 2f, cy - 1.65f * baseGridPx - lh)
+                    )
+                    else -> listOf(
+                        Offset(cx - lw / 2f, cy - halfBodyY - labelGap - lh),
+                        Offset(cx - lw / 2f, cy + halfBodyY + labelGap),
+                        Offset(cx - lw * 0.85f, cy - halfBodyY - labelGap - lh),
+                        Offset(cx - lw * 0.15f, cy - halfBodyY - labelGap - lh),
+                        Offset(cx + halfBodyX + labelGap, cy - lh / 2f),
+                        Offset(cx - halfBodyX - labelGap - lw, cy - lh / 2f),
+                        Offset(cx - lw / 2f, cy - halfBodyY - labelGap * 2.2f - lh * 2.2f)
                     )
                 }
 
-                // RefDes + Primary Parameter + Live Simulation Readout
-                val labelText = comp.customLabel.ifBlank { comp.refDes }
-                val valueSummary = getPrimaryValueLabel(comp, spec)
-                val labelLayout = textMeasurer.measure(
-                    text = if (valueSummary.isNotEmpty()) "$labelText • $valueSummary" else labelText,
-                    style = TextStyle(
-                        color = if (isSelected) labColors.voltagePositive else Color(0xFFCBD5E1).takeIf { labColors.canvasBackground.red < 0.5f } ?: Color(0xFF1E293B),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = JetBrainsMonoFontFamily
-                    )
+                val labelPos = pickNonOverlappingTopLeft(
+                    candidates = labelCandidates,
+                    w = lw,
+                    h = lh,
+                    padX = labelPadX,
+                    padY = labelPadY,
+                    occupied = occupiedRects
                 )
-                drawText(
-                    labelLayout,
-                    topLeft = Offset(cx - labelLayout.size.width / 2f, cy - 1.35f * baseGridPx - labelLayout.size.height)
+                val labelRect = Rect(
+                    labelPos.x - labelPadX,
+                    labelPos.y - labelPadY,
+                    labelPos.x + lw + labelPadX,
+                    labelPos.y + lh + labelPadY
                 )
+                drawRoundRect(
+                    color = pillBg,
+                    topLeft = Offset(labelRect.left, labelRect.top),
+                    size = Size(labelRect.width, labelRect.height),
+                    cornerRadius = CornerRadius(6f, 6f)
+                )
+                drawText(labelLayout, topLeft = labelPos)
+                occupiedRects += labelRect
 
-                if (tel != null && (simulationResult?.converged == true)) {
+                // Live Simulation Telemetry Readout
+                if (tel != null && simulationResult?.converged == true && (baseGridPx >= 20f || tel.faultMessage != null)) {
                     val liveText = when {
                         tel.faultMessage != null -> "FAULT!"
                         tel.logicHigh != null -> if (tel.logicHigh) "1 (HI)" else "0 (LO)"
@@ -399,31 +534,145 @@ fun SchematicCanvas(
                     }
                     val liveLayout = textMeasurer.measure(
                         text = liveText,
-                        style = TextStyle(color = liveColor, fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily)
+                        style = TextStyle(
+                            color = liveColor,
+                            fontSize = telFontSp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        maxLines = 1
                     )
-                    drawText(
-                        liveLayout,
-                        topLeft = Offset(cx - liveLayout.size.width / 2f, cy + 1.15f * baseGridPx)
+                    val tw = liveLayout.size.width.toFloat()
+                    val th = liveLayout.size.height.toFloat()
+
+                    val telCandidates = when {
+                        isGround -> listOf(
+                            Offset(cx - tw / 2f, labelRect.bottom + labelPadY + 2f),
+                            Offset(cx + 0.78f * baseGridPx, cy - th / 2f)
+                        )
+                        isVertical -> listOf(
+                            Offset(cx + halfBodyX + labelGap, cy + th * 0.25f),
+                            Offset(cx - halfBodyX - labelGap - tw, cy + th * 0.25f),
+                            Offset(cx + labelGap, cy + 1.25f * baseGridPx),
+                            Offset(cx - labelGap - tw, cy + 1.25f * baseGridPx),
+                            Offset(cx - tw / 2f, labelRect.bottom + labelPadY + 2f)
+                        )
+                        else -> listOf(
+                            Offset(cx - tw / 2f, cy + halfBodyY + labelGap),
+                            Offset(cx - tw / 2f, labelRect.top - th - labelPadY - 3f),
+                            Offset(cx + halfBodyX + labelGap, cy + th * 0.2f),
+                            Offset(cx - halfBodyX - labelGap - tw, cy + th * 0.2f),
+                            Offset(cx - tw / 2f, cy + halfBodyY + labelGap * 2.2f + th * 1.4f)
+                        )
+                    }
+
+                    val telPos = pickNonOverlappingTopLeft(
+                        candidates = telCandidates,
+                        w = tw,
+                        h = th,
+                        padX = labelPadX,
+                        padY = labelPadY,
+                        occupied = occupiedRects
                     )
+                    val telRect = Rect(
+                        telPos.x - labelPadX,
+                        telPos.y - labelPadY,
+                        telPos.x + tw + labelPadX,
+                        telPos.y + th + labelPadY
+                    )
+                    drawRoundRect(
+                        color = pillBg,
+                        topLeft = Offset(telRect.left, telRect.top),
+                        size = Size(telRect.width, telRect.height),
+                        cornerRadius = CornerRadius(6f, 6f)
+                    )
+                    drawText(liveLayout, topLeft = telPos)
+                    occupiedRects += telRect
                 }
             }
 
-            // 4. Draw Text Annotations
-            annotations.forEach { ann ->
-                val ax = ann.x * baseGridPx + panOffset.x
-                val ay = ann.y * baseGridPx + panOffset.y
+            // 6. Draw Wire Net Badges only where they don't collide with components/labels
+            pendingNetLabels.forEach { (mid, netName, wireColor) ->
                 val layout = textMeasurer.measure(
-                    text = ann.text,
+                    text = netName,
                     style = TextStyle(
-                        color = ann.colorArgb?.let { Color(it) } ?: labColors.warningColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                        color = wireColor,
+                        fontSize = netFontSp,
+                        fontWeight = FontWeight.Medium,
+                        fontFamily = JetBrainsMonoFontFamily
+                    ),
+                    maxLines = 1
                 )
-                drawText(layout, topLeft = Offset(ax, ay))
+                val nw = layout.size.width.toFloat()
+                val nh = layout.size.height.toFloat()
+                val netCandidates = listOf(
+                    Offset(mid.x - nw / 2f, mid.y - nh - 6f),
+                    Offset(mid.x - nw / 2f, mid.y + 6f),
+                    Offset(mid.x + 8f, mid.y - nh / 2f),
+                    Offset(mid.x - nw - 8f, mid.y - nh / 2f)
+                )
+                val clearPos = netCandidates.firstOrNull { cand ->
+                    val r = Rect(cand.x - labelPadX, cand.y - labelPadY, cand.x + nw + labelPadX, cand.y + nh + labelPadY)
+                    occupiedRects.none { it.overlapsWithMargin(r, 3f) }
+                }
+                if (clearPos != null) {
+                    val r = Rect(clearPos.x - labelPadX, clearPos.y - labelPadY, clearPos.x + nw + labelPadX, clearPos.y + nh + labelPadY)
+                    drawRoundRect(
+                        color = pillBg,
+                        topLeft = Offset(r.left, r.top),
+                        size = Size(r.width, r.height),
+                        cornerRadius = CornerRadius(5f, 5f)
+                    )
+                    drawText(layout, topLeft = clearPos)
+                    occupiedRects += r
+                }
             }
         }
     }
+}
+
+private fun Rect.overlapsWithMargin(other: Rect, margin: Float): Boolean {
+    return left < other.right + margin &&
+        right + margin > other.left &&
+        top < other.bottom + margin &&
+        bottom + margin > other.top
+}
+
+private fun intersectionAreaWithMargin(a: Rect, b: Rect, margin: Float): Float {
+    val ox = max(0f, min(a.right + margin, b.right + margin) - max(a.left, b.left))
+    val oy = max(0f, min(a.bottom + margin, b.bottom + margin) - max(a.top, b.top))
+    return ox * oy
+}
+
+private fun pickNonOverlappingTopLeft(
+    candidates: List<Offset>,
+    w: Float,
+    h: Float,
+    padX: Float,
+    padY: Float,
+    occupied: List<Rect>,
+    margin: Float = 4f
+): Offset {
+    var bestCandidate = candidates.first()
+    var minOverlapArea = Float.POSITIVE_INFINITY
+
+    for (cand in candidates) {
+        val r = Rect(cand.x - padX, cand.y - padY, cand.x + w + padX, cand.y + h + padY)
+        var area = 0f
+        for (occ in occupied) {
+            if (r.overlapsWithMargin(occ, margin)) {
+                area += intersectionAreaWithMargin(r, occ, margin)
+            }
+        }
+        if (area <= 0.1f) {
+            return cand
+        }
+        if (area < minOverlapArea) {
+            minOverlapArea = area
+            bestCandidate = cand
+        }
+    }
+    return bestCandidate
 }
 
 private fun DrawScope.drawEngineeringGrid(gridPx: Float, panOffset: Offset, minorColor: Color, majorColor: Color) {
@@ -501,7 +750,6 @@ private fun buildWirePolyline(wire: WireSegment, comps: List<PlacedComponent>): 
     if (wire.waypoints.isNotEmpty()) {
         return listOf(start) + wire.waypoints + listOf(end)
     }
-    // Automatic orthogonal L-bend routing
     return if (abs(start.x - end.x) < 0.05f || abs(start.y - end.y) < 0.05f) {
         listOf(start, end)
     } else {

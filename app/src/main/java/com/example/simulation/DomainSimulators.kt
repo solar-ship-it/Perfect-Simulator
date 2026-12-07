@@ -226,7 +226,7 @@ internal object DomainSimulators {
     fun evaluateSourceVoltage(c: PlacedComponent, t: Double, isTransient: Boolean): Double {
         return when (c.typeId) {
             "dc_voltage", "programmable_source" -> c.getParam("voltage", 12.0)
-            "battery", "battery_bank", "li_ion_battery", "lead_acid_battery", "bess", "fuel_cell" -> {
+            "battery", "battery_bank", "li_ion_battery", "lead_acid_battery", "bess", "bess_container", "bess_cabinet", "fuel_cell" -> {
                 val nom = c.getParam("nominalV", 12.0)
                 val soc = c.getParam("socPercent", 85.0).coerceIn(0.0, 100.0)
                 // Realistic OCV curve: 0.90*Vnom at 0% SOC up to 1.08*Vnom at 100% SOC
@@ -249,8 +249,9 @@ internal object DomainSimulators {
                 val dc = c.getParam("dcOffset", 0.0)
                 if (!isTransient) dc else dc + amp * sin(2.0 * PI * f * t + phase)
             }
-            "oscillator", "crystal_osc", "alternator", "wind_turbine" -> {
-                val amp = c.getParam("amplitude", c.getParam("voltage", 5.0))
+            "oscillator", "crystal_osc", "alternator", "wind_turbine", "diesel_generator" -> {
+                val amp = if (c.typeId == "diesel_generator") c.getParam("voltage", 400.0) * sqrt(2.0)
+                else c.getParam("amplitude", c.getParam("voltage", 5.0))
                 val f = c.getParam("frequency", 50.0)
                 val speedFactor = if (c.typeId == "wind_turbine") (c.getParam("windSpeed", 9.0) / 12.0).coerceIn(0.0, 1.2) else 1.0
                 if (!isTransient) 0.0 else amp * speedFactor * sin(2.0 * PI * f * t)

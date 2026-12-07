@@ -112,11 +112,396 @@ class SimulationEngineTest {
     }
 
     @Test
-    fun `component library covers all 11 categories and 28 calculators compute accurately`() {
+    fun `component library covers all 11 categories and calculators compute accurately`() {
         assertEquals(11, ComponentCategory.entries.size)
-        assertTrue(ComponentLibraryRegistry.getAllComponents().size >= 115)
-        assertEquals(28, EngineeringCalculators.all.size)
+        assertTrue(ComponentLibraryRegistry.getAllComponents().size >= 134)
+        assertEquals(44, EngineeringCalculators.all.size)
         val ohm = EngineeringCalculators.all.first { it.id == "ohms_law" }.compute(mapOf("v" to 24.0, "r" to 12.0))
         assertTrue(ohm.resultSummary.contains("2"))
+        val dab = EngineeringCalculators.all.first { it.id == "dab_power_transfer" }.compute(
+            mapOf("v1" to 400.0, "v2" to 48.0, "nRatio" to 8.33, "phiDeg" to 30.0, "fswKhz" to 100.0, "lLkUh" to 25.0)
+        )
+        assertTrue(dab.resultSummary.contains("W"))
+    }
+
+    @Test
+    fun `power converter templates and topologies simulate accurately`() {
+        val buckRes = CircuitSimulationEngine.simulate(CircuitTemplates.dcDcConverterLab(), SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        assertTrue(buckRes.converged)
+        val outNode = buckRes.netlist.componentPins["buck1"]?.get("vout")!!
+        assertEquals(12.0, buckRes.nodeVoltages[outNode]!!, 0.2)
+
+        val invRes = CircuitSimulationEngine.simulate(CircuitTemplates.inverterAcLoadLab(), SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005))
+        assertTrue(invRes.converged)
+        val acNode = invRes.netlist.componentPins["inv1"]?.get("ac1")!!
+        val vPeakMax = invRes.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[acNode] ?: 0.0) }
+        assertTrue("Inverter AC peak should be ~325V (was $vPeakMax)", vPeakMax > 300.0)
+    }
+
+    @Test
+    fun `all electrical unit converters compute accurately`() {
+        val cats = com.example.domain.calculators.ElectricalUnitConverters.categories
+        assertEquals(16, cats.size)
+
+        val vCat = cats.first { it.id == "voltage" }
+        assertEquals(1000.0, vCat.convert(1.0, "kv", "v"), 1e-6)
+
+        val pCat = cats.first { it.id == "power" }
+        assertEquals(30.0, pCat.convert(1.0, "w", "dbm"), 1e-4)
+        assertEquals(745.699872, pCat.convert(1.0, "hp_mech", "w"), 1e-3)
+
+        val bCat = cats.first { it.id == "mag_density" }
+        assertEquals(10000.0, bCat.convert(1.0, "t", "g"), 1e-4)
+
+        val tCat = cats.first { it.id == "temperature" }
+        assertEquals(212.0, tCat.convert(100.0, "c", "f"), 1e-6)
+
+        val sine = com.example.domain.calculators.ElectricalUnitConverters.convertAcWaveformFromVrms(
+            230.0, com.example.domain.calculators.AcWaveformType.SINE
+        )
+        assertEquals(325.269, sine.vPeak, 0.01)
+
+        val kcmil = com.example.domain.calculators.ElectricalUnitConverters.areaMm2ToKcmil(50.0)
+        assertEquals(50.0, com.example.domain.calculators.ElectricalUnitConverters.kcmilToAreaMm2(kcmil), 1e-6)
+    }
+
+    @Test
+    fun `home and industrial load calculator computes totals, current, breaker and energy`() {
+        val engine = com.example.domain.calculators.LoadCalculatorEngine
+        assertTrue(engine.presets.size >= 40)
+
+        // Custom unit conversions to watts
+        val hpWatts = engine.toWatts(5.0, com.example.domain.calculators.PowerInputUnit.HORSEPOWER, 0.85)
+        assertTrue(hpWatts > 4000.0)
+        assertEquals(3000.0, engine.toWatts(3.0, com.example.domain.calculators.PowerInputUnit.KILOWATTS, 0.9), 1e-3)
+        assertEquals(8000.0, engine.toWatts(10.0, com.example.domain.calculators.PowerInputUnit.KVA, 0.8), 1e-3)
+
+        // 2BHK Home 1-phase 230V calculation
+        val homeItems = engine.buildQuickFacilityBundle("home_2bhk")
+        val homeSummary = engine.calculate(
+            items = homeItems,
+            supplySystem = com.example.domain.calculators.SupplySystemType.SINGLE_PHASE_230,
+            systemVoltage = 230.0,
+            diversityPercent = 80.0,
+            futureMarginPercent = 20.0,
+            tariffPerKwh = 8.5
+        )
+        assertTrue(homeSummary.connectedWatts > 4000.0)
+        assertEquals(homeSummary.connectedWatts * 0.8, homeSummary.demandWatts, 1e-3)
+        assertTrue(homeSummary.runningCurrentA > 15.0)
+        assertTrue(homeSummary.recommendedBreakerA >= 20)
+        assertTrue(homeSummary.dailyEnergyKwh > 5.0)
+        assertTrue(homeSummary.estimatedMonthlyCost > 1000.0)
+
+        // Factory 3-phase 400V calculation
+        val factoryItems = engine.buildQuickFacilityBundle("factory_floor")
+        val factorySummary = engine.calculate(
+            items = factoryItems,
+            supplySystem = com.example.domain.calculators.SupplySystemType.THREE_PHASE_400,
+            systemVoltage = 400.0,
+            diversityPercent = 85.0,
+            futureMarginPercent = 25.0,
+            tariffPerKwh = 10.5
+        )
+        assertTrue(factorySummary.connectedWatts > 50000.0)
+        assertTrue(factorySummary.peakSurgeWatts > factorySummary.demandWatts)
+        assertTrue(factorySummary.recommendedGeneratorKva > 60.0)
+        assertTrue(factorySummary.recommendedCopperMm2 >= 35.0)
+    }
+
+    @Test
+    fun `new regular and complex templates produce physically accurate voltages`() {
+        val potRes = CircuitSimulationEngine.simulate(CircuitTemplates.voltageDividerPot(), SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        assertTrue(potRes.converged)
+        val potWiperNode = potRes.netlist.componentPins["pot1"]?.get("wiper")!!
+        assertEquals(6.0, potRes.nodeVoltages[potWiperNode]!!, 0.4)
+
+        val opampRes = CircuitSimulationEngine.simulate(
+            CircuitTemplates.opampNonInvertingAmp(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.005, timeStepSec = 0.00005)
+        )
+        assertTrue(opampRes.converged)
+        val outNode = opampRes.netlist.componentPins["u1"]?.get("out")!!
+        val outPeak = opampRes.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[outNode] ?: 0.0) }
+        assertTrue("10x op-amp with 1Vpk input should peak ~10V (was $outPeak)", outPeak in 8.5..11.5)
+
+        val psuRes = CircuitSimulationEngine.simulate(
+            CircuitTemplates.regulated7805LinearPsu(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.06, timeStepSec = 0.0005)
+        )
+        assertTrue(psuRes.converged)
+        val v5Node = psuRes.netlist.componentPins["reg1"]?.get("vout")!!
+        assertEquals(5.0, psuRes.timeSeries.last().nodeVoltages[v5Node] ?: 0.0, 0.6)
+
+        val dualBusRes = CircuitSimulationEngine.simulate(CircuitTemplates.boostBuckDualRail(), SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        assertTrue(dualBusRes.converged)
+        val v12Node = dualBusRes.netlist.componentPins["bck1"]?.get("vout")!!
+        assertEquals(12.0, dualBusRes.nodeVoltages[v12Node] ?: 0.0, 1.5)
+    }
+
+    @Test
+    fun `bess calculator and container cabinet circuit templates compute and simulate cleanly`() {
+        val calc = com.example.domain.calculators.BessCalculatorEngine
+        assertEquals(4, calc.presets.size)
+
+        // 40ft Container System sizing check
+        val contRes = calc.calculate(
+            com.example.domain.calculators.BessSizingInput(
+                enclosureType = com.example.domain.calculators.BessEnclosureType.CONTAINER_40FT,
+                targetLoadKw = 1000.0,
+                backupHours = 3.0,
+                dcBusVoltage = 1500.0,
+                acLowVoltageV = 400.0,
+                mvGridVoltageKv = 11.0,
+                pvArrayKwp = 1200.0
+            )
+        )
+        assertTrue(contRes.usableEnergyKwh == 3000.0)
+        assertTrue(contRes.grossRequiredKwh > 3500.0)
+        assertTrue(contRes.enclosureCount >= 2)
+        assertTrue(contRes.pcsRatedKva >= 1200.0)
+        assertTrue(contRes.recommendedTransformerKva >= 1250)
+        assertTrue(contRes.recommendedGeneratorKva >= 1500)
+        assertTrue(contRes.pvRecommendedInverterKw > 1000.0)
+
+        // Cabinet System sizing check
+        val cabRes = calc.calculate(calc.presets.first().input)
+        assertEquals(1, cabRes.enclosureCount)
+        assertEquals(215.0, cabRes.actualInstalledKwh, 0.1)
+
+        // Simulate Container, Cabinet & Microgrid BESS templates
+        val contSim = CircuitSimulationEngine.simulate(
+            CircuitTemplates.bessContainerUtilitySystem(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue(contSim.converged)
+        val mvNode = contSim.netlist.componentPins["load1"]?.get("p1")!!
+        val mvPeak = contSim.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[mvNode] ?: 0.0) }
+        assertTrue("11kV step-up MV bus should peak > 5kV (was $mvPeak)", mvPeak > 5000.0)
+
+        val cabSim = CircuitSimulationEngine.simulate(
+            CircuitTemplates.bessCabinetCommercialSystem(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue(cabSim.converged)
+        val dcCabNode = cabSim.netlist.componentPins["pcs1"]?.get("dcp")!!
+        assertTrue("Dual cabinet DC bus should stay > 700V", (cabSim.nodeVoltages[dcCabNode] ?: 0.0) > 700.0)
+    }
+
+    @Test
+    fun `busbar trunking system components, templates, Cu vs Al drop, tap-off isolation, and calculator work accurately`() {
+        // 1. Registry check
+        val bbtTypes = listOf("bbt_trunking", "bbt_tapoff", "bbt_end_feed", "bbt_tee")
+        bbtTypes.forEach { id ->
+            assertNotNull("Component $id should be registered", ComponentLibraryRegistry.findByTypeId(id))
+        }
+
+        // 2. BBT templates simulate cleanly with active tap-off branch currents
+        val factorySim = CircuitSimulationEngine.simulate(
+            CircuitTemplates.bbtFactoryDistribution(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue(factorySim.converged)
+        assertTrue(factorySim.drcIssues.none { it.severity == DrcSeverity.ERROR })
+        val tap1Peak = factorySim.timeSeries.maxOf { kotlin.math.abs(it.branchCurrents["tap1"] ?: 0.0) }
+        val tap2Peak = factorySim.timeSeries.maxOf { kotlin.math.abs(it.branchCurrents["tap2"] ?: 0.0) }
+        val tap3Peak = factorySim.timeSeries.maxOf { kotlin.math.abs(it.branchCurrents["tap3"] ?: 0.0) }
+        assertTrue("Tap 1 CNC should carry current (was $tap1Peak)", tap1Peak > 10.0)
+        assertTrue("Tap 2 HVAC should carry current (was $tap2Peak)", tap2Peak > 5.0)
+        assertTrue("Tap 3 Lighting should carry current (was $tap3Peak)", tap3Peak > 2.0)
+
+        val riserSim = CircuitSimulationEngine.simulate(
+            CircuitTemplates.bbtVerticalRiserSystem(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue(riserSim.converged)
+        assertTrue(riserSim.drcIssues.none { it.severity == DrcSeverity.ERROR })
+
+        // 3. Copper vs Aluminum voltage drop and tap-off isolation
+        fun runBbtMaterialCase(conductor: String, tapClosed: Double): SimulationResult {
+            val v1 = PlacedComponent("v1", "dc_voltage", "V400", x = 2f, y = 8f, numericParams = mapOf("voltage" to 400.0, "internalR" to 0.001))
+            val bbt = PlacedComponent(
+                "bbt1", "bbt_trunking", "BBT1", x = 8f, y = 6f,
+                numericParams = mapOf("ratedCurrent" to 1600.0, "lengthM" to 30.0, "barR" to 0.004),
+                stringParams = mapOf("conductor" to conductor)
+            )
+            val tap = PlacedComponent(
+                "tap1", "bbt_tapoff", "TAP1", x = 8f, y = 10f, rotationDeg = 90f,
+                numericParams = mapOf("ratedCurrent" to 630.0, "closed" to tapClosed, "ron" to 0.005)
+            )
+            val load = PlacedComponent("r1", "resistor", "RL1", x = 8f, y = 15f, rotationDeg = 90f, numericParams = mapOf("resistance" to 2.0, "powerRating" to 100000.0))
+            val gnd = PlacedComponent("g1", "ground", "GND1", x = 5f, y = 18f)
+            val proj = CircuitProject(
+                id = "bbt_test", name = "BBT Test",
+                components = listOf(v1, bbt, tap, load, gnd),
+                wires = listOf(
+                    WireSegment("w1", "v1", "pos", "bbt1", "in"),
+                    WireSegment("w2", "bbt1", "tap", "tap1", "p1"),
+                    WireSegment("w3", "tap1", "p2", "r1", "p1"),
+                    WireSegment("w4", "r1", "p2", "g1", "gnd"),
+                    WireSegment("w5", "v1", "neg", "g1", "gnd")
+                )
+            )
+            return CircuitSimulationEngine.simulate(proj, SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        }
+
+        val cuRes = runBbtMaterialCase("Copper (Cu)", 1.0)
+        val alRes = runBbtMaterialCase("Aluminum (Al)", 1.0)
+        val openTapRes = runBbtMaterialCase("Copper (Cu)", 0.0)
+        assertTrue(cuRes.converged && alRes.converged && openTapRes.converged)
+
+        val cuDrop = 400.0 - (cuRes.nodeVoltages[cuRes.netlist.componentPins["bbt1"]?.get("tap")!!] ?: 0.0)
+        val alDrop = 400.0 - (alRes.nodeVoltages[alRes.netlist.componentPins["bbt1"]?.get("tap")!!] ?: 0.0)
+        assertTrue("Aluminum BBT should exhibit higher voltage drop than Copper ($alDrop V > $cuDrop V)", alDrop > cuDrop * 1.4)
+        assertTrue("Opening tap-off box should isolate load current", kotlin.math.abs(openTapRes.telemetry["r1"]?.currentA ?: 1.0) < 0.01)
+
+        // 4. BBT voltage drop calculator
+        val bbtCalc = EngineeringCalculators.all.first { it.id == "bbt_voltage_drop" }
+        val cuCalc = bbtCalc.compute(mapOf("currentA" to 800.0, "lengthM" to 60.0, "voltageV" to 400.0, "pf" to 0.85, "ratingA" to 1600.0, "isAl" to 0.0))
+        val alCalc = bbtCalc.compute(mapOf("currentA" to 800.0, "lengthM" to 60.0, "voltageV" to 400.0, "pf" to 0.85, "ratingA" to 1600.0, "isAl" to 1.0))
+        assertTrue(cuCalc.resultSummary.contains("ΔV"))
+        assertTrue(alCalc.resultSummary.contains("kW"))
+        assertNotEquals(cuCalc.resultSummary, alCalc.resultSummary)
+    }
+
+    @Test
+    fun `single-phase and three-phase on-grid, off-grid, and hybrid solar inverters are registered and simulate accurately`() {
+        val inverterIds = listOf(
+            "ongrid_inverter",
+            "offgrid_inverter",
+            "hybrid_inverter",
+            "solar_ongrid_3ph",
+            "solar_offgrid_3ph",
+            "solar_hybrid_3ph"
+        )
+        inverterIds.forEach { id ->
+            val spec = ComponentLibraryRegistry.findByTypeId(id)
+            assertNotNull("Solar inverter $id must exist in library", spec)
+            assertEquals(ComponentCategory.RENEWABLE_ENERGY, spec!!.category)
+        }
+        assertTrue(ComponentLibraryRegistry.search("three-phase").any { it.typeId == "solar_ongrid_3ph" })
+        assertTrue(ComponentLibraryRegistry.search("off-grid").any { it.typeId == "solar_offgrid_3ph" })
+        assertTrue(ComponentLibraryRegistry.search("hybrid").any { it.typeId == "solar_hybrid_3ph" })
+        assertTrue(ComponentLibraryRegistry.search("single-phase").any { it.typeId == "hybrid_inverter" })
+
+        // Verify 3-phase hybrid solar template converges with zero DRC errors and 120-degree shifted 230Vrms/326Vpk phase voltages
+        val tpl3ph = CircuitTemplates.threePhaseHybridSolarSystem()
+        val sim3ph = CircuitSimulationEngine.simulate(
+            tpl3ph,
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue(sim3ph.converged)
+        assertTrue(sim3ph.drcIssues.none { it.severity == DrcSeverity.ERROR || it.severity == DrcSeverity.WARNING })
+
+        val uNode = sim3ph.netlist.componentPins["inv1"]?.get("u")!!
+        val vNode = sim3ph.netlist.componentPins["inv1"]?.get("v")!!
+        val wNode = sim3ph.netlist.componentPins["inv1"]?.get("w")!!
+        val uPeak = sim3ph.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[uNode] ?: 0.0) }
+        val vPeak = sim3ph.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[vNode] ?: 0.0) }
+        val wPeak = sim3ph.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[wNode] ?: 0.0) }
+        assertTrue("3φ U phase peak should be ~323V (was $uPeak)", uPeak in 310.0..340.0)
+        assertTrue("3φ V phase peak should be ~323V (was $vPeak)", vPeak in 310.0..340.0)
+        assertTrue("3φ W phase peak should be ~323V (was $wPeak)", wPeak in 310.0..340.0)
+
+        // Check line-to-line U-V voltage peaks around 400 * sqrt(2) = 565.7V
+        val uvLlPeak = sim3ph.timeSeries.maxOf {
+            kotlin.math.abs((it.nodeVoltages[uNode] ?: 0.0) - (it.nodeVoltages[vNode] ?: 0.0))
+        }
+        assertTrue("3φ line-to-line U-V peak should be ~560V (was $uvLlPeak)", uvLlPeak in 530.0..585.0)
+
+        // Verify 3-phase on-grid & off-grid inverters also converge cleanly
+        listOf("solar_ongrid_3ph", "solar_offgrid_3ph").forEach { invType ->
+            val pv = PlacedComponent("pv1", "pv_array", "PV1", x = 2f, y = 4f)
+            val inv = PlacedComponent("inv1", invType, "INV1", x = 8f, y = 4f, numericParams = mapOf("acVll" to 400.0, "frequency" to 50.0))
+            val rU = PlacedComponent("ru", "resistor", "RU", x = 14f, y = 2f, numericParams = mapOf("resistance" to 20.0))
+            val rV = PlacedComponent("rv", "resistor", "RV", x = 14f, y = 4f, numericParams = mapOf("resistance" to 20.0))
+            val rW = PlacedComponent("rw", "resistor", "RW", x = 14f, y = 6f, numericParams = mapOf("resistance" to 20.0))
+            val gnd = PlacedComponent("g1", "ground", "GND1", x = 8f, y = 10f)
+            val proj = CircuitProject(
+                id = "test_$invType", name = invType,
+                components = listOf(pv, inv, rU, rV, rW, gnd),
+                wires = listOf(
+                    WireSegment("w1", "pv1", "pos", "inv1", "dcp"),
+                    WireSegment("w2", "pv1", "neg", "g1", "gnd"),
+                    WireSegment("w3", "inv1", "dcn", "g1", "gnd"),
+                    WireSegment("w4", "inv1", "u", "ru", "p1"),
+                    WireSegment("w5", "inv1", "v", "rv", "p1"),
+                    WireSegment("w6", "inv1", "w", "rw", "p1"),
+                    WireSegment("w7", "ru", "p2", "g1", "gnd"),
+                    WireSegment("w8", "rv", "p2", "g1", "gnd"),
+                    WireSegment("w9", "rw", "p2", "g1", "gnd")
+                )
+            )
+            val res = CircuitSimulationEngine.simulate(proj, SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005))
+            assertTrue("$invType failed to converge", res.converged)
+            val uN = res.netlist.componentPins["inv1"]?.get("u")!!
+            val peak = res.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[uN] ?: 0.0) }
+            assertTrue("$invType phase peak should be > 300V (was $peak)", peak > 300.0)
+        }
+    }
+
+    @Test
+    fun `solar roi calculator and ready on-grid, off-grid, hybrid, and net metering templates work accurately`() {
+        // 1. Solar ROI calculator engine & formula check
+        val roiEngine = com.example.domain.calculators.SolarRoiCalculatorEngine
+        assertEquals(4, roiEngine.presets.size)
+        val roiRes = roiEngine.calculate(
+            com.example.domain.calculators.SolarRoiInput(
+                topology = com.example.domain.calculators.SolarSystemTopology.ON_GRID,
+                systemKw = 10.0,
+                peakSunHours = 5.0,
+                performanceRatioPct = 80.0,
+                totalInstallCost = 850000.0,
+                importTariffPerKwh = 8.5,
+                exportTariffPerKwh = 6.0,
+                selfConsumePct = 50.0,
+                annualOmCost = 10000.0,
+                lifespanYears = 25
+            )
+        )
+        assertEquals(14600.0, roiRes.year1GenerationKwh, 1.0)
+        assertTrue("Payback should be ~7–10 years in BDT (was ${roiRes.paybackYears})", roiRes.paybackYears in 6.0..10.5)
+        assertTrue("25-year ROI should exceed 150% (was ${roiRes.roiPercent})", roiRes.roiPercent > 150.0)
+        assertTrue("LCOE should be in BDT/kWh (was ${roiRes.lcoePerKwh})", roiRes.lcoePerKwh in 1.5..6.0)
+        assertEquals(25, roiRes.cashFlowRows.size)
+
+        val formulaSpec = EngineeringCalculators.all.first { it.id == "solar_roi" }
+        val formulaOut = formulaSpec.compute(mapOf("systemKw" to 10.0, "installCost" to 850000.0))
+        assertTrue(formulaOut.resultSummary.contains("Payback"))
+        assertTrue(formulaOut.resultSummary.contains("ROI"))
+        assertTrue(formulaOut.steps.any { it.contains("৳") && !it.contains("$") })
+
+        val billOut = EngineeringCalculators.all.first { it.id == "electricity_cost" }
+            .compute(mapOf("kwh" to 100.0, "rate" to 8.5))
+        assertTrue(billOut.resultSummary.contains("৳"))
+        assertTrue(billOut.resultSummary.contains("BDT"))
+        assertFalse(billOut.resultSummary.contains("$"))
+
+        // 2. Ready templates: On-Grid, Off-Grid, Hybrid, and Net Metering
+        val readyTemplates = listOf(
+            CircuitTemplates.solarOnGridSystem(),
+            CircuitTemplates.solarOffGridSystem(),
+            CircuitTemplates.solarHybridSystem(),
+            CircuitTemplates.solarNetMeteringDiagram()
+        )
+        readyTemplates.forEach { tpl ->
+            val sim = CircuitSimulationEngine.simulate(
+                tpl,
+                SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+            )
+            assertTrue("${tpl.name} failed to converge", sim.converged)
+            assertTrue("${tpl.name} had DRC issues: ${sim.drcIssues}", sim.drcIssues.isEmpty())
+            val loadNode = sim.netlist.componentPins["rl1"]?.get("p1")!!
+            val acPeak = sim.timeSeries.maxOf { kotlin.math.abs(it.nodeVoltages[loadNode] ?: 0.0) }
+            assertTrue("${tpl.name} load AC peak should exceed 300V (was $acPeak)", acPeak > 300.0)
+        }
+
+        // Verify bidirectional net meter registers export current between 234V inverter bus & 230V utility grid
+        val netSim = CircuitSimulationEngine.simulate(
+            CircuitTemplates.solarNetMeteringDiagram(),
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        val netMeterPeakA = netSim.timeSeries.maxOf { kotlin.math.abs(it.branchCurrents["netm1"] ?: 0.0) }
+        assertTrue("Net meter should carry active power current (was $netMeterPeakA A)", netMeterPeakA > 5.0)
     }
 }

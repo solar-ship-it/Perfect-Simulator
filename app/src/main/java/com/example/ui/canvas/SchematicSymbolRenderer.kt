@@ -457,7 +457,7 @@ object SchematicSymbolRenderer {
                             drawPath(scopePath, activeColor, style = stroke)
                         }
                         SymbolShape.CONVERTER_DCDC, SymbolShape.CONVERTER_INVERTER, SymbolShape.CONVERTER_RECTIFIER, SymbolShape.VFD_CONTROLLER -> {
-                            drawLine(accentColor, Offset(-0.6f * u, 0.5f * u), Offset(0.6f * u, -0.5f * u), strokeWidth)
+                            drawLine(accentColor.copy(alpha = 0.28f), Offset(-0.6f * u, 0.5f * u), Offset(0.6f * u, -0.5f * u), strokeWidth)
                         }
                         SymbolShape.CLOCK_GEN -> {
                             val clk = Path().apply {
@@ -469,6 +469,52 @@ object SchematicSymbolRenderer {
                                 lineTo(0.55f * u, 0.3f * u)
                             }
                             drawPath(clk, activeColor, style = stroke)
+                        }
+                        SymbolShape.BESS_CONTAINER -> {
+                            // Container ribbing + battery cells + HVDC header
+                            drawLine(accentColor.copy(alpha = 0.45f), Offset(-0.55f * u, -0.8f * u), Offset(-0.55f * u, 0.8f * u), strokeWidth * 0.7f)
+                            drawLine(accentColor.copy(alpha = 0.45f), Offset(0.55f * u, -0.8f * u), Offset(0.55f * u, 0.8f * u), strokeWidth * 0.7f)
+                            drawLine(activeColor, Offset(-0.32f * u, -0.25f * u), Offset(0.32f * u, -0.25f * u), strokeWidth * 1.2f)
+                            drawLine(effectiveColor, Offset(-0.18f * u, 0.15f * u), Offset(0.18f * u, 0.15f * u), strokeWidth * 1.5f)
+                        }
+                        SymbolShape.BESS_CABINET -> {
+                            // Modular rack shelves inside cabinet
+                            for (ry in listOf(-0.45f, 0f, 0.45f)) {
+                                drawRect(accentColor.copy(alpha = 0.75f), Offset(-0.65f * u, (ry - 0.15f) * u), Size(1.3f * u, 0.28f * u), style = Stroke(width = strokeWidth * 0.7f))
+                            }
+                        }
+                        SymbolShape.BBT_TRUNKING -> {
+                            // Outer protective metal duct + insulated Cu/Al heavy bars inside
+                            val isAl = placed.getStringParam("conductor", "Copper (Cu)").startsWith("Aluminum")
+                            val barColor = if (isAl) Color(0xFF94A3B8) else Color(0xFFF59E0B)
+                            drawRect(effectiveColor.copy(alpha = 0.25f), Offset(-0.95f * u, -0.58f * u), Size(1.9f * u, 1.16f * u))
+                            for (by in listOf(-0.28f, 0f, 0.28f)) {
+                                drawLine(barColor, Offset(-0.9f * u, by * u), Offset(0.9f * u, by * u), strokeWidth * 1.4f)
+                            }
+                            // Tap-off saddle clamp notch
+                            drawRect(accentColor, Offset(-0.22f * u, 0.55f * u), Size(0.44f * u, 0.30f * u), style = stroke)
+                        }
+                        SymbolShape.BBT_TAPOFF -> {
+                            // Clamp jaws on bus side + internal switch/breaker blade
+                            val bladeColor = if (renderState.isTrippedOrFault) faultColor else if (renderState.isSwitchClosed) activeColor else effectiveColor
+                            drawLine(accentColor, Offset(-0.95f * u, -0.35f * u), Offset(-0.65f * u, -0.35f * u), strokeWidth * 1.3f)
+                            drawLine(accentColor, Offset(-0.95f * u, 0.35f * u), Offset(-0.65f * u, 0.35f * u), strokeWidth * 1.3f)
+                            drawCircle(effectiveColor, strokeWidth * 1.2f, Offset(-0.5f * u, 0.25f * u))
+                            drawCircle(effectiveColor, strokeWidth * 1.2f, Offset(0.55f * u, 0.25f * u))
+                            if (renderState.isSwitchClosed && !renderState.isTrippedOrFault) {
+                                drawLine(bladeColor, Offset(-0.5f * u, 0.25f * u), Offset(0.55f * u, 0.25f * u), strokeWidth * 1.25f)
+                            } else {
+                                drawLine(bladeColor, Offset(-0.5f * u, 0.25f * u), Offset(0.45f * u, -0.35f * u), strokeWidth * 1.25f)
+                            }
+                        }
+                        SymbolShape.BBT_FEEDER -> {
+                            // End-feed cable lugs -> enclosed busbars
+                            val isAl = placed.getStringParam("conductor", "Copper (Cu)").startsWith("Aluminum")
+                            val barColor = if (isAl) Color(0xFF94A3B8) else Color(0xFFF59E0B)
+                            drawCircle(accentColor, strokeWidth * 1.5f, Offset(-0.65f * u, -0.35f * u), style = stroke)
+                            drawCircle(accentColor, strokeWidth * 1.5f, Offset(-0.65f * u, 0.35f * u), style = stroke)
+                            drawLine(barColor, Offset(-0.35f * u, -0.25f * u), Offset(0.95f * u, -0.25f * u), strokeWidth * 1.3f)
+                            drawLine(barColor, Offset(-0.35f * u, 0.25f * u), Offset(0.95f * u, 0.25f * u), strokeWidth * 1.3f)
                         }
                         else -> {
                             drawCircle(accentColor.copy(alpha = 0.7f), 0.22f * u, Offset.Zero, style = stroke)
@@ -484,17 +530,20 @@ object SchematicSymbolRenderer {
                     SymbolShape.MEMORY_MCU, SymbolShape.INSTRUMENT_METER, SymbolShape.ENERGY_METER,
                     SymbolShape.PROTECTION_RELAY, SymbolShape.STARTER, SymbolShape.FILTER_BLOCK,
                     SymbolShape.CONVERTER_DCDC, SymbolShape.CONVERTER_INVERTER, SymbolShape.CONVERTER_RECTIFIER,
-                    SymbolShape.VFD_CONTROLLER
+                    SymbolShape.VFD_CONTROLLER, SymbolShape.BESS_CONTAINER, SymbolShape.BESS_CABINET,
+                    SymbolShape.BBT_TRUNKING, SymbolShape.BBT_TAPOFF, SymbolShape.BBT_FEEDER
                 )
             ) {
                 val badge = spec.refPrefix.take(4)
+                val targetPx = (u * if (badge.length >= 4) 0.24f else 0.30f).coerceIn(9f, 28f)
                 val layout = textMeasurer.measure(
                     text = badge,
                     style = TextStyle(
                         color = accentColor,
-                        fontSize = (u * 0.32f).coerceIn(7f, 13f).sp,
+                        fontSize = targetPx.toSp(),
                         fontWeight = FontWeight.Bold
-                    )
+                    ),
+                    maxLines = 1
                 )
                 drawText(
                     layout,

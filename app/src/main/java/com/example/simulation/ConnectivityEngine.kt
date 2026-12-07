@@ -156,7 +156,7 @@ object ConnectivityEngine {
         val hasExplicitGround = groundRoots.isNotEmpty()
         if (!hasExplicitGround) {
             val firstSource = comps.firstOrNull {
-                it.typeId in setOf("dc_voltage", "ac_voltage", "battery", "battery_bank", "solar_pv_source", "sine_source", "pulse_source", "square_source", "triangle_source", "function_generator", "grid_connection")
+                it.typeId in setOf("dc_voltage", "ac_voltage", "battery", "battery_bank", "bess", "bess_container", "bess_cabinet", "solar_pv_source", "pv_array", "sine_source", "pulse_source", "square_source", "triangle_source", "function_generator", "grid_connection")
             }
             val negIdx = firstSource?.let { pinIndex[it.instanceId to "neg"] }
             if (negIdx != null) {
@@ -255,9 +255,17 @@ object ConnectivityEngine {
             val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return@forEach
             if (spec.symbolShape == SymbolShape.JUNCTION || spec.symbolShape == SymbolShape.GROUND || spec.symbolShape == SymbolShape.EARTH || spec.symbolShape == SymbolShape.NEUTRAL) return@forEach
             val pinMap = compPins[comp.instanceId] ?: emptyMap()
+            val connectedPinsCount = spec.pins.count { pin ->
+                val n = pinMap[pin.id]
+                n != null && (n == 0 || (nodeDegree[n] ?: 0) > 1)
+            }
             val floatingPins = spec.pins.filter { pin ->
                 val n = pinMap[pin.id]
-                n != null && n != 0 && (nodeDegree[n] ?: 0) <= 1
+                val isOptionalBbtSpare = (comp.typeId == "bbt_trunking" || comp.typeId == "bbt_tee") &&
+                    connectedPinsCount >= 2 && pin.id in setOf("out", "b1", "b2", "tap")
+                val isOptionalHybridBat = comp.typeId in setOf("hybrid_inverter", "solar_hybrid_3ph") &&
+                    connectedPinsCount >= 4 && pin.id == "batp"
+                !isOptionalBbtSpare && !isOptionalHybridBat && n != null && n != 0 && (nodeDegree[n] ?: 0) <= 1
             }
             if (floatingPins.isNotEmpty() && comp.typeId !in setOf("net_label", "off_page_conn")) {
                 issues.add(
@@ -277,7 +285,7 @@ object ConnectivityEngine {
                 val n1 = pinMap[spec.pins[0].id]
                 val n2 = pinMap[spec.pins[1].id]
                 if (n1 != null && n1 == n2) {
-                    val isSource = comp.typeId in setOf("dc_voltage", "ac_voltage", "battery", "battery_bank", "solar_pv_source", "sine_source", "pulse_source", "square_source", "triangle_source")
+                    val isSource = comp.typeId in setOf("dc_voltage", "ac_voltage", "battery", "battery_bank", "bess", "bess_container", "bess_cabinet", "solar_pv_source", "pv_array", "sine_source", "pulse_source", "square_source", "triangle_source", "diesel_generator")
                     issues.add(
                         DrcIssue(
                             id = "short_${comp.instanceId}",

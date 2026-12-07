@@ -23,8 +23,9 @@ class ProjectRepository(private val dao: ProjectDao) {
 
     suspend fun seedTemplatesIfEmpty() {
         val current = dao.observeAllProjects().first()
-        if (current.isEmpty()) {
-            CircuitTemplates.getAllTemplates().forEach { tpl ->
+        val existingIds = current.map { it.id }.toSet()
+        CircuitTemplates.getAllTemplates().forEach { tpl ->
+            if (tpl.id !in existingIds) {
                 saveProject(tpl.copy(isTemplate = false))
             }
         }

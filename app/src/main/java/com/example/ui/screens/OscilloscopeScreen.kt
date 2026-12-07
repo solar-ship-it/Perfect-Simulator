@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,10 +36,10 @@ import kotlin.math.abs
 import kotlin.math.log10
 
 enum class InstrumentTab(val label: String) {
-    OSCILLOSCOPE("Oscilloscope"),
-    FFT_SPECTRUM("FFT / THD"),
-    BODE_SWEEP("AC Bode / DC"),
-    METERS("Virtual Meters")
+    OSCILLOSCOPE("Scope"),
+    FFT_SPECTRUM("FFT"),
+    BODE_SWEEP("Bode / DC"),
+    METERS("Meters")
 }
 
 @Composable
@@ -47,6 +48,7 @@ fun InstrumentsScreen(
     simulationResult: SimulationResult?,
     onRunMode: (SimulationMode) -> Unit,
     onExportWaveformCsv: () -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -73,32 +75,41 @@ fun InstrumentsScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Header + Quick Run Controls
+        // Minimal Header + Back + Capture Controls
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("Virtual Instruments & Scope", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (simulationResult == null) "Run a simulation to capture live signals"
-                    else "${simulationResult.mode.displayName} • ${simulationResult.timeSeries.size} samples",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("scope_back_btn")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Column {
+                    Text("Oscilloscope & Analyzers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (simulationResult == null) "Tap Capture to run MNA"
+                        else "${simulationResult.mode.shortName} • ${simulationResult.timeSeries.size} samples",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalButton(
                     onClick = { onRunMode(SimulationMode.TRANSIENT) },
                     modifier = Modifier.testTag("scope_run_transient")
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Run Transient", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Capture")
                 }
                 IconButton(onClick = onExportWaveformCsv, modifier = Modifier.testTag("export_csv_button")) {
-                    Icon(Icons.Default.Download, contentDescription = "Export Waveform CSV")
+                    Icon(Icons.Default.Download, contentDescription = "Export CSV")
                 }
             }
         }

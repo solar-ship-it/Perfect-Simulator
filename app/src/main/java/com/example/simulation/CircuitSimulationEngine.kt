@@ -103,7 +103,7 @@ object CircuitSimulationEngine {
             if (c.typeId == "inductor" || c.typeId == "var_inductor") {
                 history.indPrevCurrent[c.instanceId] = c.getParam("initialI", 0.0)
             }
-            if (c.typeId in setOf("battery", "battery_bank", "li_ion_battery", "lead_acid_battery", "bess")) {
+            if (c.typeId in setOf("battery", "battery_bank", "li_ion_battery", "lead_acid_battery", "bess", "bess_container", "bess_cabinet")) {
                 history.batterySoc[c.instanceId] = c.getParam("socPercent", 85.0)
             }
         }
@@ -143,8 +143,8 @@ object CircuitSimulationEngine {
                             history.fuseBlown.add(c.instanceId)
                         }
                     }
-                    "battery", "battery_bank", "li_ion_battery", "lead_acid_battery" -> {
-                        val capAh = c.getParam("capacityAh", 10.0).coerceAtLeast(0.01)
+                    "battery", "battery_bank", "li_ion_battery", "lead_acid_battery", "bess", "bess_container", "bess_cabinet" -> {
+                        val capAh = c.getParam("capacityAh", (c.getParam("capacityKwh", 100.0) * 1000.0 / c.getParam("nominalV", 400.0).coerceAtLeast(12.0))).coerceAtLeast(0.01)
                         val i = sol.branchCurrents[c.instanceId] ?: 0.0
                         val prevSoc = history.batterySoc[c.instanceId] ?: c.getParam("socPercent", 85.0)
                         val deltaSoc = -(i * dt / 3600.0) / capAh * 100.0
@@ -270,13 +270,29 @@ object CircuitSimulationEngine {
             comps.forEach { c ->
                 val pins = netlist.componentPins[c.instanceId] ?: return@forEach
                 when (c.typeId) {
-                    "resistor", "var_resistor", "thermistor", "ldr", "terminal_block", "fuse", "circuit_breaker", "switch_spst", "mcb", "mccb" -> {
+                    "resistor", "var_resistor", "thermistor", "ldr", "terminal_block", "fuse", "circuit_breaker", "switch_spst", "mcb", "mccb", "bbt_tapoff", "bbt_end_feed" -> {
                         val r = when (c.typeId) {
                             "var_resistor" -> c.getParam("maxResistance", 10000.0) * (c.getParam("wiperPos", 50.0) / 100.0)
-                            "switch_spst", "circuit_breaker", "mcb", "mccb" -> if (c.getParam("closed", 1.0) >= 0.5) 0.01 else 1e8
+                            "switch_spst", "circuit_breaker", "mcb", "mccb", "bbt_tapoff" -> if (c.getParam("closed", 1.0) >= 0.5) c.getParam("ron", 0.005) else 1e8
+                            "bbt_end_feed" -> c.getParam("ron", 0.002)
                             else -> c.getParam("resistance", 1000.0)
                         }.coerceAtLeast(1e-4)
                         stampAdmittanceComplex(mat, pins["p1"] ?: 0, pins["p2"] ?: 0, Complex(1.0 / r, 0.0))
+                    }
+                    "bbt_trunking", "bbt_tee" -> {
+                        val r = bbtSectionResistance(c)
+                        val inN = pins["in"] ?: 0; val outN = pins["out"] ?: 0
+                        if (c.typeId == "bbt_trunking") {
+                            val tapN = pins["tap"] ?: 0
+                            val yHalf = Complex(2.0 / r, 0.0)
+                            stampAdmittanceComplex(mat, inN, tapN, yHalf)
+                            stampAdmittanceComplex(mat, tapN, outN, yHalf)
+                        } else {
+                            val yJoint = Complex(1.0 / r, 0.0)
+                            stampAdmittanceComplex(mat, inN, outN, yJoint)
+                            stampAdmittanceComplex(mat, inN, pins["b1"] ?: 0, yJoint)
+                            stampAdmittanceComplex(mat, inN, pins["b2"] ?: 0, yJoint)
+                        }
                     }
                     "capacitor", "polarized_capacitor", "var_capacitor" -> {
                         val cap = c.getParam("capacitance", 100e-6).coerceAtLeast(1e-12)
@@ -393,7 +409,8 @@ object CircuitSimulationEngine {
                 "dc_voltage", "ac_voltage", "sine_source", "pulse_source", "square_source",
                 "triangle_source", "function_generator", "battery", "battery_bank",
                 "li_ion_battery", "lead_acid_battery", "solar_pv_source", "solar_module",
-                "solar_cell", "pv_array", "programmable_source", "grid_connection", "fuel_cell", "bess" -> {
+                "solar_cell", "pv_array", "programmable_source", "grid_connection", "fuel_cell",
+                "bess", "bess_container", "bess_cabinet" -> {
                     val v = DomainSimulators.evaluateSourceVoltage(c, t, isTransient)
                     vSourceEntries.add(MnaVoltageSource(c.instanceId, pins["pos"] ?: 0, pins["neg"] ?: 0, v))
                 }
@@ -486,10 +503,49 @@ object CircuitSimulationEngine {
                         val r = if (blown) 1e8 else c.getParam("resistance", 0.02).coerceAtLeast(1e-4)
                         stampConductance(a, pins["p1"] ?: 0, pins["p2"] ?: 0, 1.0 / r)
                     }
-                    "switch_spst", "isolator", "circuit_breaker", "mcb", "mccb", "acb", "vcb", "rccb", "rcbo", "elcb", "fuse_switch" -> {
+                    "switch_spst", "isolator", "circuit_breaker", "mcb", "mccb", "acb", "vcb", "rccb", "rcbo", "elcb", "fuse_switch", "bbt_tapoff" -> {
                         val closed = c.getParam("closed", 1.0) >= 0.5
-                        val ron = c.getParam("ron", 0.01).coerceAtLeast(1e-4)
+                        val ron = c.getParam("ron", 0.005).coerceAtLeast(1e-4)
                         stampConductance(a, pins["p1"] ?: 0, pins["p2"] ?: 0, if (closed) 1.0 / ron else 1e-8)
+                    }
+                    "bbt_end_feed" -> {
+                        val matFactor = if (c.getStringParam("conductor", "Copper (Cu)").startsWith("Aluminum")) 1.55 else 1.0
+                        val ron = (c.getParam("ron", 0.002) * matFactor).coerceAtLeast(2e-4)
+                        stampConductance(a, pins["p1"] ?: 0, pins["p2"] ?: 0, 1.0 / ron)
+                    }
+                    "bbt_trunking" -> {
+                        val inN = pins["in"] ?: 0; val outN = pins["out"] ?: 0; val tapN = pins["tap"] ?: 0
+                        val rHalf = (bbtSectionResistance(c) / 2.0).coerceAtLeast(2e-4)
+                        stampConductance(a, inN, tapN, 1.0 / rHalf)
+                        stampConductance(a, tapN, outN, 1.0 / rHalf)
+                    }
+                    "bbt_tee" -> {
+                        val inN = pins["in"] ?: 0; val outN = pins["out"] ?: 0
+                        val b1 = pins["b1"] ?: 0; val b2 = pins["b2"] ?: 0
+                        val rJoint = bbtSectionResistance(c).coerceAtLeast(2e-4)
+                        stampConductance(a, inN, outN, 1.0 / rJoint)
+                        stampConductance(a, inN, b1, 1.0 / rJoint)
+                        stampConductance(a, inN, b2, 1.0 / rJoint)
+                    }
+                    "bms" -> {
+                        stampConductance(a, pins["p1"] ?: 0, pins["p2"] ?: 0, 1.0 / 0.01)
+                    }
+                    "busbar" -> {
+                        val b1 = pins["b1"] ?: 0; val b2 = pins["b2"] ?: 0; val b3 = pins["b3"] ?: 0
+                        stampConductance(a, b1, b2, 1000.0)
+                        stampConductance(a, b2, b3, 1000.0)
+                    }
+                    "diesel_generator" -> {
+                        val outPin = pins["out"] ?: 0; val gndPin = pins["gnd"] ?: 0
+                        val online = c.getParam("enabled", 1.0) >= 0.5
+                        if (online) {
+                            val rGen = c.getParam("internalR", 0.2).coerceAtLeast(0.02)
+                            val vInst = DomainSimulators.evaluateSourceVoltage(c, t, isTransient)
+                            stampConductance(a, outPin, gndPin, 1.0 / rGen)
+                            stampCurrentSource(b, gndPin, outPin, vInst / rGen)
+                        } else {
+                            stampConductance(a, outPin, gndPin, 1e-7)
+                        }
                     }
                     "push_button" -> {
                         val pressed = c.getParam("pressed", 0.0) >= 0.5
@@ -645,10 +701,21 @@ object CircuitSimulationEngine {
                         val gain = if (c.typeId == "opamp") 1000.0 else c.getParam("gain", 100.0)
                         val vMax = c.getParam("vRailPos", c.getParam("vHigh", 15.0))
                         val vMin = c.getParam("vRailNeg", c.getParam("vLow", -15.0))
-                        val targetV = (gain * (vNode(vp) - vNode(vn))).coerceIn(vMin, vMax)
                         val rOut = 10.0
-                        stampConductance(a, out, 0, 1.0 / rOut)
-                        stampCurrentSource(b, 0, out, targetV / rOut)
+                        val gOut = 1.0 / rOut
+                        val rawOut = gain * (vNode(vp) - vNode(vn))
+                        val useLinear = c.typeId != "comparator" && (iter == 1 || (rawOut >= vMin - 0.01 && rawOut <= vMax + 0.01))
+                        if (useLinear) {
+                            if (out > 0) {
+                                a[out - 1][out - 1] += gOut
+                                if (vp > 0) a[out - 1][vp - 1] -= gain * gOut
+                                if (vn > 0) a[out - 1][vn - 1] += gain * gOut
+                            }
+                        } else {
+                            val targetV = rawOut.coerceIn(vMin, vMax)
+                            stampConductance(a, out, 0, gOut)
+                            stampCurrentSource(b, 0, out, targetV * gOut)
+                        }
                     }
                     "voltage_regulator", "linear_regulator", "adjustable_regulator" -> {
                         val vin = pins["vin"] ?: 0; val gnd = pins["gnd"] ?: 0; val vout = pins["vout"] ?: 0
@@ -660,25 +727,160 @@ object CircuitSimulationEngine {
                         stampConductance(a, vout, gnd, 1.0 / 0.1)
                         stampCurrentSource(b, gnd, vout, regV / 0.1)
                     }
-                    "buck_converter", "boost_converter", "buck_boost_conv", "sepic_conv", "cuk_conv", "flyback_conv", "forward_conv", "mppt_controller" -> {
-                        val vin = pins["vin"] ?: pins["pv_p"] ?: 0
+                    "buck_converter", "boost_converter", "buck_boost_conv", "sepic_conv", "cuk_conv", "zeta_conv",
+                    "flyback_conv", "forward_conv", "push_pull_conv", "half_bridge_conv", "full_bridge_conv",
+                    "llc_resonant_conv", "dab_conv", "phase_shifted_fb", "interleaved_buck", "interleaved_boost",
+                    "bidirectional_dcdc", "charge_pump_conv", "mppt_controller", "pwm_charge_ctrl" -> {
+                        val vin = pins["vin"] ?: pins["pv_p"] ?: pins["pv"] ?: 0
                         val gnd = pins["gnd"] ?: 0
-                        val vout = pins["vout"] ?: pins["bat_p"] ?: 0
-                        val d = (c.getParam("duty", 50.0) / 100.0).coerceIn(0.05, 0.92)
+                        val vout = pins["vout"] ?: pins["bat_p"] ?: pins["bat"] ?: 0
+                        val d = (c.getParam("duty", 50.0) / 100.0).coerceIn(0.05, 0.94)
                         val nRatio = c.getParam("turnsRatio", 0.5)
                         val vInVal = (vNode(vin) - vNode(gnd)).coerceAtLeast(0.0)
                         val vTarget = when (c.typeId) {
-                            "buck_converter" -> vInVal * d
-                            "boost_converter" -> vInVal / (1.0 - d)
-                            "buck_boost_conv", "sepic_conv", "cuk_conv" -> vInVal * d / (1.0 - d)
+                            "buck_converter", "interleaved_buck" -> vInVal * d
+                            "boost_converter", "interleaved_boost" -> vInVal / (1.0 - d)
+                            "buck_boost_conv", "sepic_conv", "cuk_conv", "zeta_conv" -> vInVal * d / (1.0 - d)
                             "flyback_conv" -> vInVal * nRatio * d / (1.0 - d)
                             "forward_conv" -> vInVal * nRatio * d
+                            "push_pull_conv", "half_bridge_conv", "full_bridge_conv", "phase_shifted_fb" -> vInVal * 2.0 * nRatio * d
+                            "llc_resonant_conv" -> {
+                                val npNs = c.getParam("turnsRatio", 4.0).coerceAtLeast(0.1)
+                                val mGain = c.getParam("gainRatio", 1.0)
+                                (vInVal / npNs) * mGain
+                            }
+                            "dab_conv" -> {
+                                val phi = abs(c.getParam("phaseShiftDeg", 30.0)) / 90.0
+                                vInVal * nRatio * (0.4 + 0.6 * phi)
+                            }
+                            "bidirectional_dcdc" -> {
+                                val vReg = c.getParam("vOutTarget", 48.0)
+                                min(vReg, vInVal * d.coerceAtLeast(0.1) * 2.0)
+                            }
+                            "charge_pump_conv" -> vInVal * c.getParam("multiplier", 2.0)
                             "mppt_controller" -> c.getParam("vOutTarget", 48.0).coerceAtMost(vInVal * 1.8)
+                            "pwm_charge_ctrl" -> c.getParam("floatV", 13.8).coerceAtMost(vInVal)
                             else -> vInVal * d
                         }
                         stampConductance(a, vin, gnd, 1e-3)
                         stampConductance(a, vout, gnd, 1.0 / 0.1)
                         stampCurrentSource(b, gnd, vout, vTarget / 0.1)
+                    }
+                    "half_wave_rect", "full_wave_rect", "pfc_circuit", "battery_charger", "ac_v_controller", "cycloconverter", "soft_starter" -> {
+                        val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0
+                        val vIn = vNode(p1) - vNode(p2)
+                        val vf = c.getParam("vf", 0.7)
+                        when (c.typeId) {
+                            "half_wave_rect" -> {
+                                val g = if (vIn >= vf) 1.0 / 0.25 else 1e-7
+                                stampConductance(a, p1, p2, g)
+                                if (vIn >= vf) stampCurrentSource(b, p2, p1, vf / 0.25)
+                            }
+                            "full_wave_rect" -> {
+                                val vOut = (abs(vIn) - vf).coerceAtLeast(0.0)
+                                stampConductance(a, p1, p2, 1.0 / 0.5)
+                                stampCurrentSource(b, p2, p1, vOut / 0.5)
+                            }
+                            "pfc_circuit" -> {
+                                val vBus = c.getParam("vBus", 400.0)
+                                stampConductance(a, p1, 0, 1e-3)
+                                stampConductance(a, p2, 0, 1.0 / 0.2)
+                                stampCurrentSource(b, 0, p2, vBus / 0.2)
+                            }
+                            "battery_charger" -> {
+                                val vChg = c.getParam("chargeV", 14.4)
+                                stampConductance(a, p1, 0, 1e-3)
+                                stampConductance(a, p2, 0, 1.0 / 0.2)
+                                stampCurrentSource(b, 0, p2, vChg / 0.2)
+                            }
+                            "ac_v_controller" -> {
+                                val alpha = c.getParam("alphaDeg", 45.0).coerceIn(0.0, 175.0)
+                                val scale = (1.0 - alpha / 180.0).coerceIn(0.05, 1.0)
+                                stampConductance(a, p1, p2, scale / 0.5)
+                            }
+                            else -> stampConductance(a, p1, p2, 1.0 / 0.5)
+                        }
+                    }
+                    "controlled_rectifier" -> {
+                        val ac1 = pins["ac1"] ?: 0; val ac2 = pins["ac2"] ?: 0
+                        val pos = pins["pos"] ?: 0; val neg = pins["neg"] ?: 0
+                        val alphaRad = c.getParam("alphaDeg", 30.0) * PI / 180.0
+                        val vAc = abs(vNode(ac1) - vNode(ac2))
+                        val vDc = (vAc * 0.9 * cos(alphaRad)).coerceAtLeast(0.0)
+                        stampConductance(a, ac1, ac2, 1e-3)
+                        stampConductance(a, pos, neg, 1.0 / 0.2)
+                        stampCurrentSource(b, neg, pos, vDc / 0.2)
+                    }
+                    "rect_3ph_bridge", "vienna_rectifier", "active_front_end" -> {
+                        val l1 = pins["l1"] ?: 0; val l2 = pins["l2"] ?: 0; val l3 = pins["l3"] ?: 0
+                        val pos = pins["pos"] ?: 0; val neg = pins["neg"] ?: 0
+                        val v12 = abs(vNode(l1) - vNode(l2))
+                        val v23 = abs(vNode(l2) - vNode(l3))
+                        val v31 = abs(vNode(l3) - vNode(l1))
+                        val vPeakLl = max(v12, max(v23, v31))
+                        val vTarget = if (c.typeId == "rect_3ph_bridge") {
+                            (vPeakLl - 2.0 * c.getParam("vf", 0.8)).coerceAtLeast(0.0)
+                        } else {
+                            c.getParam("vBus", 750.0)
+                        }
+                        stampConductance(a, l1, l2, 1e-3)
+                        stampConductance(a, l2, l3, 1e-3)
+                        stampConductance(a, pos, neg, 1.0 / 0.2)
+                        stampCurrentSource(b, neg, pos, vTarget / 0.2)
+                    }
+                    "inverter_1ph", "string_inverter", "central_inverter", "hybrid_inverter",
+                    "offgrid_inverter", "ongrid_inverter", "microinverter_pv", "ups_double_conv", "bess_pcs" -> {
+                        val dcp = pins["dcp"] ?: 0; val dcn = pins["dcn"] ?: 0
+                        val batp = pins["batp"] ?: 0
+                        val ac1 = pins["ac1"] ?: 0; val ac2 = pins["ac2"] ?: 0
+                        val vDc = max(abs(vNode(dcp) - vNode(dcn)), if (batp > 0) abs(vNode(batp) - vNode(dcn)) else 0.0).coerceAtLeast(12.0)
+                        val fOut = c.getParam("frequency", 50.0)
+                        val ma = c.getParam("modIndex", 0.85)
+                        val vPeak = if (c.numericParams.containsKey("acVrms")) {
+                            c.getParam("acVrms", 230.0) * sqrt(2.0)
+                        } else {
+                            vDc * ma
+                        }
+                        val vInstant = if (isTransient) vPeak * sin(2.0 * PI * fOut * t) else 0.0
+                        stampConductance(a, dcp, dcn, 1e-3)
+                        if (batp > 0) {
+                            stampConductance(a, batp, dcn, 1e-3)
+                        }
+                        stampConductance(a, ac1, ac2, 1.0 / 0.2)
+                        stampCurrentSource(b, ac2, ac1, vInstant / 0.2)
+                    }
+                    "inverter_3ph", "vfd_drive", "matrix_conv", "npc_3level_inv", "mmc_inverter",
+                    "solar_ongrid_3ph", "solar_offgrid_3ph", "solar_hybrid_3ph" -> {
+                        val in1 = pins["dcp"] ?: pins["in1"] ?: 0
+                        val in2 = pins["dcn"] ?: pins["in2"] ?: 0
+                        val batp = pins["batp"] ?: 0
+                        val u = pins["u"] ?: 0; val vPin = pins["v"] ?: 0; val w = pins["w"] ?: 0
+                        val vDc = max(abs(vNode(in1) - vNode(in2)), if (batp > 0) abs(vNode(batp) - vNode(in2)) else 0.0).coerceAtLeast(24.0)
+                        val fOut = c.getParam("frequency", c.getParam("outFreq", c.getParam("targetFreq", 50.0)))
+                        val ma = c.getParam("modIndex", c.getParam("gain", 0.9))
+                        val vPhasePk = when {
+                            c.typeId == "vfd_drive" ->
+                                c.getParam("baseV", 400.0) / sqrt(3.0) * sqrt(2.0) * (fOut / 50.0).coerceIn(0.05, 1.0)
+                            c.numericParams.containsKey("acVll") ->
+                                c.getParam("acVll", 400.0) / sqrt(3.0) * sqrt(2.0)
+                            else ->
+                                (vDc * 0.5 * ma)
+                        }
+                        val vu = if (isTransient) vPhasePk * sin(2.0 * PI * fOut * t) else 0.0
+                        val vv = if (isTransient) vPhasePk * sin(2.0 * PI * fOut * t - 2.0 * PI / 3.0) else 0.0
+                        val vw = if (isTransient) vPhasePk * sin(2.0 * PI * fOut * t + 2.0 * PI / 3.0) else 0.0
+                        stampConductance(a, in1, in2, 1e-3)
+                        if (batp > 0) {
+                            stampConductance(a, batp, in2, 1e-3)
+                        }
+                        stampConductance(a, u, 0, 1.0 / 0.2); stampCurrentSource(b, 0, u, vu / 0.2)
+                        stampConductance(a, vPin, 0, 1.0 / 0.2); stampCurrentSource(b, 0, vPin, vv / 0.2)
+                        stampConductance(a, w, 0, 1.0 / 0.2); stampCurrentSource(b, 0, w, vw / 0.2)
+                    }
+                    "statcom_conv" -> {
+                        val l1 = pins["l1"] ?: 0; val l2 = pins["l2"] ?: 0; val l3 = pins["l3"] ?: 0
+                        stampConductance(a, l1, l2, 1e-3)
+                        stampConductance(a, l2, l3, 1e-3)
                     }
                     "transformer", "xfmr_1ph" -> {
                         val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0
@@ -691,6 +893,20 @@ object CircuitSimulationEngine {
                         val vPri = vNode(p1) - vNode(p2)
                         stampConductance(a, s1, s2, 1.0 / rW)
                         stampCurrentSource(b, s2, s1, (vPri * ratio) / rW)
+                    }
+                    "xfmr_3ph" -> {
+                        val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0; val p3 = pins["p3"] ?: 0
+                        val s1 = pins["s1"] ?: 0; val s2 = pins["s2"] ?: 0; val s3 = pins["s3"] ?: 0
+                        val vp = c.getParam("primaryV", 11000.0).coerceAtLeast(1.0)
+                        val vs = c.getParam("secondaryV", 400.0).coerceAtLeast(1.0)
+                        val ratio = vs / vp
+                        val rW = 0.5
+                        stampConductance(a, p1, 0, 1.0 / (rW * 20.0))
+                        stampConductance(a, p2, 0, 1.0 / (rW * 20.0))
+                        stampConductance(a, p3, 0, 1.0 / (rW * 20.0))
+                        stampConductance(a, s1, 0, 1.0 / rW); stampCurrentSource(b, 0, s1, (vNode(p1) * ratio) / rW)
+                        stampConductance(a, s2, 0, 1.0 / rW); stampCurrentSource(b, 0, s2, (vNode(p2) * ratio) / rW)
+                        stampConductance(a, s3, 0, 1.0 / rW); stampCurrentSource(b, 0, s3, (vNode(p3) * ratio) / rW)
                     }
                     "motor_dc", "motor_1ph_ind", "motor_universal" -> {
                         val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0
@@ -759,8 +975,29 @@ object CircuitSimulationEngine {
                 "resistor", "terminal_block" -> dv / c.getParam("resistance", 1000.0).coerceAtLeast(1e-4)
                 "var_resistor" -> dv / (c.getParam("maxResistance", 10000.0) * c.getParam("wiperPos", 50.0) / 100.0).coerceAtLeast(1e-2)
                 "fuse" -> if (c.instanceId in history.fuseBlown) 0.0 else dv / c.getParam("resistance", 0.02).coerceAtLeast(1e-4)
-                "switch_spst", "circuit_breaker", "mcb", "mccb", "isolator" ->
-                    if (c.getParam("closed", 1.0) >= 0.5) dv / c.getParam("ron", 0.01).coerceAtLeast(1e-4) else 0.0
+                "switch_spst", "circuit_breaker", "mcb", "mccb", "acb", "vcb", "isolator", "bbt_tapoff" ->
+                    if (c.getParam("closed", 1.0) >= 0.5) dv / c.getParam("ron", 0.005).coerceAtLeast(1e-4) else 0.0
+                "bbt_end_feed" -> {
+                    val matFactor = if (c.getStringParam("conductor", "Copper (Cu)").startsWith("Aluminum")) 1.55 else 1.0
+                    dv / (c.getParam("ron", 0.002) * matFactor).coerceAtLeast(2e-4)
+                }
+                "bbt_trunking" -> {
+                    val vIn = nodeVoltages[pins["in"] ?: 0] ?: 0.0
+                    val vTap = nodeVoltages[pins["tap"] ?: 0] ?: 0.0
+                    val vOut = nodeVoltages[pins["out"] ?: 0] ?: 0.0
+                    val rHalf = (bbtSectionResistance(c) / 2.0).coerceAtLeast(2e-4)
+                    val i1 = (vIn - vTap) / rHalf
+                    val i2 = (vTap - vOut) / rHalf
+                    if (abs(i1) >= abs(i2)) i1 else i2
+                }
+                "bbt_tee" -> {
+                    val vIn = nodeVoltages[pins["in"] ?: 0] ?: 0.0
+                    val rJoint = bbtSectionResistance(c).coerceAtLeast(2e-4)
+                    val iOut = (vIn - (nodeVoltages[pins["out"] ?: 0] ?: 0.0)) / rJoint
+                    val iB1 = (vIn - (nodeVoltages[pins["b1"] ?: 0] ?: 0.0)) / rJoint
+                    val iB2 = (vIn - (nodeVoltages[pins["b2"] ?: 0] ?: 0.0)) / rJoint
+                    iOut + iB1 + iB2
+                }
                 "capacitor", "polarized_capacitor", "var_capacitor" -> {
                     if (!isTransient) 0.0
                     else {
@@ -791,7 +1028,7 @@ object CircuitSimulationEngine {
                         else -> 0.0
                     }
                 }
-                "ammeter_dc", "ammeter_ac", "wattmeter", "energy_meter", "pf_meter", "clamp_meter" -> dv * 1000.0
+                "ammeter_dc", "ammeter_ac", "wattmeter", "energy_meter", "pf_meter", "clamp_meter", "bidirectional_meter" -> dv * 1000.0
                 "motor_dc", "motor_1ph_ind" -> {
                     val ra = c.getParam("ra", 2.0).coerceAtLeast(0.1)
                     val omega = history.motorOmegaRad[c.instanceId] ?: 0.0
@@ -826,6 +1063,14 @@ object CircuitSimulationEngine {
                 faultFlag = true
                 faultMsg = "LED Overcurrent: ${DomainSimulators.formatEng(current, "A")}"
                 runtimeIssues.add(DrcIssue("led_${c.instanceId}", DrcSeverity.WARNING, "${c.refDes} Overcurrent", faultMsg, "Add a current-limiting series resistor.", c.instanceId))
+            }
+            if (c.typeId in setOf("bbt_trunking", "bbt_tapoff", "bbt_end_feed", "bbt_tee")) {
+                val ratedA = c.getParam("ratedCurrent", if (c.typeId == "bbt_tapoff") 160.0 else 1600.0)
+                if (abs(current) > ratedA) {
+                    faultFlag = true
+                    faultMsg = "BBT Overload: ${DomainSimulators.formatEng(abs(current), "A")} > ${ratedA.toInt()}A"
+                    runtimeIssues.add(DrcIssue("bbt_${c.instanceId}", DrcSeverity.WARNING, "${c.refDes} Ampacity Exceeded", faultMsg, "Upgrade BBT busbar rating or split load across an additional tap-off box.", c.instanceId))
+                }
             }
 
             telemetry[c.instanceId] = ComponentSimTelemetry(
@@ -884,6 +1129,16 @@ object CircuitSimulationEngine {
         }
         val eff = if (pIn > 1e-6) ((pDiss / pIn) * 100.0).coerceIn(0.0, 100.0) else 0.0
         return Triple(pIn, pDiss, eff)
+    }
+
+    private fun bbtSectionResistance(c: PlacedComponent): Double {
+        val baseR = c.getParam("barR", if (c.typeId == "bbt_tee") 0.003 else 0.004)
+        val lengthFactor = if (c.numericParams.containsKey("lengthM")) {
+            c.getParam("lengthM", 3.0).coerceAtLeast(0.1) / 3.0
+        } else 1.0
+        val matFactor = if (c.getStringParam("conductor", "Copper (Cu)").startsWith("Aluminum")) 1.55 else 1.0
+        val ratingScale = 1600.0 / c.getParam("ratedCurrent", 1600.0).coerceAtLeast(100.0)
+        return (baseR * lengthFactor * matFactor * ratingScale).coerceAtLeast(5e-4)
     }
 
     private fun failedResult(mode: SimulationMode, netlist: CompiledNetlist, startMs: Long, logs: List<String>) = SimulationResult(

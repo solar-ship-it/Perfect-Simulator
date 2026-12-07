@@ -1,0 +1,336 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.domain.calculators.*
+import com.example.domain.model.CircuitProject
+import com.example.domain.registry.CircuitTemplates
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.LocalLabColors
+
+@Composable
+fun SolarRoiCalculatorPane(
+    onOpenSolarTemplate: (CircuitProject) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val labColors = LocalLabColors.current
+
+    var topology by remember { mutableStateOf(SolarSystemTopology.ON_GRID) }
+    var kwText by remember { mutableStateOf("10") }
+    var pshText by remember { mutableStateOf("4.8") }
+    var prText by remember { mutableStateOf("80") }
+    var costText by remember { mutableStateOf("850000") }
+    var importRateText by remember { mutableStateOf("8.5") }
+    var exportRateText by remember { mutableStateOf("6.0") }
+    var selfConsumeText by remember { mutableStateOf("45") }
+    var degradationText by remember { mutableStateOf("0.5") }
+    var omText by remember { mutableStateOf("10000") }
+    var yearsText by remember { mutableStateOf("25") }
+
+    fun applyPreset(preset: SolarRoiPreset) {
+        val p = preset.input
+        topology = p.topology
+        kwText = p.systemKw.toInt().toString()
+        pshText = p.peakSunHours.toString()
+        prText = p.performanceRatioPct.toInt().toString()
+        costText = p.totalInstallCost.toInt().toString()
+        importRateText = p.importTariffPerKwh.toString()
+        exportRateText = p.exportTariffPerKwh.toString()
+        selfConsumeText = p.selfConsumePct.toInt().toString()
+        degradationText = p.annualDegradationPct.toString()
+        omText = p.annualOmCost.toInt().toString()
+        yearsText = p.lifespanYears.toString()
+    }
+
+    val input = remember(
+        topology, kwText, pshText, prText, costText,
+        importRateText, exportRateText, selfConsumeText, degradationText, omText, yearsText
+    ) {
+        SolarRoiInput(
+            topology = topology,
+            systemKw = kwText.toDoubleOrNull() ?: 10.0,
+            peakSunHours = pshText.toDoubleOrNull() ?: 4.8,
+            performanceRatioPct = prText.toDoubleOrNull() ?: 80.0,
+            totalInstallCost = costText.toDoubleOrNull() ?: 850000.0,
+            importTariffPerKwh = importRateText.toDoubleOrNull() ?: 8.5,
+            exportTariffPerKwh = exportRateText.toDoubleOrNull() ?: 6.0,
+            selfConsumePct = selfConsumeText.toDoubleOrNull() ?: 45.0,
+            annualDegradationPct = degradationText.toDoubleOrNull() ?: 0.5,
+            annualOmCost = omText.toDoubleOrNull() ?: 10000.0,
+            lifespanYears = (yearsText.toIntOrNull() ?: 25).coerceIn(1, 40)
+        )
+    }
+
+    val result = remember(input) { SolarRoiCalculatorEngine.calculate(input) }
+    val milestoneRows = remember(result) {
+        result.cashFlowRows.filter { it.year in setOf(1, 3, 5, 10, 15, 20, input.lifespanYears) }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 16.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth().testTag("solar_roi_summary_card")
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Solar PV ROI & Net-Metering Financial Calculator",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SolarRoiCalculatorEngine.presets.forEach { preset ->
+                            FilterChip(
+                                selected = topology == preset.input.topology &&
+                                    (kwText.toDoubleOrNull() ?: 0.0) == preset.input.systemKw,
+                                onClick = { applyPreset(preset) },
+                                label = { Text(preset.label, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("solar_preset_${preset.id}")
+                            )
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SolarSystemTopology.entries.forEach { topo ->
+                            FilterChip(
+                                selected = topology == topo,
+                                onClick = {
+                                    topology = topo
+                                    val kw = kwText.toDoubleOrNull() ?: 10.0
+                                    costText = (kw * topo.defaultCostPerKw).toInt().toString()
+                                    selfConsumeText = topo.defaultSelfConsumePct.toInt().toString()
+                                },
+                                label = { Text(topo.label, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("solar_topo_${topo.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarKpiCard(
+                            label = "Payback Period",
+                            value = "${String.format("%.1f", result.paybackYears)} yrs",
+                            sub = result.breakEvenYear?.let { "Break-even Yr $it" } ?: "Beyond ${input.lifespanYears} yrs",
+                            color = labColors.voltagePositive,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SolarKpiCard(
+                            label = "${input.lifespanYears}-Yr ROI & Profit",
+                            value = "${String.format("%.0f", result.roiPercent)}%",
+                            sub = "Net +৳${String.format("%,.0f", result.lifetimeNetProfit)}",
+                            color = labColors.currentFlow,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarKpiCard(
+                            label = "Year-1 Generation",
+                            value = "${String.format("%,.0f", result.year1GenerationKwh)} kWh",
+                            sub = "${String.format("%.1f", result.dailyAvgGenerationKwh)} kWh/d • ৳${String.format("%,.0f", result.monthlyAvgSavings)}/mo",
+                            color = Color(0xFFFACC15),
+                            modifier = Modifier.weight(1f)
+                        )
+                        SolarKpiCard(
+                            label = "LCOE & CO₂ Offset",
+                            value = "৳${String.format("%.2f", result.lcoePerKwh)}/kWh",
+                            sub = "${String.format("%.1f", result.co2OffsetTonsYear)} t CO₂/yr",
+                            color = labColors.traceChannels[2],
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Ready Circuit Template Launchers
+                    Text(
+                        "Open Ready Schematic Template",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onOpenSolarTemplate(CircuitTemplates.solarOnGridSystem()) },
+                            modifier = Modifier.weight(1f).testTag("open_ongrid_tpl_btn")
+                        ) {
+                            Text("On-Grid", maxLines = 1, softWrap = false)
+                        }
+                        FilledTonalButton(
+                            onClick = { onOpenSolarTemplate(CircuitTemplates.solarOffGridSystem()) },
+                            modifier = Modifier.weight(1f).testTag("open_offgrid_tpl_btn")
+                        ) {
+                            Text("Off-Grid", maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { onOpenSolarTemplate(CircuitTemplates.solarHybridSystem()) },
+                            modifier = Modifier.weight(1f).testTag("open_hybrid_tpl_btn")
+                        ) {
+                            Text("Hybrid PV", maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = { onOpenSolarTemplate(CircuitTemplates.solarNetMeteringDiagram()) },
+                            modifier = Modifier.weight(1f).testTag("open_net_metering_tpl_btn")
+                        ) {
+                            Text("Net Metering", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Inputs Card
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("System & Tariff Parameters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarNumField("Solar Array (kWp)", kwText, { kwText = it }, Modifier.weight(1f).testTag("solar_kw_input"))
+                        SolarNumField("System Cost (৳ BDT)", costText, { costText = it }, Modifier.weight(1f).testTag("solar_cost_input"))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarNumField("Peak Sun (h/day)", pshText, { pshText = it }, Modifier.weight(1f))
+                        SolarNumField("Perf. Ratio (%)", prText, { prText = it }, Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarNumField("Grid Import (৳/kWh)", importRateText, { importRateText = it }, Modifier.weight(1f))
+                        SolarNumField("Net Export (৳/kWh)", exportRateText, { exportRateText = it }, Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarNumField("Self-Use (%)", selfConsumeText, { selfConsumeText = it }, Modifier.weight(1f))
+                        SolarNumField("Annual O&M (৳/yr)", omText, { omText = it }, Modifier.weight(1f))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SolarNumField("Degradation (%/yr)", degradationText, { degradationText = it }, Modifier.weight(1f))
+                        SolarNumField("Lifespan (Years)", yearsText, { yearsText = it }, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Cash Flow Milestone Table
+        item {
+            Text(
+                "Cumulative Cash Flow Milestones",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        items(milestoneRows, key = { it.year }) { row ->
+            val positive = row.cumulativeCashFlow >= 0.0
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Year ${row.year}", fontWeight = FontWeight.Bold)
+                        Text(
+                            "${String.format("%,.0f", row.generationKwh)} kWh • Save ৳${String.format("%,.0f", row.netSavings)}/yr",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "${if (positive) "+" else "-"}৳${String.format("%,.0f", kotlin.math.abs(row.cumulativeCashFlow))}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = if (positive) labColors.voltagePositive else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SolarKpiCard(
+    label: String,
+    value: String,
+    sub: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                fontFamily = JetBrainsMonoFontFamily,
+                color = color,
+                maxLines = 1
+            )
+            Text(
+                sub,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SolarNumField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier
+    )
+}

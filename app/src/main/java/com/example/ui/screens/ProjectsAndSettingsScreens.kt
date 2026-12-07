@@ -3,13 +3,17 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.db.SimHistoryEntity
 import com.example.data.settings.UserSettings
 import com.example.domain.model.CircuitProject
@@ -37,21 +43,26 @@ fun ProjectsScreen(
     activeProject: CircuitProject,
     projects: List<CircuitProject>,
     history: List<SimHistoryEntity>,
+    initialTab: Int = 0,
     onOpenProject: (CircuitProject) -> Unit,
     onLoadTemplate: (CircuitProject) -> Unit,
     onCreateNew: (String, String) -> Unit,
     onDuplicate: (CircuitProject) -> Unit,
     onDelete: (String) -> Unit,
     onExportProject: (ExportFormat) -> Unit,
+    onSaveProjectExport: (ExportFormat) -> Unit = {},
     onImportJson: (String) -> Unit,
     onRenameActive: (String, String) -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var tabIndex by remember { mutableIntStateOf(0) }
+    var tabIndex by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var searchQuery by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("All") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showQuickExportMenu by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -62,36 +73,96 @@ fun ProjectsScreen(
     }
 
     val folders = remember(projects) { listOf("All") + projects.map { it.folder }.distinct() }
-    val filteredProjects = remember(projects, selectedFolder) {
-        if (selectedFolder == "All") projects else projects.filter { it.folder == selectedFolder }
+    val filteredProjects = remember(projects, selectedFolder, searchQuery) {
+        projects.filter { p ->
+            (selectedFolder == "All" || p.folder == selectedFolder) &&
+                (searchQuery.isBlank() || p.name.contains(searchQuery, ignoreCase = true) || p.folder.contains(searchQuery, ignoreCase = true))
+        }
+    }
+    val allTemplates = remember { CircuitTemplates.getAllTemplates() }
+    val filteredTemplates = remember(allTemplates, searchQuery) {
+        if (searchQuery.isBlank()) allTemplates
+        else allTemplates.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.folder.contains(searchQuery, ignoreCase = true) ||
+                it.description.contains(searchQuery, ignoreCase = true)
+        }
     }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("Project Manager", style = MaterialTheme.typography.titleLarge)
-                Text("Active: ${activeProject.name} (${activeProject.folder})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Minimal Header
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text("Files & Templates", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    "Active: ${activeProject.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IconButton(onClick = { showRenameDialog = true }) { Icon(Icons.Default.Edit, contentDescription = "Rename Active Project") }
-                IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.testTag("import_project_btn")) {
-                    Icon(Icons.Default.FileOpen, contentDescription = "Import Project JSON")
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    IconButton(onClick = { showQuickExportMenu = true }, modifier = Modifier.testTag("projects_export_menu_btn")) {
+                        Icon(Icons.Default.IosShare, contentDescription = "Export Active Diagram")
+                    }
+                    DropdownMenu(expanded = showQuickExportMenu, onDismissRequest = { showQuickExportMenu = false }) {
+                        DropdownMenuItem(text = { Text("Save PNG Diagram") }, onClick = { showQuickExportMenu = false; onSaveProjectExport(ExportFormat.PNG) })
+                        DropdownMenuItem(text = { Text("Share PNG Diagram") }, onClick = { showQuickExportMenu = false; onExportProject(ExportFormat.PNG) })
+                        DropdownMenuItem(text = { Text("Save PDF Report") }, onClick = { showQuickExportMenu = false; onSaveProjectExport(ExportFormat.PDF) })
+                        DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showQuickExportMenu = false; onExportProject(ExportFormat.PDF) })
+                    }
                 }
-                FilledTonalButton(onClick = { showCreateDialog = true }, modifier = Modifier.testTag("projects_new_btn")) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                IconButton(onClick = { showRenameDialog = true }) { Icon(Icons.Default.Edit, contentDescription = "Rename Active") }
+                IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.testTag("import_project_btn")) {
+                    Icon(Icons.Default.FileOpen, contentDescription = "Import JSON")
+                }
+                IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("projects_settings_btn")) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                }
+                FilledTonalButton(
+                    onClick = { showCreateDialog = true },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("projects_new_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New")
+                    Text("New", maxLines = 1, softWrap = false)
                 }
             }
         }
 
+        if (tabIndex < 2) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(if (tabIndex == 0) "Search saved circuits..." else "Search 25 templates (BBT, BESS, buck, motor)...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("projects_search_input")
+            )
+        }
+
         TabRow(selectedTabIndex = tabIndex) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Saved (${projects.size})") })
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Templates") })
-            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("History (${history.size})") })
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Saved (${projects.size})", maxLines = 1) })
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Templates (${allTemplates.size})", maxLines = 1) })
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("History", maxLines = 1) })
         }
 
         when (tabIndex) {
@@ -103,10 +174,16 @@ fun ProjectsScreen(
                 }
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filteredProjects, key = { it.id }) { proj ->
-                        Card(onClick = { onOpenProject(proj) }, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = { onOpenProject(proj) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(proj.name, fontWeight = FontWeight.SemiBold)
+                                    Text(proj.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
                                         "${proj.folder} • ${proj.components.size} parts • ${proj.wires.size} wires",
                                         style = MaterialTheme.typography.bodySmall,
@@ -114,26 +191,47 @@ fun ProjectsScreen(
                                     )
                                 }
                                 IconButton(onClick = { onDuplicate(proj) }) { Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate") }
-                                IconButton(onClick = { onOpenProject(proj); onExportProject(ExportFormat.PROJECT_JSON) }) {
-                                    Icon(Icons.Default.Share, contentDescription = "Export Project File")
+                                var showCardExport by remember(proj.id) { mutableStateOf(false) }
+                                Box {
+                                    IconButton(onClick = { showCardExport = true }) {
+                                        Icon(Icons.Default.Share, contentDescription = "Export / Share Project")
+                                    }
+                                    DropdownMenu(expanded = showCardExport, onDismissRequest = { showCardExport = false }) {
+                                        DropdownMenuItem(text = { Text("Save PNG Diagram") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PNG) })
+                                        DropdownMenuItem(text = { Text("Share PNG Diagram") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PNG) })
+                                        DropdownMenuItem(text = { Text("Save PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PDF) })
+                                        DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PDF) })
+                                        DropdownMenuItem(text = { Text("Share .psim.json") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PROJECT_JSON) })
+                                    }
                                 }
-                                IconButton(onClick = { onDelete(proj.id) }) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
+                                IconButton(onClick = { onDelete(proj.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete") }
                             }
                         }
                     }
                 }
             }
             1 -> {
-                val templates = remember { CircuitTemplates.getAllTemplates() }
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(templates, key = { it.id }) { tpl ->
-                        Card(onClick = { onLoadTemplate(tpl) }, modifier = Modifier.fillMaxWidth()) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(tpl.name, fontWeight = FontWeight.Bold)
-                                    Text(tpl.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    items(filteredTemplates, key = { it.id }) { tpl ->
+                        Surface(
+                            onClick = { onLoadTemplate(tpl) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(tpl.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        tpl.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                FilledTonalButton(onClick = { onLoadTemplate(tpl) }) { Text("Open") }
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Open ${tpl.name}", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -143,13 +241,18 @@ fun ProjectsScreen(
                 val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(history, key = { it.id }) { item ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Column(Modifier.padding(12.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(item.projectName, fontWeight = FontWeight.SemiBold)
                                     Text(fmt.format(Date(item.timestamp)), style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily)
                                 }
-                                Text("${item.mode} • ${item.summary} (${item.elapsedMs}ms)", style = MaterialTheme.typography.bodySmall)
+                                Text("${item.mode} • ${item.summary} (${item.elapsedMs}ms)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -182,7 +285,7 @@ fun ProjectsScreen(
         var folder by remember(activeProject.id) { mutableStateOf(activeProject.folder) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { Text("Edit Active Project Details") },
+            title = { Text("Edit Project Details") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
@@ -208,6 +311,7 @@ fun SettingsScreen(
     onSetSnapGrid: (Boolean) -> Unit,
     onSetAutosave: (Boolean) -> Unit,
     onUpdateSimConfig: (SimulationConfig) -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -215,17 +319,30 @@ fun SettingsScreen(
     var timeStepUs by remember(simConfig.timeStepSec) { mutableStateOf((simConfig.timeStepSec * 1e6).toString()) }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Workbench Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_btn")) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
         }
 
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Interface Theme", style = MaterialTheme.typography.titleMedium)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Theme & Symbol Standard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             AppThemeMode.DARK_LAB to "Dark Lab",
@@ -241,14 +358,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-                }
-            }
-        }
-
-        item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Schematic Symbol Standard", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SymbolStandard.entries.forEach { std ->
                             FilterChip(
@@ -263,9 +372,14 @@ fun SettingsScreen(
         }
 
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Editor & Animation Preferences", style = MaterialTheme.typography.titleMedium)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Editor & Animation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     SettingsToggleRow("Show Canvas Grid", settings.showGrid, onSetShowGrid)
                     SettingsToggleRow("Snap Components to Grid", settings.snapToGrid, onSetSnapGrid)
                     SettingsToggleRow("Electron Flow Mode (- → +)", settings.electronFlowMode, onSetElectronFlow)
@@ -275,9 +389,14 @@ fun SettingsScreen(
         }
 
         item {
-            Card(Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Solver Parameters (MNA / Transient)", style = MaterialTheme.typography.titleMedium)
+                    Text("Solver Parameters", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = durationMs,
@@ -294,7 +413,7 @@ fun SettingsScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Button(onClick = {
+                    FilledTonalButton(onClick = {
                         val dur = ((durationMs.toDoubleOrNull() ?: 40.0) / 1000.0).coerceIn(0.001, 5.0)
                         val dt = ((timeStepUs.toDoubleOrNull() ?: 200.0) / 1e6).coerceIn(1e-6, 0.05)
                         onUpdateSimConfig(simConfig.copy(durationSec = dur, timeStepSec = dt))
@@ -306,6 +425,72 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = JetBrainsMonoFontFamily,
                         color = labColors.voltagePositive
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("settings_about_card")
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = "About", tint = MaterialTheme.colorScheme.primary)
+                        Text("About", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Perfect Simulator — Electrical & Electronics Engineering Workbench",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Software Developer: MD Atikul Islam, M.Sc. in EEE, Email: atikuldesk@gmail.com",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = labColors.voltagePositive,
+                        modifier = Modifier.testTag("about_developer_text")
+                    )
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.VerifiedUser, contentDescription = "Build security status", tint = MaterialTheme.colorScheme.primary)
+                        Text("App Version & Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(
+                        "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${BuildConfig.BUILD_TYPE}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Package ID: ${BuildConfig.APPLICATION_ID}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Offline zero-permission architecture with cleartext network traffic disabled.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

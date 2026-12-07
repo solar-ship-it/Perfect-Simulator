@@ -2,6 +2,7 @@ package com.example
 
 import com.example.domain.registry.CircuitTemplates
 import com.example.simulation.CircuitSimulationEngine
+import com.example.simulation.DrcSeverity
 import com.example.simulation.LinearAlgebra
 import com.example.simulation.SimulationConfig
 import com.example.simulation.SimulationMode
@@ -28,10 +29,15 @@ class ExampleRobolectricTest {
     @Test
     fun `all built in engineering templates compile and converge`() {
         val templates = CircuitTemplates.getAllTemplates()
-        assertEquals(7, templates.size)
+        assertEquals(30, templates.size)
+        assertEquals(30, templates.map { it.id }.distinct().size)
         templates.forEach { tpl ->
-            val mode = if (tpl.id == "tpl_half_adder") SimulationMode.DIGITAL_LOGIC else SimulationMode.TRANSIENT
+            val mode = if (tpl.folder == "Digital Electronics") SimulationMode.DIGITAL_LOGIC else SimulationMode.TRANSIENT
             val res = CircuitSimulationEngine.simulate(tpl, SimulationConfig(mode = mode))
+            assertTrue(
+                "Template ${tpl.name} (${tpl.id}) had DRC errors: ${res.drcIssues}",
+                res.drcIssues.none { it.severity == DrcSeverity.ERROR }
+            )
             assertTrue("Template ${tpl.name} failed to converge: ${res.solverLogs}", res.converged)
             assertTrue("Template ${tpl.name} produced empty timeSeries", res.timeSeries.isNotEmpty())
         }
@@ -45,5 +51,11 @@ class ExampleRobolectricTest {
         val fft = LinearAlgebra.computeFft(samples, fs)
         assertEquals(f0, fft.fundamentalHz, 10.0)
         assertTrue("Pure sine THD should be near 0% (was ${fft.thdPercent})", fft.thdPercent < 5.0)
+    }
+
+    @Test
+    fun `build config reflects version 5 7 1`() {
+        assertEquals(10, BuildConfig.VERSION_CODE)
+        assertEquals("5.7.1", BuildConfig.VERSION_NAME)
     }
 }

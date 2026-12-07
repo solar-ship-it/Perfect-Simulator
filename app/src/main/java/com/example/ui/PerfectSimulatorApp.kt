@@ -3,11 +3,13 @@ package com.example.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -15,20 +17,30 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.simulation.SimulationMode
 import com.example.ui.screens.*
 import com.example.ui.theme.PerfectSimulatorTheme
+import com.example.ui.viewmodel.ExportFormat
 import com.example.ui.viewmodel.SimulatorViewModel
 
-private data class NavDest(val route: String, val label: String, val icon: ImageVector)
+private data class NavDest(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
 
-private val TopNavItems = listOf(
-    NavDest("home", "Home", Icons.Default.Home),
-    NavDest("designer", "Designer", Icons.Default.DeveloperBoard),
-    NavDest("library", "Library", Icons.Default.Memory),
-    NavDest("instruments", "Scope", Icons.Default.ShowChart),
-    NavDest("calculators", "Calc", Icons.Default.Calculate),
-    NavDest("projects", "Projects", Icons.Default.Folder),
-    NavDest("settings", "Settings", Icons.Default.Settings)
+private val PrimaryBottomNavItems = listOf(
+    NavDest("home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    NavDest("designer", "Design", Icons.Filled.DeveloperBoard, Icons.Outlined.DeveloperBoard),
+    NavDest("library", "Parts", Icons.Filled.Memory, Icons.Outlined.Memory),
+    NavDest("calculators", "Tools", Icons.Filled.Calculate, Icons.Outlined.Calculate),
+    NavDest("projects", "Files", Icons.Filled.Folder, Icons.Outlined.Folder)
+)
+
+private val RailNavItems = PrimaryBottomNavItems + listOf(
+    NavDest("instruments", "Scope", Icons.Filled.Timeline, Icons.Outlined.Timeline),
+    NavDest("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
 )
 
 @Composable
@@ -43,6 +55,7 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: "home"
     val snackbarHostState = remember { SnackbarHostState() }
+    var projectsInitialTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(uiState.statusBanner) {
         val msg = uiState.statusBanner
@@ -68,18 +81,35 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
-                    if (!useRail) {
+                    if (!useRail && currentRoute != "settings") {
                         NavigationBar(
                             windowInsets = WindowInsets.navigationBars,
+                            tonalElevation = 2.dp,
                             modifier = Modifier.testTag("bottom_nav_bar")
                         ) {
-                            TopNavItems.forEach { dest ->
+                            PrimaryBottomNavItems.forEach { dest ->
+                                val selected = currentRoute == dest.route
                                 NavigationBarItem(
-                                    selected = currentRoute == dest.route,
-                                    onClick = { navigateTo(dest.route) },
-                                    icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                    label = { Text(dest.label, maxLines = 1) },
-                                    alwaysShowLabel = false,
+                                    selected = selected,
+                                    onClick = {
+                                        if (dest.route == "projects") projectsInitialTab = 0
+                                        navigateTo(dest.route)
+                                    },
+                                    icon = {
+                                        Icon(
+                                            if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            dest.label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    alwaysShowLabel = true,
                                     modifier = Modifier.testTag("nav_${dest.route}")
                                 )
                             }
@@ -91,12 +121,21 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                     if (useRail) {
                         NavigationRail(modifier = Modifier.testTag("side_nav_rail")) {
                             Spacer(Modifier.height(8.dp))
-                            TopNavItems.forEach { dest ->
+                            RailNavItems.forEach { dest ->
+                                val selected = currentRoute == dest.route
                                 NavigationRailItem(
-                                    selected = currentRoute == dest.route,
-                                    onClick = { navigateTo(dest.route) },
-                                    icon = { Icon(dest.icon, contentDescription = dest.label) },
-                                    label = { Text(dest.label) },
+                                    selected = selected,
+                                    onClick = {
+                                        if (dest.route == "projects") projectsInitialTab = 0
+                                        navigateTo(dest.route)
+                                    },
+                                    icon = {
+                                        Icon(
+                                            if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = dest.label
+                                        )
+                                    },
+                                    label = { Text(dest.label, maxLines = 1) },
                                     modifier = Modifier.testTag("rail_${dest.route}")
                                 )
                             }
@@ -126,6 +165,10 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                     viewModel.loadProject(proj)
                                     navigateTo("designer")
                                 },
+                                onOpenTemplatesGallery = {
+                                    projectsInitialTab = 1
+                                    navigateTo("projects")
+                                },
                                 onNavigateRoute = { navigateTo(it) }
                             )
                         }
@@ -135,7 +178,8 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 viewModel = viewModel,
                                 uiState = uiState,
                                 settings = settings,
-                                onNavigateToScope = { navigateTo("instruments") }
+                                onNavigateToScope = { navigateTo("instruments") },
+                                onNavigateToSettings = { navigateTo("settings") }
                             )
                         }
 
@@ -157,12 +201,21 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 project = uiState.activeProject,
                                 simulationResult = uiState.simulationResult,
                                 onRunMode = { mode -> viewModel.runSimulation(mode) },
-                                onExportWaveformCsv = { viewModel.exportAndShare(com.example.ui.viewmodel.ExportFormat.CSV) }
+                                onExportWaveformCsv = { viewModel.exportAndShare(ExportFormat.CSV) },
+                                onBack = {
+                                    if (!navController.popBackStack()) navigateTo("designer")
+                                }
                             )
                         }
 
                         composable("calculators") {
-                            CalculatorsScreen()
+                            CalculatorsScreen(
+                                onOpenBessTemplate = { tpl ->
+                                    viewModel.loadTemplate(tpl)
+                                    viewModel.setSimMode(SimulationMode.TRANSIENT)
+                                    navigateTo("designer")
+                                }
+                            )
                         }
 
                         composable("projects") {
@@ -170,6 +223,7 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 activeProject = uiState.activeProject,
                                 projects = savedProjects,
                                 history = simHistory,
+                                initialTab = projectsInitialTab,
                                 onOpenProject = { proj ->
                                     viewModel.loadProject(proj)
                                     navigateTo("designer")
@@ -185,11 +239,13 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onDuplicate = { viewModel.duplicateProject(it) },
                                 onDelete = { viewModel.deleteProject(it) },
                                 onExportProject = { viewModel.exportAndShare(it) },
+                                onSaveProjectExport = { viewModel.saveDiagramToDevice(it) },
                                 onImportJson = { json ->
                                     viewModel.importProjectJson(json)
                                     navigateTo("designer")
                                 },
-                                onRenameActive = { name, folder -> viewModel.renameActiveProject(name, folder) }
+                                onRenameActive = { name, folder -> viewModel.renameActiveProject(name, folder) },
+                                onOpenSettings = { navigateTo("settings") }
                             )
                         }
 
@@ -203,7 +259,10 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onSetShowGrid = { viewModel.setShowGrid(it) },
                                 onSetSnapGrid = { viewModel.setSnapToGrid(it) },
                                 onSetAutosave = { viewModel.setAutosave(it) },
-                                onUpdateSimConfig = { viewModel.updateSimConfig(it) }
+                                onUpdateSimConfig = { viewModel.updateSimConfig(it) },
+                                onBack = {
+                                    if (!navController.popBackStack()) navigateTo("home")
+                                }
                             )
                         }
                     }
