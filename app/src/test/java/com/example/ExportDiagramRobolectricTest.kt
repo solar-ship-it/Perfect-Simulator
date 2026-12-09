@@ -123,5 +123,11 @@ class ExportDiagramRobolectricTest {
         val bbtSim = CircuitSimulationEngine.simulate(bbtProj, SimulationConfig(mode = SimulationMode.TRANSIENT))
         val bbtPng = ReportExporter.exportSchematicPng(ctx, bbtProj, bbtSim, "main", DiagramExportStyle.PRINT_LIGHT)
         assertTrue(bbtPng.exists() && bbtPng.length() > 5000)
+
+        // 5. Verify hardened manifest & AppSecurityVerifier posture
+        val secReport = com.example.data.security.AppSecurityVerifier.inspect(ctx)
+        assertTrue("Zero permissions should be requested", secReport.zeroDangerousPermissions)
+        assertTrue("Auto-backup extraction should be disabled", secReport.backupDisabled)
+        assertEquals(5, secReport.checks.size)
     }
 }

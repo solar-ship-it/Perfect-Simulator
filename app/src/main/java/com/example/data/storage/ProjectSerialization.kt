@@ -45,15 +45,31 @@ object ProjectSerialization {
     private val projectAdapter by lazy { moshi.adapter(CircuitProject::class.java).indent("  ") }
     private val presetAdapter by lazy { moshi.adapter(CustomComponentPreset::class.java) }
 
+    private const val MAX_IMPORT_JSON_BYTES = 2 * 1024 * 1024
+
     fun toJson(project: CircuitProject): String = projectAdapter.toJson(project)
 
-    fun fromJson(jsonStr: String): CircuitProject =
-        projectAdapter.fromJson(jsonStr) ?: throw IllegalArgumentException("Invalid project JSON")
+    fun fromJson(jsonStr: String): CircuitProject {
+        require(jsonStr.length <= MAX_IMPORT_JSON_BYTES) {
+            "Project JSON exceeds maximum allowed size (${MAX_IMPORT_JSON_BYTES / 1024} KB)"
+        }
+        val parsed = projectAdapter.fromJson(jsonStr)
+            ?: throw IllegalArgumentException("Invalid project JSON")
+        require(parsed.components.size <= 500 && parsed.wires.size <= 2000) {
+            "Project exceeds safe complexity bounds"
+        }
+        return parsed.copy(
+            name = parsed.name.trim().ifBlank { "Imported Circuit" }.take(80),
+            folder = parsed.folder.trim().ifBlank { "Imported" }.take(40)
+        )
+    }
 
     fun presetToJson(p: CustomComponentPreset): String = presetAdapter.toJson(p)
 
-    fun presetFromJson(jsonStr: String): CustomComponentPreset =
-        presetAdapter.fromJson(jsonStr) ?: throw IllegalArgumentException("Invalid preset JSON")
+    fun presetFromJson(jsonStr: String): CustomComponentPreset {
+        require(jsonStr.length <= 256 * 1024) { "Preset JSON too large" }
+        return presetAdapter.fromJson(jsonStr) ?: throw IllegalArgumentException("Invalid preset JSON")
+    }
 }
 
 object ReportExporter {
@@ -62,28 +78,51 @@ object ReportExporter {
         File(context.cacheDir, "exports").apply { mkdirs() }
 
     private fun safeProjectName(project: CircuitProject): String =
-        project.name.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "circuit" }
+        project.name.replace(Regex("[^A-Za-z0-9_-]"), "_").trim('_').take(48).ifBlank { "circuit" }
+
+    private fun confinedExportFile(context: Context, fileName: String): File {
+        val dir = exportDir(context).canonicalFile
+        val cleanName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val target = File(dir, cleanName).canonicalFile
+        require(target.path.startsWith(dir.path + File.separator)) {
+            "Export path escapes app export sandbox"
+        }
+        return target
+    }
+
+    internal fun sanitizeCsvCell(value: String): String {
+        val safe = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$value"
+        } else {
+            value
+        }
+        return if (safe.contains(',') || safe.contains('"') || safe.contains('\n')) {
+            "\"${safe.replace("\"", "\"\"")}\""
+        } else {
+            safe
+        }
+    }
 
     fun exportProjectFile(context: Context, project: CircuitProject): File {
-        val file = File(exportDir(context), "${safeProjectName(project)}.psim.json")
+        val file = confinedExportFile(context, "${safeProjectName(project)}.psim.json")
         file.writeText(ProjectSerialization.toJson(project))
         return file
     }
 
     fun exportWaveformCsv(context: Context, project: CircuitProject, result: SimulationResult?): File {
-        val file = File(exportDir(context), "${safeProjectName(project)}_waveforms.csv")
+        val file = confinedExportFile(context, "${safeProjectName(project)}_waveforms.csv")
         val sb = StringBuilder()
         if (result == null || result.timeSeries.isEmpty()) {
             sb.appendLine("Component,RefDes,Voltage_V,Current_A,Power_W")
             result?.telemetry?.values?.forEach { t ->
-                sb.appendLine("${t.instanceId},${t.refDes},${t.voltageDropV},${t.currentA},${t.powerWatts}")
+                sb.appendLine("${sanitizeCsvCell(t.instanceId)},${sanitizeCsvCell(t.refDes)},${t.voltageDropV},${t.currentA},${t.powerWatts}")
             }
         } else {
             val nodes = (1..result.netlist.nodeCount).toList()
             val comps = project.components
             sb.append("time_s")
             nodes.forEach { n -> sb.append(",V_node$n") }
-            comps.forEach { c -> sb.append(",I_${c.refDes}") }
+            comps.forEach { c -> sb.append(",${sanitizeCsvCell("I_${c.refDes}")}") }
             sb.appendLine()
             result.timeSeries.forEach { s ->
                 sb.append(String.format(Locale.US, "%.6f", s.timeSec))
@@ -147,7 +186,7 @@ object ReportExporter {
         sheetId: String = "main",
         style: DiagramExportStyle = DiagramExportStyle.PRINT_LIGHT
     ): File {
-        val file = File(exportDir(context), "${safeProjectName(project)}_diagram.png")
+        val file = confinedExportFile(context, "${safeProjectName(project)}_diagram.png")
         FileOutputStream(file).use { out ->
             writeSchematicPngToStream(out, project, result, sheetId, style)
         }
@@ -234,7 +273,7 @@ object ReportExporter {
                 val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
                 val title = if (continuation) "${project.name} — Engineering Details (Cont.)" else "${project.name} — Full Engineering Specification"
                 p.canvas.drawText(title, margin, 34f, h1Paint)
-                p.canvas.drawText("Perfect Simulator v5.7.1  |  Standard: ${project.symbolStandard.label}  |  $dateStr  |  Page $pageNum", margin, 48f, subPaint)
+                p.canvas.drawText("Perfect Simulator v5.7.9  |  Standard: ${project.symbolStandard.label}  |  $dateStr  |  Page $pageNum", margin, 48f, subPaint)
                 p.canvas.drawLine(margin, 55f, pageW - margin, 55f, rulePaint)
                 pageNum++
                 y = 72f
@@ -399,7 +438,7 @@ object ReportExporter {
         result: SimulationResult?,
         style: DiagramExportStyle = DiagramExportStyle.PRINT_LIGHT
     ): File {
-        val file = File(exportDir(context), "${safeProjectName(project)}_report.pdf")
+        val file = confinedExportFile(context, "${safeProjectName(project)}_report.pdf")
         FileOutputStream(file).use { out ->
             writePdfReportToStream(out, project, result, style)
         }

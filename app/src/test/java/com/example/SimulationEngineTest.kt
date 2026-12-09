@@ -115,7 +115,8 @@ class SimulationEngineTest {
     fun `component library covers all 11 categories and calculators compute accurately`() {
         assertEquals(11, ComponentCategory.entries.size)
         assertTrue(ComponentLibraryRegistry.getAllComponents().size >= 134)
-        assertEquals(44, EngineeringCalculators.all.size)
+        assertEquals(83, EngineeringCalculators.all.size)
+        assertEquals(83, EngineeringCalculators.all.map { it.id }.distinct().size)
         val ohm = EngineeringCalculators.all.first { it.id == "ohms_law" }.compute(mapOf("v" to 24.0, "r" to 12.0))
         assertTrue(ohm.resultSummary.contains("2"))
         val dab = EngineeringCalculators.all.first { it.id == "dab_power_transfer" }.compute(
@@ -503,5 +504,121 @@ class SimulationEngineTest {
         )
         val netMeterPeakA = netSim.timeSeries.maxOf { kotlin.math.abs(it.branchCurrents["netm1"] ?: 0.0) }
         assertTrue("Net meter should carry active power current (was $netMeterPeakA A)", netMeterPeakA > 5.0)
+    }
+
+    @Test
+    fun `all 42 requested electrical conversion and engineering calculators compute accurately`() {
+        val expectedIds = listOf(
+            "amps_to_kw", "amps_to_kva", "amps_to_va", "amps_to_volts", "amps_to_watts",
+            "ev_to_volts", "joules_to_watts", "joules_to_volts",
+            "kva_to_amps", "kva_to_watts", "kva_to_kw", "kva_to_va",
+            "kw_to_amps", "kw_to_kwh", "kw_to_va", "kw_to_kva",
+            "kwh_to_kw", "kwh_to_watts", "mah_to_wh",
+            "va_to_amps", "va_to_watts", "va_to_kw", "va_to_kva",
+            "volts_to_amps", "volts_to_watts", "volts_to_kw", "volts_to_joules", "volts_to_ev",
+            "watts_volts_amps_ohms", "watts_to_amps", "watts_to_joules", "watts_to_kwh",
+            "watts_to_volts", "watts_to_va", "watts_to_mah",
+            "power_factor_calc", "voltage_divider", "ohms_law", "power_calc",
+            "energy_cost_calc", "electricity_cost", "energy_consumption"
+        )
+        val byId = EngineeringCalculators.all.associateBy { it.id }
+        expectedIds.forEach { id ->
+            val spec = byId[id]
+            assertNotNull("Calculator $id should be registered", spec)
+            val defaults = spec!!.inputs.associate { it.key to it.defaultValue }
+            val out = spec.compute(defaults)
+            assertTrue("Calculator $id summary should not be blank", out.resultSummary.isNotBlank())
+            assertFalse("Calculator $id should not produce NaN", out.resultSummary.contains("NaN"))
+        }
+
+        // Spot-check exact formulas
+        val ampsKw = byId["amps_to_kw"]!!.compute(mapOf("i" to 10.0, "v" to 230.0, "pf" to 1.0, "phase" to 2.0))
+        assertTrue(ampsKw.resultSummary.contains("2.3 kW"))
+
+        val evV = byId["ev_to_volts"]!!.compute(mapOf("ev" to 250.0, "q" to 1.0))
+        assertTrue(evV.resultSummary.contains("250 V"))
+
+        val jW = byId["joules_to_watts"]!!.compute(mapOf("j" to 5000.0, "t" to 10.0))
+        assertTrue(jW.resultSummary.contains("500 W"))
+
+        val mahWh = byId["mah_to_wh"]!!.compute(mapOf("mah" to 10000.0, "v" to 3.7))
+        assertTrue(mahWh.resultSummary.contains("37 Wh"))
+
+        val wMah = byId["watts_to_mah"]!!.compute(mapOf("w" to 3.7, "hrs" to 2.0, "v" to 3.7))
+        assertTrue(wMah.resultSummary.contains("2000 mAh"))
+
+        val wheel = byId["watts_volts_amps_ohms"]!!.compute(mapOf("v" to 24.0, "i" to 0.0, "r" to 8.0, "p" to 0.0))
+        assertTrue(wheel.resultSummary.contains("I=3A"))
+        assertTrue(wheel.resultSummary.contains("P=72W"))
+
+        val div = byId["voltage_divider"]!!.compute(mapOf("vin" to 12.0, "r1" to 1000.0, "r2" to 2000.0))
+        assertTrue(div.resultSummary.contains("Vout = 8 V"))
+
+        val cost = byId["energy_cost_calc"]!!.compute(mapOf("watts" to 1000.0, "hrsDay" to 5.0, "days" to 10.0, "rate" to 8.5))
+        assertTrue(cost.resultSummary.contains("৳425 BDT"))
+    }
+
+    @Test
+    fun `electrical and electronics dictionary covers all domains with accurate search`() {
+        val dict = com.example.domain.reference.ElectricalDictionary
+        assertTrue("Dictionary should have >= 100 entries (was ${dict.entries.size})", dict.entries.size >= 100)
+        assertEquals("Dictionary IDs must be unique", dict.entries.size, dict.entries.map { it.id }.distinct().size)
+
+        // Every category should have multiple entries
+        com.example.domain.reference.DictionaryCategory.entries.forEach { cat ->
+            val catCount = dict.entries.count { it.category == cat }
+            assertTrue("Category ${cat.label} should have >= 5 entries (had $catCount)", catCount >= 5)
+        }
+
+        // Every entry has non-blank term, symbol/abbr, and definition
+        dict.entries.forEach { entry ->
+            assertTrue("${entry.id} term blank", entry.term.isNotBlank())
+            assertTrue("${entry.id} symbol blank", entry.symbolOrAbbr.isNotBlank())
+            assertTrue("${entry.id} definition blank", entry.definition.isNotBlank())
+        }
+
+        // Key engineering terms searchable by name, abbreviation, or formula
+        assertTrue(dict.search("Ohm's Law").any { it.id == "ohms_law" })
+        assertTrue(dict.search("BBT").any { it.id == "bbt_busway" })
+        assertTrue(dict.search("BESS").any { it.id == "bess" })
+        assertTrue(dict.search("Net Metering").any { it.id == "net_metering" })
+        assertTrue(dict.search("MOSFET").any { it.id == "mosfet" })
+        assertTrue(dict.search("Vout = Vin / (1 - D)").any { it.id == "boost_converter" })
+
+        // Category + letter filtering
+        val pPower = dict.search(
+            query = "",
+            category = com.example.domain.reference.DictionaryCategory.POWER_SYSTEMS,
+            startsWithLetter = 'P'
+        )
+        assertTrue(pPower.isNotEmpty())
+        assertTrue(pPower.all {
+            it.category == com.example.domain.reference.DictionaryCategory.POWER_SYSTEMS &&
+                it.term.startsWith("P", ignoreCase = true)
+        })
+        assertTrue(dict.availableLetters().containsAll(listOf('A', 'B', 'C', 'D', 'F', 'I', 'M', 'O', 'P', 'R', 'S', 'T', 'V', 'W')))
+    }
+
+    @Test
+    fun `security safeguards enforce bounded json import, csv formula neutralization, and certificate hashing`() {
+        // 1. Oversized JSON payload rejected
+        val hugeJson = "{ \"name\": \"${"A".repeat(2 * 1024 * 1024 + 32)}\" }"
+        var rejected = false
+        try {
+            com.example.data.storage.ProjectSerialization.fromJson(hugeJson)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue("Oversized JSON import should be rejected", rejected)
+
+        // 2. CSV formula injection neutralized
+        assertEquals("'=cmd|' /C calc'!A0", com.example.data.storage.ReportExporter.sanitizeCsvCell("=cmd|' /C calc'!A0"))
+        assertEquals("\"'+SUM(1,2)\"", com.example.data.storage.ReportExporter.sanitizeCsvCell("+SUM(1,2)"))
+        assertEquals("R1", com.example.data.storage.ReportExporter.sanitizeCsvCell("R1"))
+
+        // 3. SHA-256 hex digest formatting verified
+        val digest = com.example.data.security.AppSecurityVerifier.computeSha256Hex("test-cert".toByteArray())
+        assertEquals(95, digest.length) // 32 bytes * 2 hex chars + 31 colons
+        assertTrue(digest.all { it in '0'..'9' || it in 'A'..'F' || it == ':' })
     }
 }

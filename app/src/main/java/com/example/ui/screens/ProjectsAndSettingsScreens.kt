@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.db.SimHistoryEntity
+import com.example.data.security.AppSecurityVerifier
 import com.example.data.settings.UserSettings
 import com.example.domain.model.CircuitProject
 import com.example.domain.model.SymbolStandard
@@ -67,7 +68,20 @@ fun ProjectsScreen(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val maxBytes = 2 * 1024 * 1024
+                    val buffer = ByteArray(8192)
+                    val out = java.io.ByteArrayOutputStream()
+                    var total = 0
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxBytes) throw IllegalArgumentException("File exceeds 2 MB limit")
+                        out.write(buffer, 0, read)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                }
             }.getOrNull()?.let { json -> onImportJson(json) }
         }
     }
@@ -461,19 +475,25 @@ fun SettingsScreen(
         }
 
         item {
+            val context = LocalContext.current
+            val secReport = remember { AppSecurityVerifier.inspect(context) }
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("settings_security_card")
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.VerifiedUser, contentDescription = "Build security status", tint = MaterialTheme.colorScheme.primary)
-                        Text("App Version & Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Icon(
+                            Icons.Default.VerifiedUser,
+                            contentDescription = "Build security status",
+                            tint = if (secReport.isReleasePlayReady) labColors.groundColor else MaterialTheme.colorScheme.primary
+                        )
+                        Text("App Signing & Play Protect Security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Text(
                         "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • ${BuildConfig.BUILD_TYPE}",
@@ -482,16 +502,61 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Package ID: ${BuildConfig.APPLICATION_ID}",
+                        "Package ID: ${secReport.packageName}",
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = JetBrainsMonoFontFamily,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(
-                        "Offline zero-permission architecture with cleartext network traffic disabled.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = if (secReport.isDebugCertificate) {
+                                    "Certificate: Development Debug Key (sideloaded debug APKs trigger Play Protect warnings until exported as a Release APK/AAB signed with your upload keystore)"
+                                } else {
+                                    "Certificate: Private Release Certificate Signed"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (secReport.isDebugCertificate) labColors.warningColor else labColors.groundColor
+                            )
+                            Text(
+                                "Signer: ${secReport.subjectName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "SHA-256: ${secReport.sha256Fingerprint}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    secReport.checks.forEach { (label, passed) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (passed) Icons.Default.CheckCircle else Icons.Default.Info,
+                                contentDescription = null,
+                                tint = if (passed) labColors.groundColor else labColors.warningColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

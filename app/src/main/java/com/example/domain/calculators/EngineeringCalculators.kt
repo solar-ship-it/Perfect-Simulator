@@ -27,7 +27,7 @@ object EngineeringCalculators {
 
     val all: List<EngineeringCalculatorSpec> = listOf(
         EngineeringCalculatorSpec(
-            "ohms_law", "Ohm's Law & Power", "DC & Basics",
+            "ohms_law", "Ohm's Law Calculator", "DC & Basics",
             listOf(CalcInputField("v", "Voltage (V)", "V", 12.0), CalcInputField("r", "Resistance (R)", "Ω", 100.0)),
             { m ->
                 val v = m["v"] ?: 12.0; val r = (m["r"] ?: 100.0).coerceAtLeast(1e-6)
@@ -251,7 +251,7 @@ object EngineeringCalculators {
             }
         ),
         EngineeringCalculatorSpec(
-            "energy_consumption", "Energy Consumption (kWh)", "Cost & Efficiency",
+            "energy_consumption", "Energy Consumption Calculator (kWh)", "Cost & Efficiency",
             listOf(CalcInputField("watts", "Appliance Power", "W", 1500.0), CalcInputField("hoursDay", "Hours / Day", "h", 4.0), CalcInputField("days", "Days", "d", 30.0)),
             { m ->
                 val kwh = ((m["watts"] ?: 1500.0) * (m["hoursDay"] ?: 4.0) * (m["days"] ?: 30.0)) / 1000.0
@@ -259,7 +259,7 @@ object EngineeringCalculators {
             }
         ),
         EngineeringCalculatorSpec(
-            "electricity_cost", "Electricity Bill Estimator", "Cost & Efficiency",
+            "electricity_cost", "Electricity Bill Calculator (BDT)", "Cost & Efficiency",
             listOf(CalcInputField("kwh", "Consumption", "kWh", 450.0), CalcInputField("rate", "Tariff Rate", "৳/kWh", 8.5)),
             { m ->
                 val cost = (m["kwh"] ?: 450.0) * (m["rate"] ?: 8.5)
@@ -687,7 +687,7 @@ object EngineeringCalculators {
                 )
             }
         )
-    )
+    ) + ElectricalConversionCalculators.all
 
     private fun fmt(v: Double): String = String.format("%.3f", v).trimEnd('0').trimEnd('.')
 }

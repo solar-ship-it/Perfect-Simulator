@@ -543,7 +543,7 @@ internal object DiagramExportRenderer {
         // Col 3: Tool & Date
         canvas.drawText("PERFECT SIMULATOR", col2 + padX, top + titleBlockH * 0.36f, hPaint)
         canvas.drawText("EXPORTED: $dateStr", col2 + padX, top + titleBlockH * 0.62f, bPaint)
-        val effStr = if (result != null && result.converged) "EFF: ${String.format(Locale.US, "%.1f%%", result.efficiencyPercent)}" else "REV 5.7.1"
+        val effStr = if (result != null && result.converged) "EFF: ${String.format(Locale.US, "%.1f%%", result.efficiencyPercent)}" else "REV 5.7.9"
         canvas.drawText(effStr, col2 + padX, top + titleBlockH * 0.86f, accPaint)
     }
 

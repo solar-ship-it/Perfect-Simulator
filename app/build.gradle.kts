@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.perfectsim.k9x4m2"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10
-    versionName = "5.7.1"
+    versionCode = 12
+    versionName = "5.7.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -63,7 +63,21 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all { test ->
+        val cachedRobolectricDir =
+          File(
+            "/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          )
+        if (cachedRobolectricDir.isDirectory) {
+          test.systemProperty("robolectric.offline", "true")
+          test.systemProperty("robolectric.dependency.dir", cachedRobolectricDir.absolutePath)
+        }
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

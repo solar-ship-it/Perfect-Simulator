@@ -25,9 +25,11 @@ enum class CalcWorkbenchTab(val label: String) {
     BESS_CALCULATOR("BESS"),
     SOLAR_ROI("Solar ROI"),
     LOAD_CALCULATOR("Load"),
+    ELECTRICAL_CONVERTERS("Converters"),
     UNIT_CONVERTERS("Units"),
     POWER_CONVERTERS("Power"),
-    ALL_FORMULAS("Formulas")
+    ALL_FORMULAS("Formulas"),
+    DICTIONARY("Dictionary")
 }
 
 @Composable
@@ -74,6 +76,11 @@ fun CalculatorsScreen(
                 modifier = Modifier.weight(1f)
             )
             CalcWorkbenchTab.LOAD_CALCULATOR -> LoadCalculatorPane(Modifier.weight(1f))
+            CalcWorkbenchTab.ELECTRICAL_CONVERTERS -> FormulaCalculatorsPane(
+                fixedCategory = "Electrical Conversions",
+                searchHint = "Search Amps to kW, kVA, VA, Volts, Watts, eV, Joules, mAh...",
+                modifier = Modifier.weight(1f)
+            )
             CalcWorkbenchTab.UNIT_CONVERTERS -> UnitConvertersPane(Modifier.weight(1f))
             CalcWorkbenchTab.POWER_CONVERTERS -> FormulaCalculatorsPane(
                 fixedCategory = "Power Electronics",
@@ -82,9 +89,10 @@ fun CalculatorsScreen(
             )
             CalcWorkbenchTab.ALL_FORMULAS -> FormulaCalculatorsPane(
                 fixedCategory = null,
-                searchHint = "Search Ohm, BESS, Solar ROI, 3-phase, cable...",
+                searchHint = "Search Ohm, Divider, Power Factor, Amps to kW, BESS, Solar...",
                 modifier = Modifier.weight(1f)
             )
+            CalcWorkbenchTab.DICTIONARY -> DictionaryPane(Modifier.weight(1f))
         }
     }
 }
@@ -255,10 +263,10 @@ private fun UnitConvertersPane(modifier: Modifier = Modifier) {
                         ) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(unit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Text(unit.symbol, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -392,8 +400,12 @@ private fun AcWaveformConverterCard(modifier: Modifier = Modifier) {
                         "Form Factor (Vrms / Vavg)" to ElectricalUnitConverters.formatValue(values.formFactor)
                     )
                     rows.forEach { (k, v) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(k, style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             Text(v, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, color = labColors.voltagePositive)
                         }
                     }

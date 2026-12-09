@@ -142,8 +142,9 @@ fun SchematicCanvas(
                         }
                     }
 
-                    if (hitPin != null && (latestMode == EditorToolMode.WIRE || latestPendingPin != null)) {
-                        onPinTapped(hitPin!!.first, hitPin!!.second)
+                    val tappedPin = hitPin
+                    if (tappedPin != null && (latestMode == EditorToolMode.WIRE || latestPendingPin != null)) {
+                        onPinTapped(tappedPin.first, tappedPin.second)
                         return@detectTapGestures
                     }
 
@@ -152,8 +153,8 @@ fun SchematicCanvas(
                         abs(wx - comp.x) < 1.55f && abs(wy - comp.y) < 1.45f
                     }
                     if (hitComp != null) {
-                        if (latestMode == EditorToolMode.WIRE && hitPin != null) {
-                            onPinTapped(hitPin!!.first, hitPin!!.second)
+                        if (latestMode == EditorToolMode.WIRE && tappedPin != null) {
+                            onPinTapped(tappedPin.first, tappedPin.second)
                         } else {
                             onSelectComponent(hitComp.instanceId, latestMode == EditorToolMode.MULTI_SELECT)
                         }

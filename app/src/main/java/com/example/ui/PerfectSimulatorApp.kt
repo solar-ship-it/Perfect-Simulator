@@ -2,6 +2,8 @@ package com.example.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -40,6 +42,7 @@ private val PrimaryBottomNavItems = listOf(
 
 private val RailNavItems = PrimaryBottomNavItems + listOf(
     NavDest("instruments", "Scope", Icons.Filled.Timeline, Icons.Outlined.Timeline),
+    NavDest("dictionary", "Dictionary", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     NavDest("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
 )
 
@@ -214,6 +217,14 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                     viewModel.loadTemplate(tpl)
                                     viewModel.setSimMode(SimulationMode.TRANSIENT)
                                     navigateTo("designer")
+                                }
+                            )
+                        }
+
+                        composable("dictionary") {
+                            DictionaryScreen(
+                                onBack = {
+                                    if (!navController.popBackStack()) navigateTo("home")
                                 }
                             )
                         }

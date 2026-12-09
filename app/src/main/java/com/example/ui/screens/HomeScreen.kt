@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.calculators.EngineeringCalculators
 import com.example.domain.model.CircuitProject
+import com.example.domain.reference.ElectricalDictionary
 import com.example.domain.registry.CircuitTemplates
 import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.simulation.SimulationMode
@@ -105,7 +107,7 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
-                                    "v5.7.1",
+                                    "v5.7.9",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFontFamily,
@@ -239,6 +241,14 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f).testTag("home_nav_library")
                     )
                 }
+                QuickLaunchTile(
+                    title = "Electrical & Electronics Dictionary",
+                    subtitle = "${ElectricalDictionary.entries.size} A–Z engineering terms, symbols & formulas",
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    tint = labColors.warningColor,
+                    onClick = { onNavigateRoute("dictionary") },
+                    modifier = Modifier.fillMaxWidth().testTag("home_nav_dictionary")
+                )
             }
         }
 

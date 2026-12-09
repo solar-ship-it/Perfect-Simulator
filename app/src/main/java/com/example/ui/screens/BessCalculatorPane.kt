@@ -24,6 +24,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.calculators.*
@@ -259,19 +261,31 @@ fun BessCalculatorPane(
         // Detailed Engineering Specifications Breakdown
         item {
             Card(modifier = Modifier.fillMaxWidth().testTag("bess_engineering_report_card")) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Detailed Subsystem Engineering Report", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Detailed Subsystem Engineering Report",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                     HorizontalDivider()
-                    BessSpecRow("Usable / Gross Battery Energy", "${String.format("%.1f", result.usableEnergyKwh)} / ${String.format("%.1f", result.grossRequiredKwh)} kWh")
-                    BessSpecRow("Enclosure Units", "${result.enclosureCount}× ${enclosureType.label} (${String.format("%.1f", result.estimatedWeightTons)} t)")
-                    BessSpecRow("Battery Bank Matrix (LFP 3.2V)", "${result.cellsInSeries}S × ${result.parallelStrings}P (${String.format("%.1f", result.actualDcVoltage)} VDC, ${result.totalBankAh.toInt()} Ah)")
-                    BessSpecRow("Max DC Current & C-Rate", "${String.format("%.1f", result.maxDcCurrentA)} A  •  ${String.format("%.2f", result.cRate)} C")
-                    BessSpecRow("PCS Bidirectional Inverter", "${String.format("%.1f", result.pcsRatedKva)} kVA  •  ${String.format("%.1f", result.pcsAcCurrentA)} A @ ${input.acLowVoltageV.toInt()}V")
-                    BessSpecRow("Step-Up Transformer", "${result.recommendedTransformerKva} kVA  •  LV ${String.format("%.1f", result.xfmrLvCurrentA)}A / HV ${String.format("%.1f", result.xfmrHvCurrentA)}A")
-                    BessSpecRow("LV Bus Short-Circuit (Isc)", "${String.format("%.2f", result.xfmrLvFaultKa)} kA @ ${input.transformerZPercent}% Z")
-                    BessSpecRow("PV Array & String Inverter", "${input.pvArrayKwp.toInt()} kWp -> ${String.format("%.1f", result.pvRecommendedInverterKw)} kW Inv (${String.format("%.1f", result.pvInverterAcCurrentA)} A)")
-                    BessSpecRow("Backup Diesel/Gas Generator", "${result.recommendedGeneratorKva} kVA  •  ~${String.format("%.1f", result.genFuelBurnLph)} L/hr fuel")
-                    BessSpecRow("Aux HVAC / Fire / BMS Load", "${String.format("%.1f", result.auxHvacLoadKw)} kW continuous parasitic")
+                    val specs = listOf(
+                        "Usable / Gross Battery Energy" to "${String.format("%.1f", result.usableEnergyKwh)} / ${String.format("%.1f", result.grossRequiredKwh)} kWh",
+                        "Enclosure Units" to "${result.enclosureCount}× ${enclosureType.label} (${String.format("%.1f", result.estimatedWeightTons)} t)",
+                        "Battery Bank Matrix (LFP 3.2V)" to "${result.cellsInSeries}S × ${result.parallelStrings}P (${String.format("%.1f", result.actualDcVoltage)} VDC, ${result.totalBankAh.toInt()} Ah)",
+                        "Max DC Current & C-Rate" to "${String.format("%.1f", result.maxDcCurrentA)} A  •  ${String.format("%.2f", result.cRate)} C",
+                        "PCS Bidirectional Inverter" to "${String.format("%.1f", result.pcsRatedKva)} kVA  •  ${String.format("%.1f", result.pcsAcCurrentA)} A @ ${input.acLowVoltageV.toInt()}V",
+                        "Step-Up Transformer" to "${result.recommendedTransformerKva} kVA  •  LV ${String.format("%.1f", result.xfmrLvCurrentA)}A / HV ${String.format("%.1f", result.xfmrHvCurrentA)}A",
+                        "LV Bus Short-Circuit (Isc)" to "${String.format("%.2f", result.xfmrLvFaultKa)} kA @ ${input.transformerZPercent}% Z",
+                        "PV Array & String Inverter" to "${input.pvArrayKwp.toInt()} kWp → ${String.format("%.1f", result.pvRecommendedInverterKw)} kW Inv (${String.format("%.1f", result.pvInverterAcCurrentA)} A)",
+                        "Backup Diesel/Gas Generator" to "${result.recommendedGeneratorKva} kVA  •  ~${String.format("%.1f", result.genFuelBurnLph)} L/hr fuel",
+                        "Aux HVAC / Fire / BMS Load" to "${String.format("%.1f", result.auxHvacLoadKw)} kW continuous parasitic"
+                    )
+                    specs.forEachIndexed { idx, (label, value) ->
+                        BessSpecRow(label = label, value = value)
+                        if (idx < specs.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
+                    }
                 }
             }
         }
@@ -376,9 +390,9 @@ private fun BessKpiBox(
         modifier = modifier
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
-            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -394,7 +408,7 @@ private fun BessNumField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, maxLines = 1) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier.testTag(tag)
@@ -403,12 +417,45 @@ private fun BessNumField(
 
 @Composable
 private fun BessSpecRow(label: String, value: String) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth >= 480.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(0.45f)
+                )
+                Text(
+                    text = value,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(0.55f)
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = value,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
     }
 }

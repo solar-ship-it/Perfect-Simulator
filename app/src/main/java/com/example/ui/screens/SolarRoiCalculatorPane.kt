@@ -254,10 +254,10 @@ fun SolarRoiCalculatorPane(
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text("Year ${row.year}", fontWeight = FontWeight.Bold)
                         Text(
                             "${String.format("%,.0f", row.generationKwh)} kWh • Save ৳${String.format("%,.0f", row.netSavings)}/yr",
