@@ -93,13 +93,16 @@ fun ProjectsScreen(
                 (searchQuery.isBlank() || p.name.contains(searchQuery, ignoreCase = true) || p.folder.contains(searchQuery, ignoreCase = true))
         }
     }
+    var selectedTemplateFolder by remember { mutableStateOf("All") }
     val allTemplates = remember { CircuitTemplates.getAllTemplates() }
-    val filteredTemplates = remember(allTemplates, searchQuery) {
-        if (searchQuery.isBlank()) allTemplates
-        else allTemplates.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                it.folder.contains(searchQuery, ignoreCase = true) ||
-                it.description.contains(searchQuery, ignoreCase = true)
+    val templateFolders = remember(allTemplates) { listOf("All") + allTemplates.map { it.folder }.distinct() }
+    val filteredTemplates = remember(allTemplates, selectedTemplateFolder, searchQuery) {
+        allTemplates.filter { tpl ->
+            (selectedTemplateFolder == "All" || tpl.folder == selectedTemplateFolder) &&
+                (searchQuery.isBlank() ||
+                    tpl.name.contains(searchQuery, ignoreCase = true) ||
+                    tpl.folder.contains(searchQuery, ignoreCase = true) ||
+                    tpl.description.contains(searchQuery, ignoreCase = true))
         }
     }
 
@@ -158,7 +161,7 @@ fun ProjectsScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text(if (tabIndex == 0) "Search saved circuits..." else "Search 25 templates (BBT, BESS, buck, motor)...") },
+                placeholder = { Text(if (tabIndex == 0) "Search saved circuits..." else "Search ${allTemplates.size} templates (HT/LT/PFI panels, battery, house wiring, timers)...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
@@ -225,6 +228,15 @@ fun ProjectsScreen(
                 }
             }
             1 -> {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    templateFolders.forEach { f ->
+                        FilterChip(
+                            selected = selectedTemplateFolder == f,
+                            onClick = { selectedTemplateFolder = f },
+                            label = { Text(f) }
+                        )
+                    }
+                }
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filteredTemplates, key = { it.id }) { tpl ->
                         Surface(
@@ -237,6 +249,11 @@ fun ProjectsScreen(
                             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(tpl.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${tpl.folder} • ${tpl.components.size} parts",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                     Text(
                                         tpl.description,
                                         style = MaterialTheme.typography.bodySmall,

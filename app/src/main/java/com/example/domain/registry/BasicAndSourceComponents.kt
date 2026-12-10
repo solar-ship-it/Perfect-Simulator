@@ -211,6 +211,21 @@ internal object BasicAndSourceComponents {
             )
         ),
         ComponentSpec(
+            typeId = "switch_spdt", name = "Two-Way / SPDT Switch", refPrefix = "SW2",
+            category = ComponentCategory.BASIC_ELECTRICAL, symbolShape = SymbolShape.SWITCH,
+            description = "Single-pole double-throw changeover / two-way staircase switch selecting between L1 and L2.",
+            datasheetSummary = "16A 250VAC Two-Way / SPDT Changeover",
+            pins = listOf(
+                PinDefinition("com", "COM", -2f, 0f, PinElectricalType.PASSIVE),
+                PinDefinition("n1", "L1", 2f, -1f, PinElectricalType.PASSIVE),
+                PinDefinition("n2", "L2", 2f, 1f, PinElectricalType.PASSIVE)
+            ),
+            parameters = listOf(
+                ParameterDefinition("position", "Throw (0=L1, 1=L2)", "", 0.0, 0.0, 1.0),
+                ParameterDefinition("ron", "Contact R", "Ω", 0.01, 0.0001, 10.0)
+            )
+        ),
+        ComponentSpec(
             typeId = "push_button", name = "Push Button (NO/NC)", refPrefix = "PB",
             category = ComponentCategory.BASIC_ELECTRICAL, symbolShape = SymbolShape.PUSH_BUTTON,
             description = "Momentary normally-open or normally-closed pushbutton.",
@@ -251,6 +266,24 @@ internal object BasicAndSourceComponents {
             parameters = listOf(
                 ParameterDefinition("coilVoltage", "Coil Voltage", "V", 24.0, 12.0, 400.0),
                 ParameterDefinition("coilResistance", "Coil Resistance", "Ω", 150.0, 5.0, 5000.0)
+            )
+        ),
+        ComponentSpec(
+            typeId = "timer_relay", name = "Industrial Timer Relay (TON/TOF/Y-Δ)", refPrefix = "KT",
+            category = ComponentCategory.BASIC_ELECTRICAL, symbolShape = SymbolShape.RELAY,
+            description = "Programmable On-Delay (TON), Off-Delay (TOF), or Star-Delta (Y-Δ) motor control timer relay.",
+            datasheetSummary = "0.01s–300s timing, 24V/230V coil, 10A changeover contact",
+            pins = listOf(
+                PinDefinition("c1", "A1", -2f, -1f, PinElectricalType.CONTROL),
+                PinDefinition("c2", "A2", -2f, 1f, PinElectricalType.CONTROL),
+                PinDefinition("no", "15", 2f, -1f, PinElectricalType.PASSIVE),
+                PinDefinition("com", "18", 2f, 1f, PinElectricalType.PASSIVE)
+            ),
+            parameters = listOf(
+                ParameterDefinition("coilVoltage", "Coil Voltage", "V", 24.0, 5.0, 240.0),
+                ParameterDefinition("coilResistance", "Coil Resistance", "Ω", 200.0, 10.0, 10000.0),
+                ParameterDefinition("delaySec", "Time Delay", "s", 0.015, 0.0, 300.0),
+                ParameterDefinition("mode", "Timer Mode", "", 0.0, options = listOf("On-Delay (TON)", "Off-Delay (TOF)", "Star-Delta (Y-Δ)"), defaultOption = "On-Delay (TON)")
             )
         ),
         ComponentSpec(

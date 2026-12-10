@@ -11,7 +11,9 @@ internal data class TransientHistory(
     val batterySoc: MutableMap<String, Double> = mutableMapOf(),
     val energyWh: MutableMap<String, Double> = mutableMapOf(),
     val fuseBlown: MutableSet<String> = mutableSetOf(),
-    val scrLatched: MutableSet<String> = mutableSetOf()
+    val scrLatched: MutableSet<String> = mutableSetOf(),
+    val timerEnergizedSec: MutableMap<String, Double> = mutableMapOf(),
+    val timerWasEnergized: MutableSet<String> = mutableSetOf()
 )
 
 internal data class MnaVoltageSource(

@@ -265,7 +265,9 @@ object ConnectivityEngine {
                     connectedPinsCount >= 2 && pin.id in setOf("out", "b1", "b2", "tap")
                 val isOptionalHybridBat = comp.typeId in setOf("hybrid_inverter", "solar_hybrid_3ph") &&
                     connectedPinsCount >= 4 && pin.id == "batp"
-                !isOptionalBbtSpare && !isOptionalHybridBat && n != null && n != 0 && (nodeDegree[n] ?: 0) <= 1
+                val isOptionalDcCombinerSpare = comp.typeId == "dc_combiner_box" &&
+                    connectedPinsCount >= 3 && pin.id == "pv3"
+                !isOptionalBbtSpare && !isOptionalHybridBat && !isOptionalDcCombinerSpare && n != null && n != 0 && (nodeDegree[n] ?: 0) <= 1
             }
             if (floatingPins.isNotEmpty() && comp.typeId !in setOf("net_label", "off_page_conn")) {
                 issues.add(

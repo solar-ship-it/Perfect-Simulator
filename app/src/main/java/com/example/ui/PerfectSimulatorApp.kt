@@ -41,6 +41,7 @@ private val PrimaryBottomNavItems = listOf(
 )
 
 private val RailNavItems = PrimaryBottomNavItems + listOf(
+    NavDest("converters", "Converters", Icons.Filled.SwapHoriz, Icons.Outlined.SwapHoriz),
     NavDest("instruments", "Scope", Icons.Filled.Timeline, Icons.Outlined.Timeline),
     NavDest("dictionary", "Dictionary", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
     NavDest("settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
@@ -91,7 +92,8 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                             modifier = Modifier.testTag("bottom_nav_bar")
                         ) {
                             PrimaryBottomNavItems.forEach { dest ->
-                                val selected = currentRoute == dest.route
+                                val selected = currentRoute == dest.route ||
+                                    (dest.route == "calculators" && currentRoute == "converters")
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
@@ -217,7 +219,14 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                     viewModel.loadTemplate(tpl)
                                     viewModel.setSimMode(SimulationMode.TRANSIENT)
                                     navigateTo("designer")
-                                }
+                                },
+                                onSwitchToConverters = { navigateTo("converters") }
+                            )
+                        }
+
+                        composable("converters") {
+                            ConvertersScreen(
+                                onSwitchToCalculators = { navigateTo("calculators") }
                             )
                         }
 

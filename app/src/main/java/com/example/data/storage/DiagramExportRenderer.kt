@@ -12,6 +12,8 @@ import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.simulation.ConnectivityEngine
 import com.example.simulation.DomainSimulators
 import com.example.simulation.SimulationResult
+import com.example.ui.canvas.TerminalMarkings
+import com.example.ui.canvas.TerminalPhaseKind
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -330,10 +332,21 @@ internal object DiagramExportRenderer {
         val pinDotPaint = Paint().apply { color = pal.pinFill; style = Paint.Style.FILL; isAntiAlias = true }
         val pinNamePaint = Paint().apply {
             color = pal.mutedText
-            textSize = (gridPx * 0.24f).coerceIn(5.5f, 11f)
-            typeface = Typeface.MONOSPACE
+            textSize = (gridPx * 0.25f).coerceIn(6.5f, 12.5f)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             isAntiAlias = true
         }
+        val pinPillFillPaint = Paint().apply {
+            color = Color.argb(232, Color.red(pal.background), Color.green(pal.background), Color.blue(pal.background))
+            style = Paint.Style.FILL
+            isAntiAlias = true
+        }
+        val pinPillBorderPaint = Paint().apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (gridPx * 0.03f).coerceIn(0.8f, 1.8f)
+            isAntiAlias = true
+        }
+        val isDarkExport = exportStyle == DiagramExportStyle.BLUEPRINT_DARK
 
         comps.forEach { comp ->
             val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return@forEach
@@ -370,18 +383,65 @@ internal object DiagramExportRenderer {
             )
             canvas.restore()
 
-            // Pins & pin labels
+            // Pins & pin labels (always show power source L1/L2/L3/N/L + multi-pin terminals)
+            val isSourceMarked = TerminalMarkings.isPowerSourceForMarking(comp)
             spec.pins.forEach { pin ->
                 val wp = comp.getPinWorldPosition(pin)
                 val px = wp.x * gridPx + offsetX
                 val py = wp.y * gridPx + offsetY
                 canvas.drawCircle(px, py, (gridPx * 0.11f).coerceIn(1.8f, 4.5f), pinDotPaint)
-                if (spec.pins.size > 2 || comp.typeId in setOf("bess_pcs", "bess_container", "bess_cabinet", "diesel_generator", "opamp", "xfmr_1ph", "xfmr_3ph")) {
-                    val dx = (px - cx)
-                    val dy = (py - cy)
-                    val tx = px + if (abs(dx) > gridPx * 0.3f) (if (dx > 0) -gridPx * 0.32f else gridPx * 0.12f) else gridPx * 0.12f
-                    val ty = py + if (dy > 0) -gridPx * 0.12f else gridPx * 0.25f
-                    canvas.drawText(pin.name, tx, ty, pinNamePaint)
+                val pinLabel = TerminalMarkings.resolveDisplayPinLabel(
+                    comp = comp,
+                    spec = spec,
+                    pin = pin,
+                    gridPx = gridPx,
+                    alwaysShowThresholdPx = 10f
+                )
+                if (pinLabel != null) {
+                    val dx = px - cx
+                    val dy = py - cy
+                    val phaseKind = TerminalMarkings.classifyPhase(pinLabel)
+                    pinNamePaint.color = when (phaseKind) {
+                        TerminalPhaseKind.L1 -> if (isDarkExport) Color.rgb(248, 113, 113) else Color.rgb(220, 38, 38)
+                        TerminalPhaseKind.L2 -> if (isDarkExport) Color.rgb(251, 191, 36) else Color.rgb(217, 119, 6)
+                        TerminalPhaseKind.L3 -> if (isDarkExport) Color.rgb(56, 189, 248) else Color.rgb(2, 132, 199)
+                        TerminalPhaseKind.NEUTRAL -> if (isDarkExport) Color.rgb(203, 213, 225) else Color.rgb(51, 65, 85)
+                        TerminalPhaseKind.OTHER -> pal.mutedText
+                    }
+                    val fm = pinNamePaint.fontMetrics
+                    val th = fm.descent - fm.ascent
+                    val tw = pinNamePaint.measureText(pinLabel)
+                    val padX = (gridPx * 0.08f).coerceIn(1.8f, 4.5f)
+                    val padY = (gridPx * 0.04f).coerceIn(1.0f, 2.5f)
+                    val gap = (gridPx * 0.14f).coerceIn(2.5f, 7f)
+
+                    val (left, top) = when {
+                        dx > 0.5f * gridPx && abs(dx) >= abs(dy) -> {
+                            (px - gap - tw - padX) to (py - th / 2f)
+                        }
+                        dx < -0.5f * gridPx && abs(dx) >= abs(dy) -> {
+                            (px + gap + padX) to (py - th / 2f)
+                        }
+                        dy < -0.5f * gridPx -> {
+                            (px + gap + padX) to (py - th - padY - (gridPx * 0.05f).coerceIn(1.5f, 4f))
+                        }
+                        dy > 0.5f * gridPx -> {
+                            (px + gap + padX) to (py + (gridPx * 0.07f).coerceIn(2f, 5f) + padY)
+                        }
+                        else -> {
+                            (px + gap) to (py - th - padY)
+                        }
+                    }
+
+                    val pillRect = RectF(left - padX, top - padY, left + tw + padX, top + th + padY)
+                    canvas.drawRoundRect(pillRect, 3.5f, 3.5f, pinPillFillPaint)
+                    if (isSourceMarked) {
+                        val c = pinNamePaint.color
+                        pinPillBorderPaint.color = Color.argb(115, Color.red(c), Color.green(c), Color.blue(c))
+                        canvas.drawRoundRect(pillRect, 3.5f, 3.5f, pinPillBorderPaint)
+                    }
+                    pinNamePaint.textAlign = Paint.Align.LEFT
+                    canvas.drawText(pinLabel, left, top - fm.ascent, pinNamePaint)
                 }
             }
 
@@ -543,7 +603,7 @@ internal object DiagramExportRenderer {
         // Col 3: Tool & Date
         canvas.drawText("PERFECT SIMULATOR", col2 + padX, top + titleBlockH * 0.36f, hPaint)
         canvas.drawText("EXPORTED: $dateStr", col2 + padX, top + titleBlockH * 0.62f, bPaint)
-        val effStr = if (result != null && result.converged) "EFF: ${String.format(Locale.US, "%.1f%%", result.efficiencyPercent)}" else "REV 5.7.9"
+        val effStr = if (result != null && result.converged) "EFF: ${String.format(Locale.US, "%.1f%%", result.efficiencyPercent)}" else "REV 5.8.3"
         canvas.drawText(effStr, col2 + padX, top + titleBlockH * 0.86f, accPaint)
     }
 
@@ -595,6 +655,13 @@ internal object DiagramExportRenderer {
                     else -> py
                 }
                 canvas.drawLine(px, py, lx, ly, strokePaint)
+                if ((spec.symbolShape == SymbolShape.THREE_PHASE_SOURCE || spec.typeId == "gen_sync") &&
+                    abs(pin.localX) >= 1.5f && abs(pin.localY) >= 0.8f
+                ) {
+                    val rimX = if (pin.localX > 0f) 0.64f * u else -0.64f * u
+                    val rimY = if (pin.localY > 0f) 0.64f * u else -0.64f * u
+                    canvas.drawLine(lx, ly, rimX, rimY, strokePaint)
+                }
             }
         }
 
@@ -686,23 +753,37 @@ internal object DiagramExportRenderer {
             }
 
             SymbolShape.SWITCH, SymbolShape.PUSH_BUTTON, SymbolShape.BREAKER, SymbolShape.PROTECTION_BREAKER -> {
-                canvas.drawCircle(-0.8f * u, 0f, sw * 1.3f, fillEffective)
-                canvas.drawCircle(0.8f * u, 0f, sw * 1.3f, fillEffective)
-                val bladePaint = Paint(strokePaint).apply {
-                    strokeWidth = sw * 1.25f
-                    color = when {
-                        isFault -> pal.fault
-                        isSwitchClosed -> pal.active
-                        else -> effectiveColor
+                if (spec.typeId == "switch_spdt" || spec.typeId == "ats_changeover") {
+                    val isAts = spec.typeId == "ats_changeover"
+                    val sel = placed.getParam("position", placed.getParam("sourceSelect", 0.0)) >= 0.5
+                    val comX = if (isAts) 0.9f * u else -0.9f * u
+                    val tX = if (isAts) -0.9f * u else 0.9f * u
+                    if (isAts) {
+                        canvas.drawRect(-0.6f * u, -0.75f * u, 0.6f * u, 0.75f * u, strokePaint)
                     }
-                }
-                if (isSwitchClosed && !isFault) {
-                    canvas.drawLine(-0.8f * u, 0f, 0.8f * u, 0f, bladePaint)
+                    canvas.drawCircle(comX, 0f, sw * 1.3f, fillEffective)
+                    canvas.drawCircle(tX, -1f * u, sw * 1.3f, fillEffective)
+                    canvas.drawCircle(tX, 1f * u, sw * 1.3f, fillEffective)
+                    canvas.drawLine(comX, 0f, tX, if (!sel) -1f * u else 1f * u, activeStroke)
                 } else {
-                    canvas.drawLine(-0.8f * u, 0f, 0.65f * u, -0.65f * u, bladePaint)
-                }
-                if (spec.symbolShape == SymbolShape.BREAKER || spec.symbolShape == SymbolShape.PROTECTION_BREAKER) {
-                    canvas.drawRect(-0.5f * u, -0.75f * u, 0.5f * u, 0.35f * u, strokePaint)
+                    canvas.drawCircle(-0.8f * u, 0f, sw * 1.3f, fillEffective)
+                    canvas.drawCircle(0.8f * u, 0f, sw * 1.3f, fillEffective)
+                    val bladePaint = Paint(strokePaint).apply {
+                        strokeWidth = sw * 1.25f
+                        color = when {
+                            isFault -> pal.fault
+                            isSwitchClosed -> pal.active
+                            else -> effectiveColor
+                        }
+                    }
+                    if (isSwitchClosed && !isFault) {
+                        canvas.drawLine(-0.8f * u, 0f, 0.8f * u, 0f, bladePaint)
+                    } else {
+                        canvas.drawLine(-0.8f * u, 0f, 0.65f * u, -0.65f * u, bladePaint)
+                    }
+                    if (spec.symbolShape == SymbolShape.BREAKER || spec.symbolShape == SymbolShape.PROTECTION_BREAKER) {
+                        canvas.drawRect(-0.5f * u, -0.75f * u, 0.5f * u, 0.35f * u, strokePaint)
+                    }
                 }
             }
 
@@ -711,6 +792,11 @@ internal object DiagramExportRenderer {
                 val cPaint = if (isConducting) activeStroke else strokePaint
                 canvas.drawRect(-0.7f * u, -0.45f * u, -0.15f * u, 0.45f * u, cPaint)
                 canvas.drawLine(-0.7f * u, 0.45f * u, -0.15f * u, -0.45f * u, cPaint)
+                if (spec.typeId == "timer_relay") {
+                    canvas.drawCircle(0.35f * u, -0.45f * u, 0.25f * u, accentStroke)
+                    canvas.drawLine(0.35f * u, -0.45f * u, 0.35f * u, -0.6f * u, accentStroke)
+                    canvas.drawLine(0.35f * u, -0.45f * u, 0.48f * u, -0.45f * u, accentStroke)
+                }
                 val endX = if (isConducting) 0.7f * u else 0.4f * u
                 val endY = if (isConducting) -0.45f * u else -0.1f * u
                 canvas.drawLine(0.7f * u, 0.45f * u, endX, endY, activeStroke)
@@ -741,7 +827,26 @@ internal object DiagramExportRenderer {
                 canvas.drawLine(0f, -0.73f * u, 0f, -0.43f * u, accentStroke)
             }
 
-            SymbolShape.AC_SOURCE, SymbolShape.THREE_PHASE_SOURCE, SymbolShape.WAVE_GEN, SymbolShape.OSCILLATOR -> {
+            SymbolShape.THREE_PHASE_SOURCE -> {
+                canvas.drawCircle(0f, 0f, 0.9f * u, strokePaint)
+                val badgePaint = Paint().apply {
+                    color = effectiveColor
+                    textSize = (u * 0.42f).coerceIn(8f, 24f)
+                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                    isAntiAlias = true
+                }
+                canvas.drawText("3φ", 0f, -0.15f * u, badgePaint)
+                val waveY = 0.28f * u
+                val wPath = Path().apply {
+                    moveTo(-0.48f * u, waveY)
+                    cubicTo(-0.26f * u, waveY - 0.36f * u, -0.04f * u, waveY - 0.36f * u, 0f, waveY)
+                    cubicTo(0.04f * u, waveY + 0.36f * u, 0.26f * u, waveY + 0.36f * u, 0.48f * u, waveY)
+                }
+                canvas.drawPath(wPath, accentStroke)
+            }
+
+            SymbolShape.AC_SOURCE, SymbolShape.WAVE_GEN, SymbolShape.OSCILLATOR -> {
                 canvas.drawCircle(0f, 0f, 0.9f * u, strokePaint)
                 val wPath = Path().apply {
                     moveTo(-0.55f * u, 0f)
@@ -1004,6 +1109,19 @@ internal object DiagramExportRenderer {
                         canvas.drawLine(-0.35f * u, -0.25f * u, 0.95f * u, -0.25f * u, barPaint)
                         canvas.drawLine(-0.35f * u, 0.25f * u, 0.95f * u, 0.25f * u, barPaint)
                     }
+                    SymbolShape.BUSBAR -> {
+                        val barPaint = Paint(strokePaint).apply {
+                            color = Color.rgb(217, 119, 6)
+                            strokeWidth = sw * 1.3f
+                        }
+                        canvas.drawLine(-0.85f * u, -0.52f * u, 0.85f * u, -0.52f * u, barPaint)
+                        canvas.drawLine(-0.85f * u, 0.52f * u, 0.85f * u, 0.52f * u, barPaint)
+                    }
+                    SymbolShape.SURGE_ARRESTER -> {
+                        canvas.drawLine(-0.6f * u, 0.45f * u, -0.15f * u, -0.15f * u, accentStroke)
+                        canvas.drawLine(-0.15f * u, -0.15f * u, 0.15f * u, 0.15f * u, accentStroke)
+                        canvas.drawLine(0.15f * u, 0.15f * u, 0.6f * u, -0.45f * u, accentStroke)
+                    }
                     else -> {
                         canvas.drawCircle(0f, 0f, 0.22f * u, accentStroke)
                     }
@@ -1018,7 +1136,8 @@ internal object DiagramExportRenderer {
                 SymbolShape.PROTECTION_RELAY, SymbolShape.STARTER, SymbolShape.FILTER_BLOCK,
                 SymbolShape.CONVERTER_DCDC, SymbolShape.CONVERTER_INVERTER, SymbolShape.CONVERTER_RECTIFIER,
                 SymbolShape.VFD_CONTROLLER, SymbolShape.BESS_CONTAINER, SymbolShape.BESS_CABINET,
-                SymbolShape.BBT_TRUNKING, SymbolShape.BBT_TAPOFF, SymbolShape.BBT_FEEDER
+                SymbolShape.BBT_TRUNKING, SymbolShape.BBT_TAPOFF, SymbolShape.BBT_FEEDER,
+                SymbolShape.BUSBAR, SymbolShape.SURGE_ARRESTER
             )
         ) {
             val badgePaint = Paint().apply {

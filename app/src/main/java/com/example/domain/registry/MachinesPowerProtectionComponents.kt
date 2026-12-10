@@ -199,6 +199,25 @@ internal object MachinesPowerProtectionComponents {
             supportLevel = SimulationSupportLevel.FULL_MNA
         ),
         ComponentSpec("dist_board", "Distribution Board (DB)", "DB", ComponentCategory.PROTECTION_DISTRIBUTION, SymbolShape.BUSBAR, "Main/sub-distribution feeder panel.", "Multi-way feeder", twoPinH, listOf(ParameterDefinition("ratedCurrent","Main Rating","A",100.0,16.0,1600.0))),
-        ComponentSpec("switchgear", "MV/LV Switchgear Cubicle", "SWG", ComponentCategory.PROTECTION_DISTRIBUTION, SymbolShape.PROTECTION_BREAKER, "Metal-clad switchgear bay.", "IEC 62271", twoPinH, listOf(ParameterDefinition("ratedV","Rated Voltage","V",11000.0,400.0,36000.0)))
+        ComponentSpec("switchgear", "MV/LV Switchgear Cubicle", "SWG", ComponentCategory.PROTECTION_DISTRIBUTION, SymbolShape.PROTECTION_BREAKER, "Metal-clad switchgear bay.", "IEC 62271", twoPinH, listOf(ParameterDefinition("ratedV","Rated Voltage","V",11000.0,400.0,36000.0))),
+        ComponentSpec(
+            typeId = "ats_changeover",
+            name = "ATS / Changeover Switch (Mains-Gen)",
+            refPrefix = "ATS",
+            category = ComponentCategory.PROTECTION_DISTRIBUTION,
+            symbolShape = SymbolShape.SWITCH,
+            description = "Automatic Transfer Switch (4-pole/2-source changeover) transferring load between Utility Mains and Standby Generator.",
+            datasheetSummary = "100A–3200A IEC 60947-6-1, mechanically & electrically interlocked",
+            pins = listOf(
+                PinDefinition("n1", "MAINS", -2f, -1f, PinElectricalType.INPUT),
+                PinDefinition("n2", "GEN", -2f, 1f, PinElectricalType.INPUT),
+                PinDefinition("com", "LOAD", 2f, 0f, PinElectricalType.OUTPUT)
+            ),
+            parameters = listOf(
+                ParameterDefinition("sourceSelect", "Source (0=Mains, 1=Gen)", "", 0.0, 0.0, 1.0),
+                ParameterDefinition("ron", "Contact R", "Ω", 0.005, 0.0002, 1.0)
+            ),
+            supportLevel = SimulationSupportLevel.FULL_MNA
+        )
     )
 }

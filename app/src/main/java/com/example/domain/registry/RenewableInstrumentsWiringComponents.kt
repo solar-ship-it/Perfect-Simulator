@@ -50,6 +50,29 @@ internal object RenewableInstrumentsWiringComponents {
         ComponentSpec("fuel_cell", "Hydrogen Fuel Cell Stack", "FC", ComponentCategory.RENEWABLE_ENERGY, SymbolShape.FUEL_CELL, "PEM fuel cell stack with polarization curve.", "0.7V/cell @ rated load", sourcePinsV, listOf(ParameterDefinition("nominalV","Stack V","V",48.0,12.0,800.0), ParameterDefinition("internalR","Activation/Ohmic R","Ω",0.08,0.005,5.0)), SimulationSupportLevel.FULL_MNA),
         ComponentSpec("grid_connection", "Utility Grid Tie (Slack Bus)", "GRID", ComponentCategory.RENEWABLE_ENERGY, SymbolShape.AC_SOURCE, "Infinite utility grid slack bus with short-circuit impedance.", "230/400V 50Hz stiff grid", sourcePinsV, listOf(ParameterDefinition("voltageRms","Grid Vrms","V",230.0,110.0,400000.0), ParameterDefinition("frequency","Freq","Hz",50.0,50.0,60.0), ParameterDefinition("gridR","Grid Impedance","Ω",0.05,0.001,10.0)), SimulationSupportLevel.FULL_MNA),
         ComponentSpec("bidirectional_meter", "Bidirectional Net Meter", "NETM", ComponentCategory.RENEWABLE_ENERGY, SymbolShape.ENERGY_METER, "Measures import/export kWh and instantaneous net power.", "Import + Export kWh", twoPinH, emptyList(), SimulationSupportLevel.INSTRUMENT_PROBE),
+        ComponentSpec(
+            typeId = "dc_combiner_box",
+            name = "Solar PV DC Combiner Box (3-String)",
+            refPrefix = "DCB",
+            category = ComponentCategory.RENEWABLE_ENERGY,
+            symbolShape = SymbolShape.BUSBAR,
+            description = "PV string combiner enclosure with string fuses, reverse-blocking diodes, Type-2 DC surge arrester (SPD), and DC load-break isolator.",
+            datasheetSummary = "1000V/1500VDC • 3 String Inputs • 20A Fuses + DC SPD",
+            pins = listOf(
+                PinDefinition("pv1", "PV1+", -2f, -1f, PinElectricalType.INPUT),
+                PinDefinition("pv2", "PV2+", -2f, 0f, PinElectricalType.INPUT),
+                PinDefinition("pv3", "PV3+", -2f, 1f, PinElectricalType.INPUT),
+                PinDefinition("gnd", "PE/SPD", 0f, 2f, PinElectricalType.GROUND),
+                PinDefinition("out_p", "DC_OUT+", 2f, 0f, PinElectricalType.OUTPUT)
+            ),
+            parameters = listOf(
+                ParameterDefinition("fuseRatingA", "String Fuse", "A", 20.0, 5.0, 100.0),
+                ParameterDefinition("maxSysV", "Max DC Voltage", "V", 1500.0, 150.0, 1500.0),
+                ParameterDefinition("spdClampV", "DC SPD Clamp", "V", 1200.0, 150.0, 2000.0),
+                ParameterDefinition("closed", "DC Isolator (1/0)", "", 1.0, 0.0, 1.0)
+            ),
+            supportLevel = SimulationSupportLevel.FULL_MNA
+        ),
 
         // J. Measurement Instruments
         ComponentSpec("dmm", "Digital Multimeter (DMM)", "DMM", ComponentCategory.MEASUREMENT_INSTRUMENTS, SymbolShape.INSTRUMENT_METER, "Auto-ranging V/I/R live digital multimeter probe.", "CAT IV 600V, 4.5-digit", twoPinH, listOf(ParameterDefinition("mode","Mode","",0.0,options=listOf("Voltmeter (DC/AC)","Ammeter","Ohmmeter"), defaultOption="Voltmeter (DC/AC)")), SimulationSupportLevel.INSTRUMENT_PROBE),

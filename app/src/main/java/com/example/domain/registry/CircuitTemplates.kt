@@ -37,7 +37,7 @@ object CircuitTemplates {
         bbtVerticalRiserSystem(),
         digitalHalfAdderLab(),
         digitalFullAdderCounter()
-    )
+    ) + HouseAndBoardTemplates.all() + MotorAndSubstationTemplates.all() + PanelsAndBatteryTemplates.all()
 
     fun rcLowPassFilter(): CircuitProject {
         val v1 = PlacedComponent("v1", "ac_voltage", "VAC1", x = 4f, y = 8f, numericParams = mapOf("amplitude" to 10.0, "frequency" to 50.0, "phaseDeg" to 0.0, "dcOffset" to 0.0))

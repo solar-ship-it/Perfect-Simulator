@@ -81,6 +81,13 @@ object SchematicSymbolRenderer {
                 }
                 if (spec.symbolShape != SymbolShape.JUNCTION && spec.symbolShape != SymbolShape.WIRE_LABEL) {
                     drawLine(effectiveColor, Offset(px, py), Offset(leadTargetX, leadTargetY), strokeWidth)
+                    if ((spec.symbolShape == SymbolShape.THREE_PHASE_SOURCE || spec.typeId == "gen_sync") &&
+                        kotlin.math.abs(pin.localX) >= 1.5f && kotlin.math.abs(pin.localY) >= 0.8f
+                    ) {
+                        val rimX = if (pin.localX > 0f) 0.64f * u else -0.64f * u
+                        val rimY = if (pin.localY > 0f) 0.64f * u else -0.64f * u
+                        drawLine(effectiveColor, Offset(leadTargetX, leadTargetY), Offset(rimX, rimY), strokeWidth)
+                    }
                 }
             }
 
@@ -177,16 +184,31 @@ object SchematicSymbolRenderer {
                 }
 
                 SymbolShape.SWITCH, SymbolShape.PUSH_BUTTON, SymbolShape.BREAKER, SymbolShape.PROTECTION_BREAKER -> {
-                    drawCircle(effectiveColor, strokeWidth * 1.4f, Offset(-0.8f * u, 0f))
-                    drawCircle(effectiveColor, strokeWidth * 1.4f, Offset(0.8f * u, 0f))
-                    val bladeColor = if (renderState.isTrippedOrFault) faultColor else if (renderState.isSwitchClosed) activeColor else effectiveColor
-                    if (renderState.isSwitchClosed && !renderState.isTrippedOrFault) {
-                        drawLine(bladeColor, Offset(-0.8f * u, 0f), Offset(0.8f * u, 0f), strokeWidth * 1.2f)
+                    if (spec.typeId == "switch_spdt" || spec.typeId == "ats_changeover") {
+                        val isAts = spec.typeId == "ats_changeover"
+                        val sel = placed.getParam("position", placed.getParam("sourceSelect", 0.0)) >= 0.5
+                        val comPos = if (isAts) Offset(0.9f * u, 0f) else Offset(-0.9f * u, 0f)
+                        val t1Pos = if (isAts) Offset(-0.9f * u, -1f * u) else Offset(0.9f * u, -1f * u)
+                        val t2Pos = if (isAts) Offset(-0.9f * u, 1f * u) else Offset(0.9f * u, 1f * u)
+                        if (isAts) {
+                            drawRect(effectiveColor.copy(alpha = 0.45f), Offset(-0.6f * u, -0.75f * u), Size(1.2f * u, 1.5f * u), style = stroke)
+                        }
+                        drawCircle(effectiveColor, strokeWidth * 1.4f, comPos)
+                        drawCircle(effectiveColor, strokeWidth * 1.4f, t1Pos)
+                        drawCircle(effectiveColor, strokeWidth * 1.4f, t2Pos)
+                        drawLine(activeColor, comPos, if (!sel) t1Pos else t2Pos, strokeWidth * 1.3f)
                     } else {
-                        drawLine(bladeColor, Offset(-0.8f * u, 0f), Offset(0.65f * u, -0.65f * u), strokeWidth * 1.2f)
-                    }
-                    if (spec.symbolShape == SymbolShape.BREAKER || spec.symbolShape == SymbolShape.PROTECTION_BREAKER) {
-                        drawRect(effectiveColor.copy(alpha = 0.5f), Offset(-0.5f * u, -0.75f * u), Size(1.0f * u, 1.1f * u), style = stroke)
+                        drawCircle(effectiveColor, strokeWidth * 1.4f, Offset(-0.8f * u, 0f))
+                        drawCircle(effectiveColor, strokeWidth * 1.4f, Offset(0.8f * u, 0f))
+                        val bladeColor = if (renderState.isTrippedOrFault) faultColor else if (renderState.isSwitchClosed) activeColor else effectiveColor
+                        if (renderState.isSwitchClosed && !renderState.isTrippedOrFault) {
+                            drawLine(bladeColor, Offset(-0.8f * u, 0f), Offset(0.8f * u, 0f), strokeWidth * 1.2f)
+                        } else {
+                            drawLine(bladeColor, Offset(-0.8f * u, 0f), Offset(0.65f * u, -0.65f * u), strokeWidth * 1.2f)
+                        }
+                        if (spec.symbolShape == SymbolShape.BREAKER || spec.symbolShape == SymbolShape.PROTECTION_BREAKER) {
+                            drawRect(effectiveColor.copy(alpha = 0.5f), Offset(-0.5f * u, -0.75f * u), Size(1.0f * u, 1.1f * u), style = stroke)
+                        }
                     }
                 }
 
@@ -196,6 +218,12 @@ object SchematicSymbolRenderer {
                     val coilColor = if (renderState.isConducting) activeColor else effectiveColor
                     drawRect(coilColor, Offset(-0.7f * u, -0.45f * u), Size(0.55f * u, 0.9f * u), style = stroke)
                     drawLine(coilColor, Offset(-0.7f * u, 0.45f * u), Offset(-0.15f * u, -0.45f * u), strokeWidth * 0.8f)
+                    if (spec.typeId == "timer_relay") {
+                        // Clock dial indicator for Timer Relay
+                        drawCircle(accentColor, 0.25f * u, Offset(0.35f * u, -0.45f * u), style = stroke)
+                        drawLine(accentColor, Offset(0.35f * u, -0.45f * u), Offset(0.35f * u, -0.6f * u), strokeWidth * 0.8f)
+                        drawLine(accentColor, Offset(0.35f * u, -0.45f * u), Offset(0.48f * u, -0.45f * u), strokeWidth * 0.8f)
+                    }
                     // Contact on right
                     val contactEnd = if (renderState.isConducting) Offset(0.7f * u, -0.45f * u) else Offset(0.4f * u, -0.1f * u)
                     drawLine(activeColor, Offset(0.7f * u, 0.45f * u), contactEnd, strokeWidth)
@@ -227,7 +255,40 @@ object SchematicSymbolRenderer {
                     drawLine(accentColor, Offset(0f, -0.73f * u), Offset(0f, -0.43f * u), strokeWidth * 0.9f)
                 }
 
-                SymbolShape.AC_SOURCE, SymbolShape.THREE_PHASE_SOURCE, SymbolShape.WAVE_GEN, SymbolShape.OSCILLATOR -> {
+                SymbolShape.THREE_PHASE_SOURCE -> {
+                    drawCircle(effectiveColor, radius = 0.9f * u, center = Offset.Zero, style = stroke)
+                    if (textMeasurer != null) {
+                        val badgeLayout = textMeasurer.measure(
+                            text = "3φ",
+                            style = TextStyle(
+                                color = effectiveColor,
+                                fontSize = (u * 0.40f).coerceIn(9f, 30f).toSp(),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            maxLines = 1
+                        )
+                        drawText(
+                            badgeLayout,
+                            topLeft = Offset(-badgeLayout.size.width / 2f, -0.58f * u)
+                        )
+                        val waveY = 0.28f * u
+                        val wavePath = Path().apply {
+                            moveTo(-0.48f * u, waveY)
+                            cubicTo(-0.26f * u, waveY - 0.36f * u, -0.04f * u, waveY - 0.36f * u, 0f, waveY)
+                            cubicTo(0.04f * u, waveY + 0.36f * u, 0.26f * u, waveY + 0.36f * u, 0.48f * u, waveY)
+                        }
+                        drawPath(wavePath, accentColor, style = stroke)
+                    } else {
+                        val wavePath = Path().apply {
+                            moveTo(-0.55f * u, 0f)
+                            cubicTo(-0.3f * u, -0.55f * u, -0.05f * u, -0.55f * u, 0f, 0f)
+                            cubicTo(0.05f * u, 0.55f * u, 0.3f * u, 0.55f * u, 0.55f * u, 0f)
+                        }
+                        drawPath(wavePath, accentColor, style = stroke)
+                    }
+                }
+
+                SymbolShape.AC_SOURCE, SymbolShape.WAVE_GEN, SymbolShape.OSCILLATOR -> {
                     drawCircle(effectiveColor, radius = 0.9f * u, center = Offset.Zero, style = stroke)
                     val wavePath = Path().apply {
                         moveTo(-0.55f * u, 0f)
@@ -516,6 +577,15 @@ object SchematicSymbolRenderer {
                             drawLine(barColor, Offset(-0.35f * u, -0.25f * u), Offset(0.95f * u, -0.25f * u), strokeWidth * 1.3f)
                             drawLine(barColor, Offset(-0.35f * u, 0.25f * u), Offset(0.95f * u, 0.25f * u), strokeWidth * 1.3f)
                         }
+                        SymbolShape.BUSBAR -> {
+                            drawLine(Color(0xFFF59E0B), Offset(-0.85f * u, -0.52f * u), Offset(0.85f * u, -0.52f * u), strokeWidth * 1.4f)
+                            drawLine(Color(0xFFF59E0B), Offset(-0.85f * u, 0.52f * u), Offset(0.85f * u, 0.52f * u), strokeWidth * 1.4f)
+                        }
+                        SymbolShape.SURGE_ARRESTER -> {
+                            drawLine(accentColor, Offset(-0.6f * u, 0.45f * u), Offset(-0.15f * u, -0.15f * u), strokeWidth)
+                            drawLine(accentColor, Offset(-0.15f * u, -0.15f * u), Offset(0.15f * u, 0.15f * u), strokeWidth)
+                            drawLine(accentColor, Offset(0.15f * u, 0.15f * u), Offset(0.6f * u, -0.45f * u), strokeWidth)
+                        }
                         else -> {
                             drawCircle(accentColor.copy(alpha = 0.7f), 0.22f * u, Offset.Zero, style = stroke)
                         }
@@ -531,7 +601,8 @@ object SchematicSymbolRenderer {
                     SymbolShape.PROTECTION_RELAY, SymbolShape.STARTER, SymbolShape.FILTER_BLOCK,
                     SymbolShape.CONVERTER_DCDC, SymbolShape.CONVERTER_INVERTER, SymbolShape.CONVERTER_RECTIFIER,
                     SymbolShape.VFD_CONTROLLER, SymbolShape.BESS_CONTAINER, SymbolShape.BESS_CABINET,
-                    SymbolShape.BBT_TRUNKING, SymbolShape.BBT_TAPOFF, SymbolShape.BBT_FEEDER
+                    SymbolShape.BBT_TRUNKING, SymbolShape.BBT_TAPOFF, SymbolShape.BBT_FEEDER,
+                    SymbolShape.BUSBAR, SymbolShape.SURGE_ARRESTER
                 )
             ) {
                 val badge = spec.refPrefix.take(4)
@@ -553,3 +624,78 @@ object SchematicSymbolRenderer {
         }
     }
 }
+
+enum class TerminalPhaseKind {
+    L1,
+    L2,
+    L3,
+    NEUTRAL,
+    OTHER
+}
+
+object TerminalMarkings {
+    fun isPowerSourceForMarking(comp: PlacedComponent): Boolean {
+        return when (comp.typeId) {
+            "three_phase_source",
+            "gen_sync",
+            "grid_connection",
+            "diesel_generator",
+            "alternator",
+            "wind_turbine" -> true
+            "ac_voltage" -> comp.getParam("amplitude", 12.0) >= 50.0
+            else -> false
+        }
+    }
+
+    fun resolveDisplayPinLabel(
+        comp: PlacedComponent,
+        spec: ComponentSpec,
+        pin: PinDefinition,
+        gridPx: Float,
+        alwaysShowThresholdPx: Float = 24f
+    ): String? {
+        if (isPowerSourceForMarking(comp)) {
+            return when (comp.typeId) {
+                "three_phase_source", "gen_sync" -> when (pin.id) {
+                    "l1" -> "L1"
+                    "l2" -> "L2"
+                    "l3" -> "L3"
+                    "n" -> "N"
+                    else -> pin.name
+                }
+                "grid_connection", "ac_voltage" -> when (pin.id) {
+                    "pos" -> "L"
+                    "neg" -> "N"
+                    else -> pin.name
+                }
+                "diesel_generator", "alternator", "wind_turbine" -> when (pin.id) {
+                    "out" -> "L"
+                    "gnd" -> "N"
+                    else -> pin.name
+                }
+                else -> pin.name
+            }
+        }
+        if (gridPx < alwaysShowThresholdPx) return null
+        val showSecondaryPins = spec.pins.size > 2 || comp.typeId in setOf(
+            "bess_pcs", "bess_container", "bess_cabinet",
+            "xfmr_1ph", "ct_sensor", "pt_sensor",
+            "ongrid_inverter", "offgrid_inverter", "hybrid_inverter", "string_inverter",
+            "solar_ongrid_3ph", "solar_offgrid_3ph", "solar_hybrid_3ph",
+            "motor_3ph_ind", "motor_sync", "xfmr_3ph", "vfd_drive", "inverter_3ph",
+            "ats_changeover", "dc_combiner_box", "opamp", "comparator"
+        )
+        return if (showSecondaryPins) pin.name else null
+    }
+
+    fun classifyPhase(label: String): TerminalPhaseKind {
+        return when (label.uppercase()) {
+            "L1", "L", "A", "U", "L1_BUS" -> TerminalPhaseKind.L1
+            "L2", "B", "V" -> TerminalPhaseKind.L2
+            "L3", "C", "W" -> TerminalPhaseKind.L3
+            "N", "N/GND" -> TerminalPhaseKind.NEUTRAL
+            else -> TerminalPhaseKind.OTHER
+        }
+    }
+}
+

@@ -24,11 +24,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.calculators.ElectricalConversionCalculators
+import com.example.domain.calculators.ElectricalUnitConverters
 import com.example.domain.calculators.EngineeringCalculators
 import com.example.domain.model.CircuitProject
 import com.example.domain.reference.ElectricalDictionary
 import com.example.domain.registry.CircuitTemplates
 import com.example.domain.registry.ComponentLibraryRegistry
+import com.example.domain.registry.HouseAndBoardTemplates
+import com.example.domain.registry.MotorAndSubstationTemplates
+import com.example.domain.registry.PanelsAndBatteryTemplates
 import com.example.simulation.SimulationMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
@@ -59,6 +64,15 @@ fun HomeScreen(
 
     val domainModules = remember {
         listOf(
+            DomainLabModule("HT Panel", "11kV VCB, CT/PT & 50/51", Icons.Default.ElectricalServices, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.htSwitchgearPanel11Kv()),
+            DomainLabModule("LT Panel", "400V 1600A ACB & ATS MCC", Icons.Default.ViewWeek, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.ltMainSwitchboard400V()),
+            DomainLabModule("PFI Panel", "APFC Detuned Cap Bank", Icons.Default.Tune, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.pfiApfcCapacitorPanel1Ph()),
+            DomainLabModule("Battery Bank", "Series 48V, Parallel & 2S2P", Icons.Default.BatteryChargingFull, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.batteryParallel12VConnection()),
+            DomainLabModule("House Wiring", "Meter, RCCB & Sub-Circuits", Icons.Default.Home, SimulationMode.TRANSIENT, HouseAndBoardTemplates.houseSinglePhaseMainWiring()),
+            DomainLabModule("Motor Timers", "Star-Delta, DOL, TON/TOF", Icons.Default.Timer, SimulationMode.TRANSIENT, MotorAndSubstationTemplates.starDeltaStarterWithTimer()),
+            DomainLabModule("Substations", "33kV/11kV & 11kV/400V SWG", Icons.Default.Power, SimulationMode.TRANSIENT, MotorAndSubstationTemplates.primarySubstation33To11Kv()),
+            DomainLabModule("AC Dist. Board", "1φ MDB & 3φ SMDB Panels", Icons.Default.GridView, SimulationMode.TRANSIENT, HouseAndBoardTemplates.threePhaseCommercialSmdb()),
+            DomainLabModule("DC Combiner", "PV Fuses, Diodes & SPD", Icons.Default.SolarPower, SimulationMode.TRANSIENT, HouseAndBoardTemplates.solar4StringDcCombinerBox()),
             DomainLabModule("BBT Busway", "1600A Busbar & Tap-Offs", Icons.Default.LinearScale, SimulationMode.TRANSIENT, CircuitTemplates.bbtFactoryDistribution()),
             DomainLabModule("BESS Container", "MWh Container, PCS, PV & Gen", Icons.Default.BatteryChargingFull, SimulationMode.TRANSIENT, CircuitTemplates.bessContainerUtilitySystem()),
             DomainLabModule("BESS Cabinet", "Modular Rack, PV & PCS", Icons.Default.ViewModule, SimulationMode.TRANSIENT, CircuitTemplates.bessCabinetCommercialSystem()),
@@ -107,7 +121,7 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
-                                    "v5.7.9",
+                                    "v5.8.3",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFontFamily,
@@ -202,8 +216,15 @@ fun HomeScreen(
             }
         }
 
-        // Minimal 2x2 Quick Launch Grid
+        // Minimal 2x3 Quick Launch Grid
         item {
+            val calcCount = remember {
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 3
+            }
+            val convCount = remember {
+                ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
+                    ElectricalUnitConverters.categories.size + 2
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickLaunchTile(
@@ -226,12 +247,22 @@ fun HomeScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickLaunchTile(
                         title = "Calculators",
-                        subtitle = "BESS, Load & ${EngineeringCalculators.all.size} calc",
+                        subtitle = "$calcCount engineering tools",
                         icon = Icons.Default.Calculate,
                         tint = labColors.currentFlow,
                         onClick = { onNavigateRoute("calculators") },
                         modifier = Modifier.weight(1f).testTag("home_nav_calculators")
                     )
+                    QuickLaunchTile(
+                        title = "Converters",
+                        subtitle = "$convCount electrical & SI",
+                        icon = Icons.Default.SwapHoriz,
+                        tint = labColors.voltagePositive,
+                        onClick = { onNavigateRoute("converters") },
+                        modifier = Modifier.weight(1f).testTag("home_nav_converters")
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuickLaunchTile(
                         title = "Part Library",
                         subtitle = "${ComponentLibraryRegistry.getAllComponents().size} symbols",
@@ -240,15 +271,15 @@ fun HomeScreen(
                         onClick = { onNavigateRoute("library") },
                         modifier = Modifier.weight(1f).testTag("home_nav_library")
                     )
+                    QuickLaunchTile(
+                        title = "Dictionary",
+                        subtitle = "${ElectricalDictionary.entries.size} A–Z terms",
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        tint = labColors.warningColor,
+                        onClick = { onNavigateRoute("dictionary") },
+                        modifier = Modifier.weight(1f).testTag("home_nav_dictionary")
+                    )
                 }
-                QuickLaunchTile(
-                    title = "Electrical & Electronics Dictionary",
-                    subtitle = "${ElectricalDictionary.entries.size} A–Z engineering terms, symbols & formulas",
-                    icon = Icons.AutoMirrored.Filled.MenuBook,
-                    tint = labColors.warningColor,
-                    onClick = { onNavigateRoute("dictionary") },
-                    modifier = Modifier.fillMaxWidth().testTag("home_nav_dictionary")
-                )
             }
         }
 

@@ -412,6 +412,90 @@ fun SchematicCanvas(
                 }
             }
 
+            // 3b. Draw Terminal Markings (L1, L2, L3, N, L on power sources + multi-pin terminals when zoomed in)
+            val pinFontSp = (baseGridPx * 0.25f).coerceIn(10.5f, 22f).toSp()
+            val pinPadX = (baseGridPx * 0.08f).coerceIn(2.5f, 5.5f)
+            val pinPadY = (baseGridPx * 0.04f).coerceIn(1.5f, 3.5f)
+            val pinOffsetSmall = (baseGridPx * 0.14f).coerceIn(4f, 10f)
+
+            comps.forEach { comp ->
+                val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId) ?: return@forEach
+                val cx = comp.x * baseGridPx + panOffset.x
+                val cy = comp.y * baseGridPx + panOffset.y
+                val isSourceMarked = TerminalMarkings.isPowerSourceForMarking(comp)
+
+                spec.pins.forEach { pin ->
+                    val pinText = TerminalMarkings.resolveDisplayPinLabel(comp, spec, pin, baseGridPx) ?: return@forEach
+                    val worldPt = comp.getPinWorldPosition(pin)
+                    val px = worldPt.x * baseGridPx + panOffset.x
+                    val py = worldPt.y * baseGridPx + panOffset.y
+                    val dx = px - cx
+                    val dy = py - cy
+
+                    val badgeColor = when (TerminalMarkings.classifyPhase(pinText)) {
+                        TerminalPhaseKind.L1 -> if (isDarkCanvas) Color(0xFFF87171) else Color(0xFFDC2626)
+                        TerminalPhaseKind.L2 -> if (isDarkCanvas) Color(0xFFFBBF24) else Color(0xFFD97706)
+                        TerminalPhaseKind.L3 -> if (isDarkCanvas) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                        TerminalPhaseKind.NEUTRAL -> if (isDarkCanvas) Color(0xFFCBD5E1) else Color(0xFF334155)
+                        TerminalPhaseKind.OTHER -> defaultLabelColor
+                    }
+                    val pinLayout = textMeasurer.measure(
+                        text = pinText,
+                        style = TextStyle(
+                            color = badgeColor,
+                            fontSize = pinFontSp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        maxLines = 1
+                    )
+                    val tw = pinLayout.size.width.toFloat()
+                    val th = pinLayout.size.height.toFloat()
+
+                    val (left, top) = when {
+                        dx > 0.5f * baseGridPx && abs(dx) >= abs(dy) -> {
+                            (px - pinOffsetSmall - tw - pinPadX) to (py - th / 2f)
+                        }
+                        dx < -0.5f * baseGridPx && abs(dx) >= abs(dy) -> {
+                            (px + pinOffsetSmall + pinPadX) to (py - th / 2f)
+                        }
+                        dy < -0.5f * baseGridPx -> {
+                            (px + pinOffsetSmall + pinPadX) to (py - th - pinPadY - (baseGridPx * 0.06f).coerceIn(2f, 5f))
+                        }
+                        dy > 0.5f * baseGridPx -> {
+                            (px + pinOffsetSmall + pinPadX) to (py + (baseGridPx * 0.08f).coerceIn(2.5f, 6f) + pinPadY)
+                        }
+                        else -> {
+                            (px + pinOffsetSmall) to (py - th - pinPadY)
+                        }
+                    }
+
+                    val badgeRect = Rect(
+                        left - pinPadX,
+                        top - pinPadY,
+                        left + tw + pinPadX,
+                        top + th + pinPadY
+                    )
+                    drawRoundRect(
+                        color = pillBg,
+                        topLeft = Offset(badgeRect.left, badgeRect.top),
+                        size = Size(badgeRect.width, badgeRect.height),
+                        cornerRadius = CornerRadius(4f, 4f)
+                    )
+                    if (isSourceMarked) {
+                        drawRoundRect(
+                            color = badgeColor.copy(alpha = 0.42f),
+                            topLeft = Offset(badgeRect.left, badgeRect.top),
+                            size = Size(badgeRect.width, badgeRect.height),
+                            cornerRadius = CornerRadius(4f, 4f),
+                            style = Stroke(width = 1.2f)
+                        )
+                    }
+                    drawText(pinLayout, topLeft = Offset(left, top))
+                    occupiedRects += badgeRect
+                }
+            }
+
             // 4. Draw Annotations first so component labels steer clear of them
             annotations.forEach { ann ->
                 val ax = ann.x * baseGridPx + panOffset.x

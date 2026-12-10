@@ -2,7 +2,7 @@
 
 **Electrical & Electronics Engineering Workbench, MNA Circuit Simulator & Power Systems Toolkit for Android**
 
-[![Version](https://img.shields.io/badge/Version-5.7.9-00B4D8.svg)]()
+[![Version](https://img.shields.io/badge/Version-5.8.3-00B4D8.svg)]()
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%E2%80%9336)-3DDC84.svg)]()
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF.svg)]()
 [![Architecture](https://img.shields.io/badge/Architecture-MVVM%20%2B%20MNA%20Solver-blue.svg)]()
@@ -28,11 +28,15 @@
 - Built-in **FFT Spectrum Analyzer** for fundamental frequency detection and Total Harmonic Distortion (`THD%`)
 - AC frequency sweep / Bode magnitude & phase visualization
 
-### 3. 30 Ready-to-Simulate Templates & Labs
-- **Power & Industrial Distribution**: 1600A **BBT Busbar Trunking** factory distribution, 3-phase feeders, ATS, motor starters
-- **Battery Energy Storage (BESS)**: 40ft Utility Container BESS and Commercial Cabinet BESS with PV, PV inverter, PCS, generator, and step-up transformer
-- **Solar PV & Net Metering**: On-Grid, Off-Grid, Hybrid Solar Systems, and Bidirectional Net Metering schematics
-- **Analog, Power Electronics & Digital**: RC/RLC filters, non-inverting op-amp, 7805 linear PSU, Buck/Boost/DAB/LLC converters, pure-sine inverters, DC/AC motor drives, and digital adders/counters
+### 3. 55 Ready-to-Simulate Templates & Labs
+- **HT & LT Panels**: 11kV HT VCB Switchgear Panel (LA, Isolator, CT/PT, ANSI 50/51 & 51N), 11kV 3-Phase HT RMU & VCB Panel, 400V 3-Phase LT Main Switchboard (1600A ACB + LSIG + MCCB Feeders), and Dual-Incomer ATS & MCC Panel
+- **PFI / APFC Capacitor Bank Panels**: 3-Step Detuned APFC/PFI Panel (Contactor + Timer stages with 7% detuning reactors) and 400V 3-Phase 100kVAr PFI Capacitor Bank
+- **Battery Series & Parallel Connections**: 48V 100Ah Series Battery String (4 × 12V), 12V 400Ah Parallel Battery Bank with String Fuses & Equal Current Sharing, and 2S2P 24V 200Ah Series-Parallel Bank with BMS
+- **House Wiring & AC Distribution Boards**: 1-phase home service wiring (Meter → RCCB → Sub-Circuits), 2-way SPDT staircase lighting, IPS/Inverter backup split DB, 1φ MDB, 3φ 400V SMDB, and ATS Dual-Bus Essential DB
+- **Motor Circuits with Timers**: DOL Starter + On-Delay (TON) Timer, 3-phase Star-Delta (Y-Δ) Starter + Timer, Forward/Reverse Dead-Time Interlock, Sequential 2-Motor Startup, and Off-Delay (TOF) Pump Control
+- **Substations & Switchgear**: 33kV/11kV Primary Grid Substation (LA, Isolator, VCB, CT/PT, 50/51 Relay), 11kV/400V Package Substation, Dual-Incomer Bus-Coupler Switchgear, and 1600A **BBT Busbar Trunking**
+- **DC Combiner Boxes, Solar PV & BESS**: 4-String PV DC Combiner (gPV Fuses + Blocking Diodes + DC SPD), 1500VDC Utility Combiner → Central Inverter, On-Grid/Off-Grid/Hybrid Solar, Net Metering, and Container/Cabinet BESS
+- **Analog, Power Electronics & Digital**: RC/RLC filters, non-inverting op-amp, 7805 linear PSU, Buck/Boost/DAB/LLC converters, pure-sine inverters, and digital adders/counters
 
 ### 4. Engineering Calculators, Converters & BDT Financial Tools
 - **BESS Sizing Calculator & Single-Line Diagram**: Container & cabinet sizing, battery string matrix (`S × P`), PCS, transformer kVA & LV short-circuit `Isc`, PV coverage, and backup generator sizing
@@ -78,7 +82,7 @@ app/src/main/java/com/example/
 │   ├── calculators/   # BESS, Solar ROI (BDT), Load, Unit & 83 Formula calculators
 │   ├── model/         # CircuitProject, ComponentSpec, Wire, Sheet models
 │   ├── reference/     # Electrical & Electronics A–Z Dictionary
-│   └── registry/      # 236 built-in components & 30 circuit templates
+│   └── registry/      # 240+ built-in components & 55 circuit templates
 ├── simulation/        # MNA/NR CircuitSimulationEngine, Connectivity & FFT analyzer
 └── ui/
     ├── canvas/        # Interactive Jetpack Compose schematic canvas & symbol renderer

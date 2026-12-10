@@ -621,4 +621,161 @@ class SimulationEngineTest {
         assertEquals(95, digest.length) // 32 bytes * 2 hex chars + 31 colons
         assertTrue(digest.all { it in '0'..'9' || it in 'A'..'F' || it == ':' })
     }
+
+    @Test
+    fun `v581 house wiring, motor timer relays, substations, ac distribution boards, and dc combiners simulate accurately`() {
+        // 1. Verify new components are registered
+        listOf("switch_spdt", "timer_relay", "ats_changeover", "dc_combiner_box").forEach { id ->
+            assertNotNull("Component $id must exist in registry", ComponentLibraryRegistry.findByTypeId(id))
+        }
+
+        // 2. DOL motor starter with 12ms On-Delay Timer (KT1): coil/motor stays OFF initially and energizes after t > 12ms
+        val dolTpl = CircuitTemplates.getAllTemplates().first { it.id == "tpl_motor_dol_timer" }
+        val dolSim = CircuitSimulationEngine.simulate(
+            dolTpl,
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue("DOL timer template must converge", dolSim.converged)
+        val coilNode = dolSim.netlist.componentPins["km1"]?.get("c1")!!
+        val earlySamples = dolSim.timeSeries.filter { it.timeSec < 0.010 }
+        val lateSamples = dolSim.timeSeries.filter { it.timeSec > 0.016 }
+        assertTrue("Before 12ms TON delay, KM1 coil should remain near 0V", earlySamples.all { (it.nodeVoltages[coilNode] ?: 0.0) < 2.0 })
+        assertTrue("After 12ms TON delay, KM1 coil should energize > 20V", lateSamples.any { (it.nodeVoltages[coilNode] ?: 0.0) > 20.0 })
+
+        // 3. Sequential dual-motor starter: Motor 1 starts immediately, Motor 2 waits for 15ms TON timer
+        val seqTpl = CircuitTemplates.getAllTemplates().first { it.id == "tpl_motor_seq_timer" }
+        val seqSim = CircuitSimulationEngine.simulate(
+            seqTpl,
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+        )
+        assertTrue(seqSim.converged)
+        val m1Node = seqSim.netlist.componentPins["m1"]?.get("p1")!!
+        val m2Node = seqSim.netlist.componentPins["m2"]?.get("p1")!!
+        assertTrue("Motor 1 should start immediately (<10ms)", seqSim.timeSeries.filter { it.timeSec in 0.001..0.010 }.any { (it.nodeVoltages[m1Node] ?: 0.0) > 20.0 })
+        assertTrue("Motor 2 should wait during 15ms TON (<12ms)", seqSim.timeSeries.filter { it.timeSec < 0.012 }.all { (it.nodeVoltages[m2Node] ?: 0.0) < 2.0 })
+        assertTrue("Motor 2 should start after 15ms TON (>18ms)", seqSim.timeSeries.filter { it.timeSec > 0.018 }.any { (it.nodeVoltages[m2Node] ?: 0.0) > 20.0 })
+
+        // 4. Verify all 16 new templates across the 5 v5.8.1 folders run cleanly with transient timing
+        val newFolders = setOf(
+            "House Wiring",
+            "Motor & Timers",
+            "Substations & Switchgear",
+            "AC Distribution Boards",
+            "DC Combiner Boxes"
+        )
+        val newTemplates = CircuitTemplates.getAllTemplates().filter { it.folder in newFolders }
+        assertEquals(16, newTemplates.size)
+        newTemplates.forEach { tpl ->
+            val sim = CircuitSimulationEngine.simulate(
+                tpl,
+                SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+            )
+            assertTrue("${tpl.name} failed to converge: ${sim.solverLogs}", sim.converged)
+            assertTrue(
+                "${tpl.name} had DRC errors: ${sim.drcIssues}",
+                sim.drcIssues.none { it.severity == DrcSeverity.ERROR }
+            )
+        }
+    }
+
+    @Test
+    fun `v583 ht panel, lt panel, pfi panel, and battery series parallel templates simulate accurately`() {
+        val v583Folders = setOf("HT & LT Panels", "PFI Panels", "Battery Connections")
+        val v583Templates = CircuitTemplates.getAllTemplates().filter { it.folder in v583Folders }
+        assertEquals(9, v583Templates.size)
+
+        v583Templates.forEach { tpl ->
+            val sim = CircuitSimulationEngine.simulate(
+                tpl,
+                SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0005)
+            )
+            assertTrue("${tpl.name} failed to converge: ${sim.solverLogs}", sim.converged)
+            assertTrue(
+                "${tpl.name} had DRC errors: ${sim.drcIssues}",
+                sim.drcIssues.none { it.severity == DrcSeverity.ERROR }
+            )
+            val unconnectedWarnings = sim.drcIssues.filter { it.id.startsWith("open_") }
+            assertTrue(
+                "${tpl.name} has unconnected pins: $unconnectedWarnings",
+                unconnectedWarnings.isEmpty()
+            )
+        }
+
+        // Battery Series Connection: 4 x 12V -> ~48V bank voltage and ~12V first cell tap
+        val serTpl = v583Templates.first { it.id == "tpl_battery_series_48v" }
+        val serSim = CircuitSimulationEngine.simulate(serTpl, SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        assertTrue(serSim.converged)
+        val serTapNode = serSim.netlist.componentPins["bat1"]?.get("pos")!!
+        val serOutNode = serSim.netlist.componentPins["rl1"]?.get("p1")!!
+        assertEquals(12.1, serSim.nodeVoltages[serTapNode] ?: 0.0, 0.5)
+        assertEquals(48.3, serSim.nodeVoltages[serOutNode] ?: 0.0, 1.0)
+
+        // Battery Parallel Connection: 4 x 12V -> ~12V bus and equal ~3A current sharing across all 4 strings
+        val parTpl = v583Templates.first { it.id == "tpl_battery_parallel_12v" }
+        val parSim = CircuitSimulationEngine.simulate(parTpl, SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        assertTrue(parSim.converged)
+        val parLoadNode = parSim.netlist.componentPins["rl1"]?.get("p1")!!
+        assertEquals(12.0, parSim.nodeVoltages[parLoadNode] ?: 0.0, 0.5)
+        val fuseCurrents = listOf("f1", "f2", "f3", "f4").map { kotlin.math.abs(parSim.telemetry[it]?.currentA ?: 0.0) }
+        val totalAmps = kotlin.math.abs(parSim.telemetry["a1"]?.currentA ?: 0.0)
+        assertTrue("Parallel 12V load current should be ~12A (was $totalAmps)", totalAmps > 11.0)
+        fuseCurrents.forEach { iStr ->
+            assertEquals("Each parallel battery string must share ~1/4 load", totalAmps / 4.0, iStr, 0.15)
+        }
+
+        // Battery Series-Parallel 2S2P: 24V bus, equal 2-string current sharing, accurate BMS current
+        val spTpl = v583Templates.first { it.id == "tpl_battery_series_parallel_24v" }
+        val spSim = CircuitSimulationEngine.simulate(spTpl, SimulationConfig(mode = SimulationMode.DC_OPERATING_POINT))
+        assertTrue(spSim.converged)
+        val spLoadNode = spSim.netlist.componentPins["rl1"]?.get("p1")!!
+        assertEquals(24.0, spSim.nodeVoltages[spLoadNode] ?: 0.0, 0.8)
+        val iStrA = kotlin.math.abs(spSim.telemetry["f1"]?.currentA ?: 0.0)
+        val iStrB = kotlin.math.abs(spSim.telemetry["f2"]?.currentA ?: 0.0)
+        val iBms = kotlin.math.abs(spSim.telemetry["bms1"]?.currentA ?: 0.0)
+        assertEquals(iStrA, iStrB, 0.1)
+        assertEquals(iStrA + iStrB, iBms, 0.2)
+    }
+
+    @Test
+    fun `power source terminal markings expose L1 L2 L3 N on 3-phase sources and L N on AC mains`() {
+        val v3pSpec = ComponentLibraryRegistry.findByTypeId("three_phase_source")!!
+        val v3p = PlacedComponent("v3p", "three_phase_source", "V3P1", x = 0f, y = 0f)
+        val v3pLabels = v3pSpec.pins.map { pin ->
+            com.example.ui.canvas.TerminalMarkings.resolveDisplayPinLabel(v3p, v3pSpec, pin, gridPx = 14f)
+        }
+        assertEquals(listOf("L1", "L2", "L3", "N"), v3pLabels)
+
+        val genSpec = ComponentLibraryRegistry.findByTypeId("gen_sync")!!
+        val gen = PlacedComponent("gs1", "gen_sync", "GS1", x = 0f, y = 0f)
+        val genLabels = genSpec.pins.map { pin ->
+            com.example.ui.canvas.TerminalMarkings.resolveDisplayPinLabel(gen, genSpec, pin, gridPx = 14f)
+        }
+        assertEquals(listOf("L1", "L2", "L3", "N"), genLabels)
+
+        val gridSpec = ComponentLibraryRegistry.findByTypeId("grid_connection")!!
+        val grid = PlacedComponent("grid1", "grid_connection", "GRID1", x = 0f, y = 0f)
+        val gridLabels = gridSpec.pins.map { pin ->
+            com.example.ui.canvas.TerminalMarkings.resolveDisplayPinLabel(grid, gridSpec, pin, gridPx = 14f)
+        }
+        assertEquals(listOf("L", "N"), gridLabels)
+
+        val dgSpec = ComponentLibraryRegistry.findByTypeId("diesel_generator")!!
+        val dg = PlacedComponent("dg1", "diesel_generator", "DG1", x = 0f, y = 0f)
+        val dgLabels = dgSpec.pins.map { pin ->
+            com.example.ui.canvas.TerminalMarkings.resolveDisplayPinLabel(dg, dgSpec, pin, gridPx = 14f)
+        }
+        assertEquals(listOf("L", "N"), dgLabels)
+
+        val acSpec = ComponentLibraryRegistry.findByTypeId("ac_voltage")!!
+        val mainsAc = PlacedComponent("ac1", "ac_voltage", "VAC1", x = 0f, y = 0f, numericParams = mapOf("amplitude" to 325.0))
+        val signalAc = PlacedComponent("ac2", "ac_voltage", "VAC2", x = 0f, y = 0f, numericParams = mapOf("amplitude" to 5.0))
+        assertEquals(
+            listOf("L", "N"),
+            acSpec.pins.map { com.example.ui.canvas.TerminalMarkings.resolveDisplayPinLabel(mainsAc, acSpec, it, gridPx = 14f) }
+        )
+        assertEquals(
+            listOf(null, null),
+            acSpec.pins.map { com.example.ui.canvas.TerminalMarkings.resolveDisplayPinLabel(signalAc, acSpec, it, gridPx = 14f) }
+        )
+    }
 }

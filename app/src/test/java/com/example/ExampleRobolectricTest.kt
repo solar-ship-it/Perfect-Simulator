@@ -29,8 +29,23 @@ class ExampleRobolectricTest {
     @Test
     fun `all built in engineering templates compile and converge`() {
         val templates = CircuitTemplates.getAllTemplates()
-        assertEquals(30, templates.size)
-        assertEquals(30, templates.map { it.id }.distinct().size)
+        assertEquals(55, templates.size)
+        assertEquals(55, templates.map { it.id }.distinct().size)
+        val folders = templates.map { it.folder }.toSet()
+        assertTrue(
+            folders.containsAll(
+                listOf(
+                    "HT & LT Panels",
+                    "PFI Panels",
+                    "Battery Connections",
+                    "House Wiring",
+                    "Motor & Timers",
+                    "Substations & Switchgear",
+                    "AC Distribution Boards",
+                    "DC Combiner Boxes"
+                )
+            )
+        )
         templates.forEach { tpl ->
             val mode = if (tpl.folder == "Digital Electronics") SimulationMode.DIGITAL_LOGIC else SimulationMode.TRANSIENT
             val res = CircuitSimulationEngine.simulate(tpl, SimulationConfig(mode = mode))
@@ -54,8 +69,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `build config reflects version 5 7 9`() {
-        assertEquals(12, BuildConfig.VERSION_CODE)
-        assertEquals("5.7.9", BuildConfig.VERSION_NAME)
+    fun `build config reflects version 5 8 3`() {
+        assertEquals(14, BuildConfig.VERSION_CODE)
+        assertEquals("5.8.3", BuildConfig.VERSION_NAME)
     }
 }
