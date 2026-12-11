@@ -21,4 +21,10 @@
     <string name="auth_sign_out">Sign Out</string>
     <string name="auth_subtitle">Cloud Circuit Sync &amp; Engineering Workbench</string>
     <string name="cloud_sync_active">Sync active project to cloud</string>
+    <string name="about_profile_photo_desc">Profile photo of MD Atikul Islam</string>
+    <string name="about_linkedin">LinkedIn</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_linkedin_url">https://www.linkedin.com/in/md-atikul-islam/</string>
+    <string name="about_github_url">https://github.com/solar-ship-it/Perfect-Simulator</string>
+    <string name="settings_version_label">Version</string>
 </resources>
