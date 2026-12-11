@@ -71,15 +71,19 @@ internal object DomainSimulators {
                         pins["clk"]?.let { n -> nodeLogic[n] = high; nodeHighV[n] = if (high) vcc else 0.0 }
                     }
                     "pulse_source", "square_source" -> {
-                        val f = c.getParam("frequency", 100.0).coerceAtLeast(0.1)
-                        val duty = c.getParam("duty", 50.0) / 100.0
-                        val vHi = c.getParam("vHigh", c.getParam("amplitude", 5.0))
-                        val high = ((t * f) % 1.0) < duty
-                        pins["pos"]?.let { n -> nodeLogic[n] = high; nodeHighV[n] = if (high) vHi else 0.0 }
+                        if (DiagramSwitchHelper.isSourceEnabled(c)) {
+                            val f = c.getParam("frequency", 100.0).coerceAtLeast(0.1)
+                            val duty = c.getParam("duty", 50.0) / 100.0
+                            val vHi = c.getParam("vHigh", c.getParam("amplitude", 5.0))
+                            val high = ((t * f) % 1.0) < duty
+                            pins["pos"]?.let { n -> nodeLogic[n] = high; nodeHighV[n] = if (high) vHi else 0.0 }
+                        }
                     }
                     "dc_voltage", "battery" -> {
-                        val v = c.getParam("voltage", c.getParam("nominalV", 5.0))
-                        pins["pos"]?.let { n -> nodeLogic[n] = v >= 2.0; nodeHighV[n] = v }
+                        if (DiagramSwitchHelper.isSourceEnabled(c)) {
+                            val v = c.getParam("voltage", c.getParam("nominalV", 5.0))
+                            pins["pos"]?.let { n -> nodeLogic[n] = v >= 2.0; nodeHighV[n] = v }
+                        }
                     }
                 }
             }

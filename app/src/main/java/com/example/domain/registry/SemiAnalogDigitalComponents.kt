@@ -447,7 +447,8 @@ internal object SemiAnalogDigitalComponents {
             ),
             parameters = listOf(
                 ParameterDefinition("frequency", "Frequency", "Hz", 10000.0, 1.0, 1e8),
-                ParameterDefinition("amplitude", "Amplitude", "V", 5.0, 0.5, 24.0)
+                ParameterDefinition("amplitude", "Amplitude", "V", 5.0, 0.5, 24.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -461,7 +462,8 @@ internal object SemiAnalogDigitalComponents {
             ),
             parameters = listOf(
                 ParameterDefinition("frequency", "Frequency", "Hz", 16000000.0, 32768.0, 1e8),
-                ParameterDefinition("amplitude", "Logic Swing", "V", 3.3, 1.2, 5.0)
+                ParameterDefinition("amplitude", "Logic Swing", "V", 3.3, 1.2, 5.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(

@@ -355,14 +355,20 @@ internal object DiagramExportRenderer {
             val tel = telemetry[comp.instanceId]
             val isFault = tel?.isTrippedOrFault == true
             val isConducting = tel?.isConducting == true
-            val isClosed = comp.getParam("closed", 1.0) >= 0.5
+            val isClosed = DiagramSwitchHelper.isElectricallyClosed(comp)
+            val isSourceEnabled = DiagramSwitchHelper.isSourceEnabled(comp)
             val ledIntensity = tel?.ledBrightness ?: 0f
             val logicHigh = tel?.logicHigh
 
-            val compColor = when {
+            val baseCompColor = when {
                 isFault -> pal.fault
                 comp.customColorArgb != null -> comp.customColorArgb.toInt()
                 else -> pal.strokePrimary
+            }
+            val compColor = if (!isSourceEnabled) {
+                Color.argb(110, Color.red(baseCompColor), Color.green(baseCompColor), Color.blue(baseCompColor))
+            } else {
+                baseCompColor
             }
 
             canvas.save()
@@ -379,7 +385,8 @@ internal object DiagramExportRenderer {
                 isFault = isFault,
                 isSwitchClosed = isClosed,
                 ledIntensity = ledIntensity,
-                logicHigh = logicHigh
+                logicHigh = logicHigh,
+                isSourceEnabled = isSourceEnabled
             )
             canvas.restore()
 
@@ -476,6 +483,15 @@ internal object DiagramExportRenderer {
                     else -> pal.ground
                 }
                 canvas.drawText(telStr, cx, cy + 1.32f * gridPx + paramPaint.textSize, paramPaint)
+            }
+
+            // Controllable ON/OFF or changeover badge on exported sheet
+            if (DiagramSwitchHelper.isControllable(comp)) {
+                val badgeText = DiagramSwitchHelper.stateBadgeText(comp)
+                val isOn = DiagramSwitchHelper.isOnOrActive(comp)
+                pinNamePaint.color = if (isOn) pal.active else pal.fault
+                pinNamePaint.textAlign = Paint.Align.LEFT
+                canvas.drawText("[$badgeText]", cx + 1.05f * gridPx, cy - 0.65f * gridPx, pinNamePaint)
             }
         }
 
@@ -619,7 +635,8 @@ internal object DiagramExportRenderer {
         isFault: Boolean,
         isSwitchClosed: Boolean,
         ledIntensity: Float,
-        logicHigh: Boolean?
+        logicHigh: Boolean?,
+        isSourceEnabled: Boolean = true
     ) {
         val sw = (u * 0.085f).coerceAtLeast(1.6f)
         val strokePaint = Paint().apply {
@@ -1110,12 +1127,22 @@ internal object DiagramExportRenderer {
                         canvas.drawLine(-0.35f * u, 0.25f * u, 0.95f * u, 0.25f * u, barPaint)
                     }
                     SymbolShape.BUSBAR -> {
+                        val baseBus = Color.rgb(217, 119, 6)
                         val barPaint = Paint(strokePaint).apply {
-                            color = Color.rgb(217, 119, 6)
+                            color = if (isSwitchClosed) baseBus else Color.argb(105, Color.red(baseBus), Color.green(baseBus), Color.blue(baseBus))
                             strokeWidth = sw * 1.3f
                         }
-                        canvas.drawLine(-0.85f * u, -0.52f * u, 0.85f * u, -0.52f * u, barPaint)
-                        canvas.drawLine(-0.85f * u, 0.52f * u, 0.85f * u, 0.52f * u, barPaint)
+                        if (isSwitchClosed) {
+                            canvas.drawLine(-0.85f * u, -0.52f * u, 0.85f * u, -0.52f * u, barPaint)
+                            canvas.drawLine(-0.85f * u, 0.52f * u, 0.85f * u, 0.52f * u, barPaint)
+                        } else {
+                            canvas.drawLine(-0.85f * u, -0.52f * u, -0.2f * u, -0.52f * u, barPaint)
+                            canvas.drawLine(0.2f * u, -0.52f * u, 0.85f * u, -0.52f * u, barPaint)
+                            canvas.drawLine(-0.85f * u, 0.52f * u, -0.2f * u, 0.52f * u, barPaint)
+                            canvas.drawLine(0.2f * u, 0.52f * u, 0.85f * u, 0.52f * u, barPaint)
+                            val fPaint = Paint(strokePaint).apply { color = pal.fault; strokeWidth = sw * 1.1f }
+                            canvas.drawLine(-0.25f * u, -0.68f * u, 0.25f * u, 0.68f * u, fPaint)
+                        }
                     }
                     SymbolShape.SURGE_ARRESTER -> {
                         canvas.drawLine(-0.6f * u, 0.45f * u, -0.15f * u, -0.15f * u, accentStroke)
@@ -1150,6 +1177,17 @@ internal object DiagramExportRenderer {
             val fm = badgePaint.fontMetrics
             val baseline = -(fm.ascent + fm.descent) / 2f
             canvas.drawText(spec.refPrefix.take(4), 0f, baseline, badgePaint)
+        }
+
+        if (!isSourceEnabled || (!isSwitchClosed && spec.symbolShape in setOf(
+                SymbolShape.STARTER, SymbolShape.PROTECTION_RELAY, SymbolShape.BESS_CONTAINER, SymbolShape.BESS_CABINET
+            ))
+        ) {
+            val slashPaint = Paint(strokePaint).apply {
+                color = pal.fault
+                strokeWidth = sw * 1.25f
+            }
+            canvas.drawLine(-0.75f * u, 0.75f * u, 0.75f * u, -0.75f * u, slashPaint)
         }
 
         canvas.restore()

@@ -16,4 +16,9 @@
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>
     <string name="action_export">Export</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_sign_out">Sign Out</string>
+    <string name="auth_subtitle">Cloud Circuit Sync &amp; Engineering Workbench</string>
+    <string name="cloud_sync_active">Sync active project to cloud</string>
 </resources>

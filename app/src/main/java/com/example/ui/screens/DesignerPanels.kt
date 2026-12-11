@@ -25,54 +25,6 @@ import com.example.ui.theme.LocalLabColors
 import com.example.ui.viewmodel.SimulatorUiState
 
 @Composable
-fun QuickComponentPalettePanel(
-    onPlaceComponent: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<ComponentCategory?>(null) }
-    val comps = remember(query, selectedCategory) { ComponentLibraryRegistry.search(query, selectedCategory) }
-
-    Column(modifier = modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Component Palette", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search components...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, label = { Text("All") })
-            ComponentCategory.entries.forEach { cat ->
-                FilterChip(selected = selectedCategory == cat, onClick = { selectedCategory = cat }, label = { Text("${cat.code}. ${cat.displayName}") })
-            }
-        }
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(comps, key = { it.typeId }) { spec ->
-                Card(
-                    onClick = { onPlaceComponent(spec.typeId) },
-                    modifier = Modifier.fillMaxWidth().testTag("palette_place_${spec.typeId}")
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(spec.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text("${spec.refPrefix} • ${spec.supportLevel.badge}", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Icon(Icons.Default.Add, contentDescription = "Place ${spec.name}", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun PropertiesInspectorPanel(
     uiState: SimulatorUiState,
     onUpdateComponent: (String, String, String, Float, Long?, Map<String, Double>, Map<String, String>) -> Unit,
@@ -82,6 +34,7 @@ fun PropertiesInspectorPanel(
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
     onSavePreset: (String) -> Unit,
+    onTogglePowerState: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val selectedComp = remember(uiState.activeProject, uiState.selectedComponentIds) {
@@ -100,14 +53,15 @@ fun PropertiesInspectorPanel(
             var refDes by remember(selectedComp.instanceId) { mutableStateOf(selectedComp.refDes) }
             var label by remember(selectedComp.instanceId) { mutableStateOf(selectedComp.customLabel) }
             var rotDeg by remember(selectedComp.instanceId, selectedComp.rotationDeg) { mutableFloatStateOf(selectedComp.rotationDeg) }
-            val numInputs = remember(selectedComp.instanceId) {
+            val controlDesc = DiagramSwitchHelper.descriptorFor(selectedComp.typeId)
+            val numInputs = remember(selectedComp.instanceId, selectedComp.numericParams) {
                 mutableStateMapOf<String, String>().apply {
                     spec?.parameters?.filter { it.options.isEmpty() }?.forEach { p ->
                         put(p.key, (selectedComp.numericParams[p.key] ?: p.defaultValue).toString())
                     }
                 }
             }
-            val strInputs = remember(selectedComp.instanceId) {
+            val strInputs = remember(selectedComp.instanceId, selectedComp.stringParams) {
                 mutableStateMapOf<String, String>().apply {
                     spec?.parameters?.filter { it.options.isNotEmpty() }?.forEach { p ->
                         put(p.key, selectedComp.stringParams[p.key] ?: p.defaultOption)
@@ -121,6 +75,70 @@ fun PropertiesInspectorPanel(
                     Text("${spec?.name ?: selectedComp.typeId} (${spec?.supportLevel?.badge ?: ""})", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     if (spec != null) {
                         Text(spec.datasheetSummary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (controlDesc != null) {
+                    item {
+                        val labColors = LocalLabColors.current
+                        val isOn = DiagramSwitchHelper.isOnOrActive(selectedComp)
+                        val stateLabel = DiagramSwitchHelper.stateBadgeText(selectedComp)
+                        val isChangeover = selectedComp.typeId == "switch_spdt" || selectedComp.typeId == "ats_changeover"
+                        val stateAccent = when {
+                            isChangeover -> labColors.voltagePositive
+                            isOn -> labColors.logicHigh
+                            else -> labColors.faultColor
+                        }
+                        Surface(
+                            color = stateAccent.copy(alpha = 0.12f),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${controlDesc.categoryTag} Power / State",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${selectedComp.refDes}: $stateLabel",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = stateAccent
+                                    )
+                                }
+                                if (isChangeover) {
+                                    val highSelected = selectedComp.getParam(controlDesc.paramKey, controlDesc.defaultValue) >= 0.5
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilterChip(
+                                            selected = !highSelected,
+                                            onClick = { if (highSelected) onTogglePowerState(selectedComp.instanceId) },
+                                            label = { Text(controlDesc.lowLabel) },
+                                            modifier = Modifier.testTag("prop_switch_${controlDesc.paramKey}_low")
+                                        )
+                                        FilterChip(
+                                            selected = highSelected,
+                                            onClick = { if (!highSelected) onTogglePowerState(selectedComp.instanceId) },
+                                            label = { Text(controlDesc.highLabel) },
+                                            modifier = Modifier.testTag("prop_switch_${controlDesc.paramKey}")
+                                        )
+                                    }
+                                } else {
+                                    Switch(
+                                        checked = isOn,
+                                        onCheckedChange = { onTogglePowerState(selectedComp.instanceId) },
+                                        modifier = Modifier.testTag("prop_switch_${controlDesc.paramKey}")
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 item {
@@ -144,7 +162,8 @@ fun PropertiesInspectorPanel(
                 }
 
                 if (spec != null) {
-                    items(spec.parameters) { param ->
+                    val editableParams = spec.parameters.filter { it.key != controlDesc?.paramKey }
+                    items(editableParams) { param ->
                         if (param.options.isEmpty()) {
                             OutlinedTextField(
                                 value = numInputs[param.key] ?: param.defaultValue.toString(),

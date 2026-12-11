@@ -56,6 +56,14 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object ThdSpectrumLab : CalculatorGridItem(
+        id = "thd_spectrum_lab",
+        title = "THD & Spectrum Analyzer",
+        category = "System Labs",
+        subtitle = "Harmonics H2-H11, FFT & IEEE 519",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -81,6 +89,7 @@ private fun calculatorIconAndColor(
     warning: Color,
     logicHigh: Color
 ): Pair<ImageVector, Color> = when {
+    id == "thd_spectrum_lab" -> Icons.Default.GraphicEq to logicHigh
     id == "bess_lab" || id.startsWith("bess") -> Icons.Default.BatteryChargingFull to voltage
     id == "solar_roi_lab" || id.contains("solar") || id == "mppt_sizing" -> Icons.Default.WbSunny to warning
     id == "load_lab" || category == "Cost & Efficiency" -> Icons.AutoMirrored.Filled.ReceiptLong to current
@@ -99,6 +108,7 @@ private fun calculatorIconAndColor(
 fun CalculatorsScreen(
     onOpenBessTemplate: (CircuitProject) -> Unit = {},
     onSwitchToConverters: () -> Unit = {},
+    activeSimResult: com.example.simulation.SimulationResult? = null,
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -110,6 +120,7 @@ fun CalculatorsScreen(
 
     val allItems = remember {
         val labs = listOf(
+            CalculatorGridItem.ThdSpectrumLab,
             CalculatorGridItem.BessLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
@@ -267,6 +278,14 @@ fun CalculatorsScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             when (selectedItem) {
+                is CalculatorGridItem.ThdSpectrumLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ThdSpectrumAnalyzerPane(
+                        activeSimResult = activeSimResult,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 is CalculatorGridItem.BessLab -> BessCalculatorPane(
                     onOpenBessTemplate = onOpenBessTemplate,
                     modifier = Modifier.weight(1f)

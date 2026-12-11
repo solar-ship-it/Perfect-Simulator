@@ -23,9 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import com.example.data.settings.UserSettings
 import com.example.data.storage.DiagramExportStyle
+import com.example.domain.model.DiagramSwitchHelper
 import com.example.simulation.DrcSeverity
 import com.example.simulation.SimulationMode
 import com.example.ui.canvas.EditorToolMode
@@ -58,6 +60,7 @@ fun DesignerScreen(
     var exportStyle by remember { mutableStateOf(DiagramExportStyle.PRINT_LIGHT) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var lastAutoFittedKey by remember { mutableStateOf("") }
+    val customPresets by viewModel.customPresets.collectAsStateWithLifecycle()
     val baseCellPx = with(LocalDensity.current) { 18.dp.toPx() }
 
     LaunchedEffect(uiState.activeProject.id, uiState.activeSheetId, canvasSize) {
@@ -86,6 +89,12 @@ fun DesignerScreen(
     }
 
     val errCount = uiState.drcIssues.count { it.severity == DrcSeverity.ERROR || it.severity == DrcSeverity.WARNING }
+    val singleSelectedComp = remember(uiState.activeProject, uiState.selectedComponentIds) {
+        if (uiState.selectedComponentIds.size == 1) {
+            val id = uiState.selectedComponentIds.first()
+            uiState.activeProject.components.firstOrNull { it.instanceId == id }
+        } else null
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Single Minimal Top Studio Bar
@@ -234,8 +243,14 @@ fun DesignerScreen(
 
             if (isWideTablet) {
                 Row(Modifier.fillMaxSize()) {
-                    Surface(tonalElevation = 2.dp, modifier = Modifier.width(240.dp).fillMaxHeight()) {
-                        QuickComponentPalettePanel(onPlaceComponent = { viewModel.addComponentToCanvas(it) })
+                    Surface(tonalElevation = 2.dp, modifier = Modifier.width(272.dp).fillMaxHeight()) {
+                        QuickComponentPalettePanel(
+                            onPlaceComponent = { viewModel.addComponentToCanvas(it) },
+                            customPresets = customPresets,
+                            onPlacePreset = { preset ->
+                                viewModel.addComponentToCanvas(preset.baseTypeId, preset = preset)
+                            }
+                        )
                     }
                     VerticalDivider()
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -266,6 +281,7 @@ fun DesignerScreen(
                                 onPinTapped = { cid, pid -> viewModel.onPinTapped(cid, pid) },
                                 onMoveComponent = { id, x, y -> viewModel.moveComponent(id, x, y) },
                                 onCanvasTapEmpty = { _, _ -> viewModel.selectComponent(null, false) },
+                                onToggleComponentPower = { id -> viewModel.toggleComponentPowerState(id) },
                                 modifier = Modifier.fillMaxSize()
                             )
                             CanvasTopOverlayRow(
@@ -299,6 +315,13 @@ fun DesignerScreen(
                                 onToggleConsole = { showConsoleSheet = !showConsoleSheet },
                                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
                             )
+                            if (singleSelectedComp != null && DiagramSwitchHelper.isControllable(singleSelectedComp)) {
+                                DiagramPowerToggleButton(
+                                    comp = singleSelectedComp,
+                                    onToggle = { viewModel.toggleComponentPowerState(singleSelectedComp.instanceId) },
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                                )
+                            }
                         }
                         if (showConsoleSheet) {
                             HorizontalDivider()
@@ -325,7 +348,8 @@ fun DesignerScreen(
                             onMirror = { viewModel.mirrorSelected(it) },
                             onDuplicate = { viewModel.duplicateSelected() },
                             onDelete = { viewModel.deleteSelection() },
-                            onSavePreset = { viewModel.saveCustomPresetFromSelected(it) }
+                            onSavePreset = { viewModel.saveCustomPresetFromSelected(it) },
+                            onTogglePowerState = { viewModel.toggleComponentPowerState(it) }
                         )
                     }
                 }
@@ -359,6 +383,7 @@ fun DesignerScreen(
                             onPinTapped = { cid, pid -> viewModel.onPinTapped(cid, pid) },
                             onMoveComponent = { id, x, y -> viewModel.moveComponent(id, x, y) },
                             onCanvasTapEmpty = { _, _ -> viewModel.selectComponent(null, false) },
+                            onToggleComponentPower = { id -> viewModel.toggleComponentPowerState(id) },
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -411,6 +436,12 @@ fun DesignerScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (singleSelectedComp != null && DiagramSwitchHelper.isControllable(singleSelectedComp)) {
+                                    DiagramPowerToggleButton(
+                                        comp = singleSelectedComp,
+                                        onToggle = { viewModel.toggleComponentPowerState(singleSelectedComp.instanceId) }
+                                    )
+                                }
                                 if (uiState.selectedComponentIds.isNotEmpty() || uiState.selectedWireId != null) {
                                     SmallFloatingActionButton(
                                         onClick = { showPropertiesSheet = true },
@@ -456,7 +487,12 @@ fun DesignerScreen(
                     viewModel.addComponentToCanvas(typeId)
                     showLibrarySheet = false
                 },
-                modifier = Modifier.fillMaxWidth().height(460.dp)
+                customPresets = customPresets,
+                onPlacePreset = { preset ->
+                    viewModel.addComponentToCanvas(preset.baseTypeId, preset = preset)
+                    showLibrarySheet = false
+                },
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.78f)
             )
         }
     }
@@ -478,6 +514,7 @@ fun DesignerScreen(
                 onDuplicate = { viewModel.duplicateSelected() },
                 onDelete = { viewModel.deleteSelection(); showPropertiesSheet = false },
                 onSavePreset = { viewModel.saveCustomPresetFromSelected(it) },
+                onTogglePowerState = { viewModel.toggleComponentPowerState(it) },
                 modifier = Modifier.fillMaxWidth().height(480.dp)
             )
         }
@@ -751,5 +788,47 @@ private fun CanvasTopOverlayRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DiagramPowerToggleButton(
+    comp: com.example.domain.model.PlacedComponent,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val labColors = LocalLabColors.current
+    val isOn = DiagramSwitchHelper.isOnOrActive(comp)
+    val isChangeover = comp.typeId == "switch_spdt" || comp.typeId == "ats_changeover"
+    val accent = when {
+        isChangeover -> labColors.voltagePositive
+        isOn -> labColors.logicHigh
+        else -> labColors.faultColor
+    }
+    FilledTonalButton(
+        onClick = onToggle,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = accent.copy(alpha = 0.20f),
+            contentColor = accent
+        ),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .testTag("diagram_toggle_power_btn")
+    ) {
+        Icon(
+            imageVector = Icons.Default.PowerSettingsNew,
+            contentDescription = "Toggle ${comp.refDes} ON or OFF",
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = DiagramSwitchHelper.actionChipText(comp),
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1
+        )
     }
 }

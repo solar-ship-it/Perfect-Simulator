@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
@@ -45,6 +46,9 @@ fun ProjectsScreen(
     projects: List<CircuitProject>,
     history: List<SimHistoryEntity>,
     initialTab: Int = 0,
+    cloudProjectIds: Set<String> = emptySet(),
+    isCloudSyncing: Boolean = false,
+    onSyncActiveToCloud: () -> Unit = {},
     onOpenProject: (CircuitProject) -> Unit,
     onLoadTemplate: (CircuitProject) -> Unit,
     onCreateNew: (String, String) -> Unit,
@@ -138,6 +142,17 @@ fun ProjectsScreen(
                         DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showQuickExportMenu = false; onExportProject(ExportFormat.PDF) })
                     }
                 }
+                IconButton(
+                    onClick = onSyncActiveToCloud,
+                    enabled = !isCloudSyncing,
+                    modifier = Modifier.testTag("projects_cloud_sync_btn")
+                ) {
+                    if (isCloudSyncing) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.CloudUpload, contentDescription = "Sync active project to cloud")
+                    }
+                }
                 IconButton(onClick = { showRenameDialog = true }) { Icon(Icons.Default.Edit, contentDescription = "Rename Active") }
                 IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.testTag("import_project_btn")) {
                     Icon(Icons.Default.FileOpen, contentDescription = "Import JSON")
@@ -200,7 +215,26 @@ fun ProjectsScreen(
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(proj.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            proj.name,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (proj.id in cloudProjectIds) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudDone,
+                                                contentDescription = "Synced to cloud",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         "${proj.folder} • ${proj.components.size} parts • ${proj.wires.size} wires",
                                         style = MaterialTheme.typography.bodySmall,
@@ -335,6 +369,10 @@ fun ProjectsScreen(
 fun SettingsScreen(
     settings: UserSettings,
     simConfig: SimulationConfig,
+    userDisplayName: String? = null,
+    userEmail: String? = null,
+    syncedProjectsCount: Int = 0,
+    onSignOut: () -> Unit = {},
     onSetTheme: (AppThemeMode) -> Unit,
     onSetStandard: (SymbolStandard) -> Unit,
     onSetElectronFlow: (Boolean) -> Unit,
@@ -362,6 +400,56 @@ fun SettingsScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
                 Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (userEmail != null || userDisplayName != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().testTag("settings_account_card")
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.CloudDone, contentDescription = "Cloud account", tint = MaterialTheme.colorScheme.primary)
+                            Text("Account & Cloud Sync", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(
+                            text = userDisplayName?.takeIf { it.isNotBlank() } ?: "Google Account",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!userEmail.isNullOrBlank()) {
+                            Text(
+                                text = userEmail,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Firebase Firestore active • $syncedProjectsCount cloud project(s) synced",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = labColors.groundColor
+                        )
+                        OutlinedButton(
+                            onClick = onSignOut,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Sign Out")
+                        }
+                    }
+                }
             }
         }
 

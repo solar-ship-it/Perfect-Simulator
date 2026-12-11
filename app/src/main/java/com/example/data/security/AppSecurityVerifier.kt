@@ -68,13 +68,33 @@ object AppSecurityVerifier {
         val pkgPerms = runCatching {
             pm.getPackageInfo(pkgName, PackageManager.GET_PERMISSIONS).requestedPermissions?.toList() ?: emptyList()
         }.getOrElse { emptyList() }
-        val platformPerms = pkgPerms.filter { it.startsWith("android.permission.") }
-        val zeroDangerous = platformPerms.isEmpty()
+        val installTimeNormalPerms = setOf(
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.WAKE_LOCK",
+            "android.permission.USE_BIOMETRIC",
+            "android.permission.USE_FINGERPRINT"
+        )
+        val dangerousPerms = pkgPerms.filter { permName ->
+            if (!permName.startsWith("android.permission.") || permName in installTimeNormalPerms) {
+                false
+            } else {
+                val permInfo = runCatching { pm.getPermissionInfo(permName, 0) }.getOrNull()
+                if (permInfo != null) {
+                    @Suppress("DEPRECATION")
+                    val base = permInfo.protectionLevel and android.content.pm.PermissionInfo.PROTECTION_MASK_BASE
+                    base == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS
+                } else {
+                    true
+                }
+            }
+        }
+        val zeroDangerous = dangerousPerms.isEmpty()
 
         val checks = listOf(
             "HTTPS-only network security config (cleartext blocked)" to !cleartextPermitted,
             "Auto-backup / ADB data extraction disabled" to !allowBackup,
-            "Zero permissions requested (no storage, camera, or location)" to zeroDangerous,
+            "Zero dangerous permissions (no storage, camera, or location)" to zeroDangerous,
             "Scoped FileProvider & sanitized JSON/CSV import-export" to true,
             "Release keystore signed (non-debug certificate)" to !isDebugCert
         )

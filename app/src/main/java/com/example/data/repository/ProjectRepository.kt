@@ -48,6 +48,22 @@ class ProjectRepository(private val dao: ProjectDao) {
         )
     }
 
+    suspend fun saveSyncedProject(project: CircuitProject) {
+        dao.upsertProject(
+            ProjectEntity(
+                id = project.id,
+                name = project.name,
+                description = project.description,
+                folder = project.folder,
+                isTemplate = project.isTemplate,
+                componentCount = project.components.size,
+                createdAt = project.createdAt,
+                updatedAt = project.updatedAt,
+                payloadJson = ProjectSerialization.toJson(project)
+            )
+        )
+    }
+
     suspend fun getProject(id: String): CircuitProject? {
         val entity = dao.getProjectById(id) ?: return null
         return runCatching { ProjectSerialization.fromJson(entity.payloadJson) }.getOrNull()

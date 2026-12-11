@@ -318,7 +318,10 @@ object ConnectivityEngine {
 
         // Check multiple ideal voltage sources shorted in parallel
         val sourceNodes = mutableMapOf<Pair<Int, Int>, String>()
-        comps.filter { it.typeId in setOf("dc_voltage", "ac_voltage", "sine_source", "square_source", "pulse_source") }.forEach { src ->
+        comps.filter {
+            it.typeId in setOf("dc_voltage", "ac_voltage", "sine_source", "square_source", "pulse_source") &&
+                DiagramSwitchHelper.isSourceEnabled(it)
+        }.forEach { src ->
             val p = compPins[src.instanceId]?.get("pos") ?: return@forEach
             val n = compPins[src.instanceId]?.get("neg") ?: return@forEach
             val key = minOf(p, n) to maxOf(p, n)

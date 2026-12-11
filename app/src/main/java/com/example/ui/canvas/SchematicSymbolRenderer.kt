@@ -27,7 +27,8 @@ data class SymbolRenderState(
     val ledIntensity: Float = 0f, // 0..1
     val rotorAngleDeg: Float = 0f,
     val logicStateHigh: Boolean? = null,
-    val liveReadout: String? = null
+    val liveReadout: String? = null,
+    val isSourceEnabled: Boolean = true
 )
 
 /**
@@ -48,11 +49,13 @@ object SchematicSymbolRenderer {
         textMeasurer: TextMeasurer? = null
     ) {
         val strokeWidth = (2.1f).coerceAtLeast(gridPx * 0.085f)
-        val effectiveColor = when {
+        val isSourceOff = !renderState.isSourceEnabled
+        val baseEffective = when {
             renderState.isTrippedOrFault -> faultColor
             placed.customColorArgb != null -> Color(placed.customColorArgb)
             else -> strokeColor
         }
+        val effectiveColor = if (isSourceOff) baseEffective.copy(alpha = 0.42f) else baseEffective
 
         withTransform({
             rotate(placed.rotationDeg, pivot = Offset.Zero)
@@ -578,8 +581,17 @@ object SchematicSymbolRenderer {
                             drawLine(barColor, Offset(-0.35f * u, 0.25f * u), Offset(0.95f * u, 0.25f * u), strokeWidth * 1.3f)
                         }
                         SymbolShape.BUSBAR -> {
-                            drawLine(Color(0xFFF59E0B), Offset(-0.85f * u, -0.52f * u), Offset(0.85f * u, -0.52f * u), strokeWidth * 1.4f)
-                            drawLine(Color(0xFFF59E0B), Offset(-0.85f * u, 0.52f * u), Offset(0.85f * u, 0.52f * u), strokeWidth * 1.4f)
+                            val barColor = if (renderState.isSwitchClosed) Color(0xFFF59E0B) else Color(0xFFF59E0B).copy(alpha = 0.40f)
+                            if (renderState.isSwitchClosed) {
+                                drawLine(barColor, Offset(-0.85f * u, -0.52f * u), Offset(0.85f * u, -0.52f * u), strokeWidth * 1.4f)
+                                drawLine(barColor, Offset(-0.85f * u, 0.52f * u), Offset(0.85f * u, 0.52f * u), strokeWidth * 1.4f)
+                            } else {
+                                drawLine(barColor, Offset(-0.85f * u, -0.52f * u), Offset(-0.2f * u, -0.52f * u), strokeWidth * 1.3f)
+                                drawLine(barColor, Offset(0.2f * u, -0.52f * u), Offset(0.85f * u, -0.52f * u), strokeWidth * 1.3f)
+                                drawLine(barColor, Offset(-0.85f * u, 0.52f * u), Offset(-0.2f * u, 0.52f * u), strokeWidth * 1.3f)
+                                drawLine(barColor, Offset(0.2f * u, 0.52f * u), Offset(0.85f * u, 0.52f * u), strokeWidth * 1.3f)
+                                drawLine(faultColor, Offset(-0.25f * u, -0.68f * u), Offset(0.25f * u, 0.68f * u), strokeWidth * 1.1f)
+                            }
                         }
                         SymbolShape.SURGE_ARRESTER -> {
                             drawLine(accentColor, Offset(-0.6f * u, 0.45f * u), Offset(-0.15f * u, -0.15f * u), strokeWidth)
@@ -619,6 +631,28 @@ object SchematicSymbolRenderer {
                 drawText(
                     layout,
                     topLeft = Offset(-layout.size.width / 2f, -layout.size.height / 2f)
+                )
+            }
+
+            // Draw OFF disconnect indicator on disabled sources or open controllable blocks
+            if (isSourceOff) {
+                drawLine(
+                    color = faultColor.copy(alpha = 0.88f),
+                    start = Offset(-0.72f * u, 0.72f * u),
+                    end = Offset(0.72f * u, -0.72f * u),
+                    strokeWidth = strokeWidth * 1.25f,
+                    cap = StrokeCap.Round
+                )
+            } else if (!renderState.isSwitchClosed && spec.symbolShape in setOf(
+                    SymbolShape.STARTER, SymbolShape.PROTECTION_RELAY, SymbolShape.BESS_CONTAINER, SymbolShape.BESS_CABINET
+                )
+            ) {
+                drawLine(
+                    color = faultColor.copy(alpha = 0.85f),
+                    start = Offset(-0.78f * u, 0.78f * u),
+                    end = Offset(0.78f * u, -0.78f * u),
+                    strokeWidth = strokeWidth * 1.15f,
+                    cap = StrokeCap.Round
                 )
             }
         }

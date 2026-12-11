@@ -69,6 +69,7 @@ fun SchematicCanvas(
     onPinTapped: (String, String) -> Unit,
     onMoveComponent: (String, Float, Float) -> Unit,
     onCanvasTapEmpty: (Float, Float) -> Unit,
+    onToggleComponentPower: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -106,6 +107,8 @@ fun SchematicCanvas(
     val latestSelected by rememberUpdatedState(selectedComponentIds)
     val latestMode by rememberUpdatedState(toolMode)
     val latestPendingPin by rememberUpdatedState(pendingWireStart)
+    val latestOnTogglePower by rememberUpdatedState(onToggleComponentPower)
+    val toggleBadgeScreenRects = remember { mutableMapOf<String, Rect>() }
 
     Box(
         modifier = modifier
@@ -126,6 +129,18 @@ fun SchematicCanvas(
                     val gPx = latestCellPx * latestZoom
                     val wx = (offset.x - latestPan.x) / gPx
                     val wy = (offset.y - latestPan.y) / gPx
+
+                    // 0. Direct tap on ON/OFF / changeover badge on diagram
+                    if (latestMode != EditorToolMode.WIRE && latestPendingPin == null) {
+                        val hitBadge = toggleBadgeScreenRects.entries.lastOrNull { (_, r) ->
+                            offset.x in (r.left - 14f)..(r.right + 14f) &&
+                                offset.y in (r.top - 14f)..(r.bottom + 14f)
+                        }
+                        if (hitBadge != null) {
+                            latestOnTogglePower(hitBadge.key)
+                            return@detectTapGestures
+                        }
+                    }
 
                     // 1. Check pin hit first (always allow quick wiring or pin tap in WIRE/SELECT mode)
                     var hitPin: Pair<String, String>? = null
@@ -225,6 +240,7 @@ fun SchematicCanvas(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            toggleBadgeScreenRects.clear()
             // 1. Draw Engineering Grid
             if (showGrid) {
                 drawEngineeringGrid(baseGridPx, panOffset, labColors.gridMinor, labColors.gridMajor)
@@ -362,7 +378,8 @@ fun SchematicCanvas(
                     )
                 }
 
-                val isSwitchClosed = comp.getParam("closed", 1.0) >= 0.5
+                val isSwitchClosed = DiagramSwitchHelper.isElectricallyClosed(comp)
+                val isSourceEnabled = DiagramSwitchHelper.isSourceEnabled(comp)
                 val rotorAngle = if ((tel?.motorRpm ?: 0.0) > 0.1) {
                     ((animationPhase * 360f * ((tel?.motorRpm ?: 0.0).toFloat() / 600f).coerceIn(0.5f, 6f)) % 360f)
                 } else 0f
@@ -373,7 +390,8 @@ fun SchematicCanvas(
                     isSwitchClosed = isSwitchClosed,
                     ledIntensity = tel?.ledBrightness ?: 0f,
                     rotorAngleDeg = rotorAngle,
-                    logicStateHigh = tel?.logicHigh
+                    logicStateHigh = tel?.logicHigh,
+                    isSourceEnabled = isSourceEnabled
                 )
 
                 drawContext.canvas.save()
@@ -518,6 +536,79 @@ fun SchematicCanvas(
                 )
                 drawText(layout, topLeft = Offset(ax, ay))
                 occupiedRects += Rect(ax - labelPadX, ay - labelPadY, ax + w + labelPadX, ay + h + labelPadY)
+            }
+
+            // 4b. Draw Interactive ON/OFF & Changeover Badges for controllable components
+            if (baseGridPx >= 12f) {
+                val stateFontSp = (baseGridPx * 0.23f).coerceIn(10f, 20f).toSp()
+                val statePadX = (baseGridPx * 0.11f).coerceIn(4f, 8f)
+                val statePadY = (baseGridPx * 0.05f).coerceIn(2f, 4f)
+                comps.forEach { comp ->
+                    if (!DiagramSwitchHelper.isControllable(comp)) return@forEach
+                    val cx = comp.x * baseGridPx + panOffset.x
+                    val cy = comp.y * baseGridPx + panOffset.y
+                    val badgeText = DiagramSwitchHelper.stateBadgeText(comp)
+                    val isOn = DiagramSwitchHelper.isOnOrActive(comp)
+                    val isChangeover = comp.typeId == "switch_spdt" || comp.typeId == "ats_changeover"
+                    val badgeAccent = when {
+                        isChangeover && !isOn -> labColors.warningColor
+                        isChangeover -> labColors.voltagePositive
+                        isOn -> if (isDarkCanvas) Color(0xFF34D399) else Color(0xFF059669)
+                        else -> labColors.faultColor
+                    }
+                    val badgeLayout = textMeasurer.measure(
+                        text = badgeText,
+                        style = TextStyle(
+                            color = badgeAccent,
+                            fontSize = stateFontSp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        maxLines = 1
+                    )
+                    val bw = badgeLayout.size.width.toFloat()
+                    val bh = badgeLayout.size.height.toFloat()
+                    val halfBX = 0.96f * baseGridPx
+                    val halfBY = 0.88f * baseGridPx
+                    val badgeCandidates = listOf(
+                        Offset(cx + halfBX + 4f, cy - halfBY - bh * 0.45f),
+                        Offset(cx + halfBX + 4f, cy + halfBY - bh * 0.55f),
+                        Offset(cx - halfBX - bw - 4f, cy - halfBY - bh * 0.45f),
+                        Offset(cx - bw / 2f, cy - halfBY - bh - statePadY * 2f - 4f),
+                        Offset(cx - bw / 2f, cy + halfBY + statePadY + 4f)
+                    )
+                    val topLeft = pickNonOverlappingTopLeft(
+                        candidates = badgeCandidates,
+                        w = bw,
+                        h = bh,
+                        padX = statePadX,
+                        padY = statePadY,
+                        occupied = occupiedRects,
+                        margin = 2f
+                    )
+                    val badgeRect = Rect(
+                        topLeft.x - statePadX,
+                        topLeft.y - statePadY,
+                        topLeft.x + bw + statePadX,
+                        topLeft.y + bh + statePadY
+                    )
+                    drawRoundRect(
+                        color = badgeAccent.copy(alpha = if (isDarkCanvas) 0.22f else 0.14f),
+                        topLeft = Offset(badgeRect.left, badgeRect.top),
+                        size = Size(badgeRect.width, badgeRect.height),
+                        cornerRadius = CornerRadius(6f, 6f)
+                    )
+                    drawRoundRect(
+                        color = badgeAccent.copy(alpha = 0.80f),
+                        topLeft = Offset(badgeRect.left, badgeRect.top),
+                        size = Size(badgeRect.width, badgeRect.height),
+                        cornerRadius = CornerRadius(6f, 6f),
+                        style = Stroke(width = 1.4f)
+                    )
+                    drawText(badgeLayout, topLeft = topLeft)
+                    occupiedRects += badgeRect
+                    toggleBadgeScreenRects[comp.instanceId] = badgeRect
+                }
             }
 
             // 5. Draw Component Labels & Live Readouts with Collision-Free Orientation-Aware Placement

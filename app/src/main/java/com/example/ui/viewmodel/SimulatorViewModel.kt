@@ -509,6 +509,23 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun toggleComponentPowerState(instanceId: String) {
+        var updatedComp: PlacedComponent? = null
+        mutateProject { proj ->
+            proj.copy(components = proj.components.map { c ->
+                if (c.instanceId == instanceId) {
+                    DiagramSwitchHelper.toggledComponent(c).also { updatedComp = it }
+                } else c
+            })
+        }
+        updatedComp?.let { updated ->
+            _uiState.update { it.copy(statusBanner = DiagramSwitchHelper.toggleStatusBanner(updated)) }
+            if (_uiState.value.simulationResult != null) {
+                runSimulation()
+            }
+        }
+    }
+
     fun updateWireProperties(wireId: String, netName: String, colorArgb: Long?) {
         mutateProject { proj ->
             proj.copy(wires = proj.wires.map {

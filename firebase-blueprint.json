@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account metadata for cloud circuit sync.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile document."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address from Google Sign-In (strictly owner-only)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated."
+        }
+      },
+      "required": ["userId", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "CloudProject": {
+      "title": "CloudProject",
+      "description": "User-owned circuit schematic project synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Project display title (1-160 chars)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional engineering notes or description (0-1000 chars)."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Project folder category (1-80 chars)."
+        },
+        "componentCount": {
+          "type": "integer",
+          "description": "Number of placed components on schematic sheets."
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "Serialized CircuitProject JSON payload (2-900000 chars)."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millis timestamp for merge conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last modification timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "description",
+        "folder",
+        "componentCount",
+        "payloadJson",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPreset": {
+      "title": "CloudPreset",
+      "description": "User-saved custom component preset with tuned electrical parameters.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Preset display name (1-120 chars)."
+        },
+        "baseTypeId": {
+          "type": "string",
+          "description": "Base component library typeId (1-80 chars)."
+        },
+        "categoryName": {
+          "type": "string",
+          "description": "ComponentCategory enum name (1-64 chars)."
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "Serialized CustomComponentPreset JSON payload (2-100000 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last modification timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "baseTypeId",
+        "categoryName",
+        "payloadJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile document."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CloudProject" },
+      "description": "Per-user cloud-synced circuit schematic projects."
+    },
+    "/users/{userId}/presets/{presetId}": {
+      "schema": { "$ref": "#/entities/CloudPreset" },
+      "description": "Per-user cloud-synced custom component presets."
+    }
+  }
+}

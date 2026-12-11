@@ -220,7 +220,8 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                     viewModel.setSimMode(SimulationMode.TRANSIENT)
                                     navigateTo("designer")
                                 },
-                                onSwitchToConverters = { navigateTo("converters") }
+                                onSwitchToConverters = { navigateTo("converters") },
+                                activeSimResult = uiState.simulationResult
                             )
                         }
 

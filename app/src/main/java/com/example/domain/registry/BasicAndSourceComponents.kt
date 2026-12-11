@@ -293,7 +293,8 @@ internal object BasicAndSourceComponents {
             datasheetSummary = "Adjustable 1A–100A trip class 10A",
             pins = twoPinH,
             parameters = listOf(
-                ParameterDefinition("ratedCurrent", "Trip Current", "A", 10.0, 0.2, 500.0)
+                ParameterDefinition("ratedCurrent", "Trip Current", "A", 10.0, 0.2, 500.0),
+                ParameterDefinition("closed", "State (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -381,7 +382,8 @@ internal object BasicAndSourceComponents {
             pins = sourcePinsV,
             parameters = listOf(
                 ParameterDefinition("voltage", "DC Voltage", "V", 12.0, -10000.0, 10000.0),
-                ParameterDefinition("internalR", "Internal R", "Ω", 0.01, 0.0, 1000.0)
+                ParameterDefinition("internalR", "Internal R", "Ω", 0.01, 0.0, 1000.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -394,7 +396,8 @@ internal object BasicAndSourceComponents {
                 ParameterDefinition("amplitude", "Peak Amplitude", "V", 12.0, 0.0, 500000.0),
                 ParameterDefinition("frequency", "Frequency", "Hz", 50.0, 0.01, 1e7),
                 ParameterDefinition("phaseDeg", "Phase Angle", "°", 0.0, -360.0, 360.0),
-                ParameterDefinition("dcOffset", "DC Offset", "V", 0.0, -10000.0, 10000.0)
+                ParameterDefinition("dcOffset", "DC Offset", "V", 0.0, -10000.0, 10000.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -410,7 +413,8 @@ internal object BasicAndSourceComponents {
             ),
             parameters = listOf(
                 ParameterDefinition("lineVoltageRms", "Line Voltage (RMS)", "V", 400.0, 10.0, 500000.0),
-                ParameterDefinition("frequency", "Frequency", "Hz", 50.0, 1.0, 1000.0)
+                ParameterDefinition("frequency", "Frequency", "Hz", 50.0, 1.0, 1000.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -420,7 +424,8 @@ internal object BasicAndSourceComponents {
             datasheetSummary = "1µA–1000A constant current",
             pins = sourcePinsV,
             parameters = listOf(
-                ParameterDefinition("current", "Current", "A", 1.0, -10000.0, 10000.0)
+                ParameterDefinition("current", "Current", "A", 1.0, -10000.0, 10000.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -459,7 +464,8 @@ internal object BasicAndSourceComponents {
                 ParameterDefinition("vHigh", "High Voltage", "V", 5.0, -1000.0, 1000.0),
                 ParameterDefinition("vLow", "Low Voltage", "V", 0.0, -1000.0, 1000.0),
                 ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7),
-                ParameterDefinition("duty", "Duty Cycle", "%", 50.0, 1.0, 99.0)
+                ParameterDefinition("duty", "Duty Cycle", "%", 50.0, 1.0, 99.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -470,7 +476,8 @@ internal object BasicAndSourceComponents {
             pins = sourcePinsV,
             parameters = listOf(
                 ParameterDefinition("amplitude", "Amplitude", "V", 5.0, 0.0, 1000.0),
-                ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7)
+                ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -482,7 +489,8 @@ internal object BasicAndSourceComponents {
             parameters = listOf(
                 ParameterDefinition("amplitude", "Peak Amplitude", "V", 5.0, 0.0, 1000.0),
                 ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7),
-                ParameterDefinition("dcOffset", "DC Offset", "V", 0.0, -1000.0, 1000.0)
+                ParameterDefinition("dcOffset", "DC Offset", "V", 0.0, -1000.0, 1000.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -493,7 +501,8 @@ internal object BasicAndSourceComponents {
             pins = sourcePinsV,
             parameters = listOf(
                 ParameterDefinition("amplitude", "Peak Amplitude", "V", 5.0, 0.0, 1000.0),
-                ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7)
+                ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -506,7 +515,8 @@ internal object BasicAndSourceComponents {
                 ParameterDefinition("amplitude", "Peak Amplitude", "V", 5.0, 0.0, 100.0),
                 ParameterDefinition("frequency", "Frequency", "Hz", 1000.0, 0.1, 1e7),
                 ParameterDefinition("dcOffset", "DC Offset", "V", 0.0, -50.0, 50.0),
-                ParameterDefinition("waveform", "Waveform", "", 0.0, options = listOf("Sine", "Square", "Triangle", "Pulse"), defaultOption = "Sine")
+                ParameterDefinition("waveform", "Waveform", "", 0.0, options = listOf("Sine", "Square", "Triangle", "Pulse"), defaultOption = "Sine"),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -520,7 +530,8 @@ internal object BasicAndSourceComponents {
                 ParameterDefinition("capacityAh", "Capacity", "Ah", 10.0, 0.05, 10000.0),
                 ParameterDefinition("internalR", "Internal R", "Ω", 0.05, 0.001, 50.0),
                 ParameterDefinition("socPercent", "State of Charge", "%", 85.0, 0.0, 100.0),
-                ParameterDefinition("chemistry", "Chemistry", "", 0.0, options = listOf("Lithium-Ion", "Lead-Acid", "LiFePO4", "NiMH"), defaultOption = "Lithium-Ion")
+                ParameterDefinition("chemistry", "Chemistry", "", 0.0, options = listOf("Lithium-Ion", "Lead-Acid", "LiFePO4", "NiMH"), defaultOption = "Lithium-Ion"),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -533,7 +544,8 @@ internal object BasicAndSourceComponents {
                 ParameterDefinition("nominalV", "Bank Voltage", "V", 48.0, 12.0, 1500.0),
                 ParameterDefinition("capacityAh", "Bank Capacity", "Ah", 200.0, 1.0, 50000.0),
                 ParameterDefinition("internalR", "Internal R", "Ω", 0.02, 0.0005, 10.0),
-                ParameterDefinition("socPercent", "Initial SOC", "%", 80.0, 0.0, 100.0)
+                ParameterDefinition("socPercent", "Initial SOC", "%", 80.0, 0.0, 100.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -546,7 +558,8 @@ internal object BasicAndSourceComponents {
                 ParameterDefinition("voc", "Open-Circuit Voc", "V", 21.6, 0.5, 1500.0),
                 ParameterDefinition("isc", "Short-Circuit Isc", "A", 8.5, 0.01, 500.0),
                 ParameterDefinition("irradiance", "Irradiance", "W/m²", 1000.0, 0.0, 1400.0),
-                ParameterDefinition("tempC", "Cell Temp", "°C", 25.0, -20.0, 85.0)
+                ParameterDefinition("tempC", "Cell Temp", "°C", 25.0, -20.0, 85.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         ),
         ComponentSpec(
@@ -558,7 +571,8 @@ internal object BasicAndSourceComponents {
             parameters = listOf(
                 ParameterDefinition("voltage", "Set Voltage", "V", 24.0, 0.0, 1000.0),
                 ParameterDefinition("currentLimit", "Current Limit", "A", 5.0, 0.01, 500.0),
-                ParameterDefinition("internalR", "Output R", "Ω", 0.005, 0.0, 10.0)
+                ParameterDefinition("internalR", "Output R", "Ω", 0.005, 0.0, 10.0),
+                ParameterDefinition("enabled", "Source Output (1=ON, 0=OFF)", "", 1.0, 0.0, 1.0)
             )
         )
     )
