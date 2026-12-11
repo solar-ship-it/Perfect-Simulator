@@ -1,19 +1,28 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -28,7 +37,8 @@ import com.example.ui.viewmodel.SimulatorUiState
 fun PropertiesInspectorPanel(
     uiState: SimulatorUiState,
     onUpdateComponent: (String, String, String, Float, Long?, Map<String, Double>, Map<String, String>) -> Unit,
-    onUpdateWire: (String, String, Long?) -> Unit,
+    onUpdateWire: (String, String, Long?, Boolean) -> Unit,
+    onSetWireBrush: (String, Long?) -> Unit = { _, _ -> },
     onRotate: (Float) -> Unit,
     onMirror: (Boolean) -> Unit,
     onDuplicate: () -> Unit,
@@ -223,29 +233,271 @@ fun PropertiesInspectorPanel(
                 }
             }
         } else if (selectedWire != null) {
-            var netName by remember(selectedWire.id) { mutableStateOf(selectedWire.netName) }
-            var selectedColor by remember(selectedWire.id) { mutableStateOf(selectedWire.colorArgb) }
-            val palette = listOf<Long?>(null, 0xFF00D4FF, 0xFFFF9F1C, 0xFF34D399, 0xFFFF4D6D, 0xFFA78BFA)
-            OutlinedTextField(value = netName, onValueChange = { netName = it }, label = { Text("Wire Net Label") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                palette.forEach { c ->
+            var netName by remember(selectedWire.id, selectedWire.netName) { mutableStateOf(selectedWire.netName) }
+            var selectedColor by remember(selectedWire.id, selectedWire.colorArgb) { mutableStateOf(selectedWire.colorArgb) }
+            var applyToNet by remember(selectedWire.id) { mutableStateOf(false) }
+
+            val startRef = uiState.activeProject.components.firstOrNull { it.instanceId == selectedWire.startComponentId }?.refDes
+                ?: selectedWire.startComponentId
+            val endRef = uiState.activeProject.components.firstOrNull { it.instanceId == selectedWire.endComponentId }?.refDes
+                ?: selectedWire.endComponentId
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(selectedColor?.let { Color(it) } ?: MaterialTheme.colorScheme.primary)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "$startRef.${selectedWire.startPinId} → $endRef.${selectedWire.endPinId}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Color: ${WireStyleRegistry.swatchNameFor(selectedColor)}${if (netName.isNotBlank()) " • Rail: $netName" else ""}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                WireStyleCustomizerSection(
+                    netName = netName,
+                    selectedColor = selectedColor,
+                    onNetNameChange = { netName = it },
+                    onColorSelected = { selectedColor = it },
+                    onPresetSelected = { preset ->
+                        netName = if (preset.id == "auto") "" else preset.label
+                        selectedColor = preset.colorArgb
+                    }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Apply to Entire Connected Net",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "Styles all linked wire segments on this rail",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = applyToNet,
+                        onCheckedChange = { applyToNet = it },
+                        modifier = Modifier.testTag("wire_apply_net_switch")
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onUpdateWire(selectedWire.id, netName, selectedColor, applyToNet) },
+                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("wire_update_btn")
+                    ) {
+                        Text("Apply Wire")
+                    }
+                    OutlinedButton(
+                        onClick = onDelete,
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("wire_delete_btn")
+                    ) {
+                        Text("Delete")
+                    }
+                }
+
+                FilledTonalButton(
+                    onClick = { onSetWireBrush(netName, selectedColor) },
+                    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("wire_set_brush_btn")
+                ) {
+                    Icon(Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Use as Active Wiring Rail Style")
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    "Tap any component or wire on the canvas to edit electrical parameters, rotation, mirroring, rail colors, or custom wire labels.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                var brushLabel by remember(uiState.activeWireLabel) { mutableStateOf(uiState.activeWireLabel) }
+                var brushColor by remember(uiState.activeWireColorArgb) { mutableStateOf(uiState.activeWireColorArgb) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "New Wire Rail Style (Multi-Rail Brush)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    WireStyleCustomizerSection(
+                        netName = brushLabel,
+                        selectedColor = brushColor,
+                        onNetNameChange = { brushLabel = it },
+                        onColorSelected = { brushColor = it },
+                        onPresetSelected = { preset ->
+                            brushLabel = if (preset.id == "auto") "" else preset.label
+                            brushColor = preset.colorArgb
+                        }
+                    )
+                    Button(
+                        onClick = { onSetWireBrush(brushLabel, brushColor) },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("wire_apply_brush_btn")
+                    ) {
+                        Text("Set Default Rail Style")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WireStyleCustomizerSection(
+    netName: String,
+    selectedColor: Long?,
+    onNetNameChange: (String) -> Unit,
+    onColorSelected: (Long?) -> Unit,
+    onPresetSelected: (WireRailPreset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = netName,
+            onValueChange = onNetNameChange,
+            label = { Text("Custom Wire / Rail Label") },
+            placeholder = { Text("e.g. +12V, L1, L2, GND, PWM") },
+            trailingIcon = {
+                if (netName.isNotEmpty()) {
+                    IconButton(onClick = { onNetNameChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear wire label")
+                    }
+                }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("wire_label_input")
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "Quick Multi-Rail Presets",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                WireStyleRegistry.railPresets.forEach { preset ->
+                    val isSelected = selectedColor == preset.colorArgb &&
+                        netName.equals(if (preset.id == "auto") "" else preset.label, ignoreCase = true)
                     FilterChip(
-                        selected = selectedColor == c,
-                        onClick = { selectedColor = c },
-                        label = { Text(if (c == null) "Auto" else "Color") }
+                        selected = isSelected,
+                        onClick = { onPresetSelected(preset) },
+                        leadingIcon = {
+                            if (preset.colorArgb != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(preset.colorArgb))
+                                )
+                            } else {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                            }
+                        },
+                        label = { Text(preset.label, maxLines = 1, softWrap = false) },
+                        modifier = Modifier.testTag("wire_rail_preset_${preset.id}")
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onUpdateWire(selectedWire.id, netName, selectedColor) }, modifier = Modifier.weight(1f)) { Text("Update Wire") }
-                OutlinedButton(onClick = onDelete) { Text("Delete") }
-            }
-        } else {
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "Tap any component or wire on the canvas to edit electrical parameters, rotation, mirroring, net labels, or custom presets.",
-                style = MaterialTheme.typography.bodyMedium,
+                "Wire Color (${WireStyleRegistry.swatchNameFor(selectedColor)})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                WireStyleRegistry.colorSwatches.forEach { swatch ->
+                    val isSelected = selectedColor == swatch.colorArgb
+                    if (swatch.colorArgb == null) {
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onColorSelected(null) },
+                            label = { Text("Auto", maxLines = 1) },
+                            modifier = Modifier.testTag("wire_color_swatch_${swatch.id}")
+                        )
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(swatch.colorArgb))
+                                .clickable { onColorSelected(swatch.colorArgb) }
+                                .semantics { contentDescription = "Wire color ${swatch.name}" }
+                                .testTag("wire_color_swatch_${swatch.id}")
+                        ) {
+                            if (isSelected) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.35f),
+                                    border = BorderStroke(2.dp, Color.White),
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            contentDescription = "Selected ${swatch.name}",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

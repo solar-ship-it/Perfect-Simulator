@@ -293,8 +293,8 @@ fun SchematicCanvas(
                 val endCompCurrent = activeBranchCurrents[wire.endComponentId] ?: 0.0
                 val wireCurrent = if (abs(startCompCurrent) >= abs(endCompCurrent)) startCompCurrent else endCompCurrent
 
-                val wireColor = when {
-                    wire.id == selectedWireId -> Color(0xFFFFFFFF)
+                val isSelectedWire = wire.id == selectedWireId
+                val baseWireColor = when {
                     wire.colorArgb != null -> Color(wire.colorArgb)
                     nodeV != null && nodeId == 0 -> labColors.groundColor
                     nodeV != null && nodeV > 0.5 -> labColors.voltagePositive
@@ -310,11 +310,18 @@ fun SchematicCanvas(
                         lineTo(pi.x, pi.y)
                     }
                 }
+                if (isSelectedWire) {
+                    drawPath(
+                        path = path,
+                        color = labColors.voltagePositive.copy(alpha = 0.36f),
+                        style = Stroke(width = 9.5f, cap = StrokeCap.Round)
+                    )
+                }
                 drawPath(
                     path = path,
-                    color = wireColor,
+                    color = baseWireColor,
                     style = Stroke(
-                        width = if (wire.id == selectedWireId) 4.5f else 2.8f,
+                        width = if (isSelectedWire) 4.4f else 2.8f,
                         cap = StrokeCap.Round
                     )
                 )
@@ -329,9 +336,10 @@ fun SchematicCanvas(
                     drawAnimatedFlowDots(poly, baseGridPx, panOffset, phase, particleColor)
                 }
 
-                if (wire.netName.isNotBlank() && baseGridPx >= 22f) {
-                    val mid = toScreen(poly[poly.size / 2], baseGridPx, panOffset)
-                    pendingNetLabels += Triple(mid, wire.netName, wireColor)
+                if (wire.netName.isNotBlank() && baseGridPx >= 11f) {
+                    val midGrid = WireStyleRegistry.longestSegmentMidpoint(poly) ?: poly[poly.size / 2]
+                    val mid = toScreen(midGrid, baseGridPx, panOffset)
+                    pendingNetLabels += Triple(mid, wire.netName, baseWireColor)
                 }
             }
 
@@ -767,14 +775,14 @@ fun SchematicCanvas(
                 }
             }
 
-            // 6. Draw Wire Net Badges only where they don't collide with components/labels
+            // 6. Draw Custom Wire Rail & Net Badges cleanly centered on segments
             pendingNetLabels.forEach { (mid, netName, wireColor) ->
                 val layout = textMeasurer.measure(
                     text = netName,
                     style = TextStyle(
                         color = wireColor,
                         fontSize = netFontSp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = JetBrainsMonoFontFamily
                     ),
                     maxLines = 1
@@ -785,23 +793,37 @@ fun SchematicCanvas(
                     Offset(mid.x - nw / 2f, mid.y - nh - 6f),
                     Offset(mid.x - nw / 2f, mid.y + 6f),
                     Offset(mid.x + 8f, mid.y - nh / 2f),
-                    Offset(mid.x - nw - 8f, mid.y - nh / 2f)
+                    Offset(mid.x - nw - 8f, mid.y - nh / 2f),
+                    Offset(mid.x - nw / 2f, mid.y - nh / 2f)
                 )
                 val clearPos = netCandidates.firstOrNull { cand ->
                     val r = Rect(cand.x - labelPadX, cand.y - labelPadY, cand.x + nw + labelPadX, cand.y + nh + labelPadY)
-                    occupiedRects.none { it.overlapsWithMargin(r, 3f) }
-                }
-                if (clearPos != null) {
-                    val r = Rect(clearPos.x - labelPadX, clearPos.y - labelPadY, clearPos.x + nw + labelPadX, clearPos.y + nh + labelPadY)
-                    drawRoundRect(
-                        color = pillBg,
-                        topLeft = Offset(r.left, r.top),
-                        size = Size(r.width, r.height),
-                        cornerRadius = CornerRadius(5f, 5f)
-                    )
-                    drawText(layout, topLeft = clearPos)
-                    occupiedRects += r
-                }
+                    occupiedRects.none { it.overlapsWithMargin(r, 2f) }
+                } ?: pickNonOverlappingTopLeft(
+                    candidates = netCandidates,
+                    w = nw,
+                    h = nh,
+                    padX = labelPadX,
+                    padY = labelPadY,
+                    occupied = occupiedRects,
+                    margin = 2f
+                )
+                val r = Rect(clearPos.x - labelPadX, clearPos.y - labelPadY, clearPos.x + nw + labelPadX, clearPos.y + nh + labelPadY)
+                drawRoundRect(
+                    color = pillBg,
+                    topLeft = Offset(r.left, r.top),
+                    size = Size(r.width, r.height),
+                    cornerRadius = CornerRadius(5f, 5f)
+                )
+                drawRoundRect(
+                    color = wireColor.copy(alpha = 0.65f),
+                    topLeft = Offset(r.left, r.top),
+                    size = Size(r.width, r.height),
+                    cornerRadius = CornerRadius(5f, 5f),
+                    style = Stroke(width = 1.1f)
+                )
+                drawText(layout, topLeft = clearPos)
+                occupiedRects += r
             }
         }
     }

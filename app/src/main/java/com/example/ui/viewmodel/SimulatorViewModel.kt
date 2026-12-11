@@ -48,6 +48,8 @@ data class SimulatorUiState(
     val selectedComponentIds: Set<String> = emptySet(),
     val selectedWireId: String? = null,
     val pendingWireStart: Pair<String, String>? = null,
+    val activeWireLabel: String = "",
+    val activeWireColorArgb: Long? = null,
     val clipboardComponents: List<PlacedComponent> = emptyList(),
     val zoomScale: Float = 1.0f,
     val panOffset: Offset = Offset(40f, 40f),
@@ -469,6 +471,7 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(pendingWireStart = null, statusBanner = null) }
                 return
             }
+            val curState = _uiState.value
             mutateProject { proj ->
                 val newWire = WireSegment(
                     id = UUID.randomUUID().toString(),
@@ -476,11 +479,19 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
                     startPinId = pending.second,
                     endComponentId = componentId,
                     endPinId = pinId,
-                    sheetId = _uiState.value.activeSheetId
+                    colorArgb = curState.activeWireColorArgb,
+                    netName = curState.activeWireLabel.trim(),
+                    sheetId = curState.activeSheetId
                 )
                 proj.copy(wires = proj.wires + newWire)
             }
-            _uiState.update { it.copy(pendingWireStart = null, statusBanner = "Wire connected") }
+            val labelHint = _uiState.value.activeWireLabel.trim()
+            _uiState.update {
+                it.copy(
+                    pendingWireStart = null,
+                    statusBanner = if (labelHint.isNotEmpty()) "Connected wire [$labelHint]" else "Wire connected"
+                )
+            }
         }
     }
 
@@ -526,12 +537,50 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun updateWireProperties(wireId: String, netName: String, colorArgb: Long?) {
+    fun setActiveWireStyle(label: String, colorArgb: Long?) {
+        val cleanLabel = label.trim().take(24)
+        val colorName = WireStyleRegistry.swatchNameFor(colorArgb)
+        val desc = if (cleanLabel.isNotEmpty()) "$cleanLabel ($colorName)" else colorName
+        _uiState.update {
+            it.copy(
+                activeWireLabel = cleanLabel,
+                activeWireColorArgb = colorArgb,
+                statusBanner = "Wire rail style: $desc"
+            )
+        }
+    }
+
+    fun updateWireProperties(
+        wireId: String,
+        netName: String,
+        colorArgb: Long?,
+        applyToConnectedNet: Boolean = false
+    ) {
+        val cleanName = netName.trim().take(24)
+        var updatedCount = 1
         mutateProject { proj ->
+            val targetIds = if (applyToConnectedNet) {
+                val compiled = ConnectivityEngine.compile(proj, _uiState.value.activeSheetId)
+                val targetNode = compiled.wireToNode[wireId]
+                if (targetNode != null) {
+                    compiled.wireToNode.filterValues { it == targetNode }.keys
+                } else {
+                    setOf(wireId)
+                }
+            } else {
+                setOf(wireId)
+            }
+            updatedCount = targetIds.size.coerceAtLeast(1)
             proj.copy(wires = proj.wires.map {
-                if (it.id == wireId) it.copy(netName = netName, colorArgb = colorArgb) else it
+                if (it.id in targetIds) it.copy(netName = cleanName, colorArgb = colorArgb) else it
             })
         }
+        val msg = if (applyToConnectedNet && updatedCount > 1) {
+            "Applied rail style to $updatedCount connected wires"
+        } else {
+            "Wire style updated"
+        }
+        _uiState.update { it.copy(statusBanner = msg) }
     }
 
     fun addAnnotation(text: String, x: Float = 8f, y: Float = 3f) {

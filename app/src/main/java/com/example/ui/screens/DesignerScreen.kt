@@ -56,6 +56,7 @@ fun DesignerScreen(
     var showExportDialog by remember { mutableStateOf(false) }
     var showAnnotationDialog by remember { mutableStateOf(false) }
     var showSheetDialog by remember { mutableStateOf(false) }
+    var showWireBrushDialog by remember { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
     var exportStyle by remember { mutableStateOf(DiagramExportStyle.PRINT_LIGHT) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -212,6 +213,11 @@ fun DesignerScreen(
                                 onClick = { showMoreMenu = false; showAnnotationDialog = true }
                             )
                             DropdownMenuItem(
+                                text = { Text("Wire Color & Rail Style") },
+                                leadingIcon = { Icon(Icons.Default.Brush, contentDescription = null) },
+                                onClick = { showMoreMenu = false; showWireBrushDialog = true }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Sheets (${uiState.activeProject.sheets.size})") },
                                 onClick = { showMoreMenu = false; showSheetDialog = true }
                             )
@@ -315,6 +321,16 @@ fun DesignerScreen(
                                 onToggleConsole = { showConsoleSheet = !showConsoleSheet },
                                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
                             )
+                            if (uiState.toolMode == EditorToolMode.WIRE || uiState.activeWireColorArgb != null || uiState.activeWireLabel.isNotBlank()) {
+                                ActiveWireBrushPill(
+                                    label = uiState.activeWireLabel,
+                                    colorArgb = uiState.activeWireColorArgb,
+                                    onClick = { showWireBrushDialog = true },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(12.dp)
+                                )
+                            }
                             if (singleSelectedComp != null && DiagramSwitchHelper.isControllable(singleSelectedComp)) {
                                 DiagramPowerToggleButton(
                                     comp = singleSelectedComp,
@@ -343,7 +359,8 @@ fun DesignerScreen(
                         PropertiesInspectorPanel(
                             uiState = uiState,
                             onUpdateComponent = { id, ref, lbl, rot, col, num, str -> viewModel.updateComponentProperties(id, ref, lbl, rot, col, num, str) },
-                            onUpdateWire = { id, net, col -> viewModel.updateWireProperties(id, net, col) },
+                            onUpdateWire = { id, net, col, applyNet -> viewModel.updateWireProperties(id, net, col, applyNet) },
+                            onSetWireBrush = { lbl, col -> viewModel.setActiveWireStyle(lbl, col) },
                             onRotate = { viewModel.rotateSelected(it) },
                             onMirror = { viewModel.mirrorSelected(it) },
                             onDuplicate = { viewModel.duplicateSelected() },
@@ -410,6 +427,18 @@ fun DesignerScreen(
                                 .fillMaxWidth()
                                 .padding(10.dp)
                         )
+
+                        // Active Multi-Rail Wire Brush Pill above Bottom Dock
+                        if (uiState.toolMode == EditorToolMode.WIRE || uiState.activeWireColorArgb != null || uiState.activeWireLabel.isNotBlank()) {
+                            ActiveWireBrushPill(
+                                label = uiState.activeWireLabel,
+                                colorArgb = uiState.activeWireColorArgb,
+                                onClick = { showWireBrushDialog = true },
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = 10.dp, bottom = 72.dp)
+                            )
+                        }
 
                         // Compact Floating Bottom Dock (Left) + Contextual Add/Edit (Right)
                         Row(
@@ -505,8 +534,12 @@ fun DesignerScreen(
                     viewModel.updateComponentProperties(id, ref, lbl, rot, col, num, str)
                     showPropertiesSheet = false
                 },
-                onUpdateWire = { id, net, col ->
-                    viewModel.updateWireProperties(id, net, col)
+                onUpdateWire = { id, net, col, applyNet ->
+                    viewModel.updateWireProperties(id, net, col, applyNet)
+                    showPropertiesSheet = false
+                },
+                onSetWireBrush = { lbl, col ->
+                    viewModel.setActiveWireStyle(lbl, col)
                     showPropertiesSheet = false
                 },
                 onRotate = { viewModel.rotateSelected(it) },
@@ -518,6 +551,44 @@ fun DesignerScreen(
                 modifier = Modifier.fillMaxWidth().height(480.dp)
             )
         }
+    }
+
+    if (showWireBrushDialog) {
+        var draftLabel by remember(showWireBrushDialog) { mutableStateOf(uiState.activeWireLabel) }
+        var draftColor by remember(showWireBrushDialog) { mutableStateOf(uiState.activeWireColorArgb) }
+        AlertDialog(
+            onDismissRequest = { showWireBrushDialog = false },
+            title = { Text("Multi-Rail Wire Brush") },
+            text = {
+                WireStyleCustomizerSection(
+                    netName = draftLabel,
+                    selectedColor = draftColor,
+                    onNetNameChange = { draftLabel = it },
+                    onColorSelected = { draftColor = it },
+                    onPresetSelected = { preset ->
+                        draftLabel = if (preset.id == "auto") "" else preset.label
+                        draftColor = preset.colorArgb
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setActiveWireStyle(draftLabel, draftColor)
+                        showWireBrushDialog = false
+                    },
+                    modifier = Modifier.testTag("wire_brush_dialog_apply")
+                ) {
+                    Text("Apply Rail Brush")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWireBrushDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+            modifier = Modifier.testTag("wire_brush_dialog")
+        )
     }
 
     if (showExportDialog) {
@@ -827,6 +898,40 @@ private fun DiagramPowerToggleButton(
             text = DiagramSwitchHelper.actionChipText(comp),
             fontFamily = JetBrainsMonoFontFamily,
             fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ActiveWireBrushPill(
+    label: String,
+    colorArgb: Long?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dotColor = colorArgb?.let { androidx.compose.ui.graphics.Color(it) } ?: MaterialTheme.colorScheme.primary
+    val colorName = com.example.domain.model.WireStyleRegistry.swatchNameFor(colorArgb)
+    val text = if (label.isNotBlank()) "Rail: $label ($colorName)" else "Wire: $colorName"
+    FilledTonalButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, dotColor.copy(alpha = 0.65f)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .testTag("wire_brush_pill")
+    ) {
+        Surface(
+            shape = androidx.compose.foundation.shape.CircleShape,
+            color = dotColor,
+            modifier = Modifier.size(10.dp)
+        ) {}
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = text,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1
         )

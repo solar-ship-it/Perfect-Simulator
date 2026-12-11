@@ -261,7 +261,7 @@ class ThdAndDiagramSwitchTest {
                 PropertiesInspectorPanel(
                     uiState = SimulatorUiState(activeProject = project, selectedComponentIds = setOf("v1")),
                     onUpdateComponent = { _, _, _, _, _, _, _ -> },
-                    onUpdateWire = { _, _, _ -> },
+                    onUpdateWire = { _, _, _, _ -> },
                     onRotate = {},
                     onMirror = {},
                     onDuplicate = {},

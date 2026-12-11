@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.calculators.EngineeringCalculatorSpec
 import com.example.domain.calculators.EngineeringCalculators
 import com.example.domain.model.CircuitProject
+import com.example.domain.registry.CircuitTemplates
 import com.example.ui.theme.LocalLabColors
 
 private sealed class CalculatorGridItem(
@@ -72,6 +73,22 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object PcbGerberLab : CalculatorGridItem(
+        id = "pcb_gerber_lab",
+        title = "PCB Netlist & Gerber",
+        category = "System Labs",
+        subtitle = "RS-274X, Drill, KiCad & SPICE fab",
+        isFeatured = true
+    )
+
+    data object MonteCarloLab : CalculatorGridItem(
+        id = "monte_carlo_lab",
+        title = "Monte Carlo Tolerance",
+        category = "System Labs",
+        subtitle = "Yield %, Cpk, σ & sensitivity",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -99,6 +116,8 @@ private fun calculatorIconAndColor(
 ): Pair<ImageVector, Color> = when {
     id == "thd_spectrum_lab" -> Icons.Default.GraphicEq to logicHigh
     id == "bode_plot_lab" -> Icons.Default.Timeline to current
+    id == "pcb_gerber_lab" -> Icons.Default.DeveloperBoard to logicHigh
+    id == "monte_carlo_lab" -> Icons.Default.BarChart to warning
     id == "bess_lab" || id.startsWith("bess") -> Icons.Default.BatteryChargingFull to voltage
     id == "solar_roi_lab" || id.contains("solar") || id == "mppt_sizing" -> Icons.Default.WbSunny to warning
     id == "load_lab" || category == "Cost & Efficiency" -> Icons.AutoMirrored.Filled.ReceiptLong to current
@@ -118,6 +137,7 @@ fun CalculatorsScreen(
     onOpenBessTemplate: (CircuitProject) -> Unit = {},
     onSwitchToConverters: () -> Unit = {},
     activeSimResult: com.example.simulation.SimulationResult? = null,
+    activeProject: CircuitProject = CircuitTemplates.rcLowPassFilter(),
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -131,7 +151,9 @@ fun CalculatorsScreen(
         val labs = listOf(
             CalculatorGridItem.ThdSpectrumLab,
             CalculatorGridItem.BodePlotLab,
+            CalculatorGridItem.PcbGerberLab,
             CalculatorGridItem.BessLab,
+            CalculatorGridItem.MonteCarloLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -300,6 +322,22 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     BodePlotAnalyzerPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.PcbGerberLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    PcbGerberGeneratorPane(
+                        activeProject = activeProject,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.MonteCarloLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    MonteCarloAnalyzerPane(
+                        activeProject = activeProject,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

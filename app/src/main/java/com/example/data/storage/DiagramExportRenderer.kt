@@ -291,7 +291,7 @@ internal object DiagramExportRenderer {
             }
             canvas.drawPath(path, wirePaint)
 
-            val midPt = poly[poly.size / 2]
+            val midPt = WireStyleRegistry.longestSegmentMidpoint(poly) ?: poly[poly.size / 2]
             val mx = midPt.x * gridPx + offsetX
             val my = midPt.y * gridPx + offsetY
 
@@ -301,8 +301,30 @@ internal object DiagramExportRenderer {
                 badgeParts += "N$nodeId:${String.format(Locale.US, "%.1f", nodeV)}V"
             }
             if (badgeParts.isNotEmpty()) {
+                val badgeText = badgeParts.joinToString(" ")
                 netLabelPaint.color = wirePaint.color
-                canvas.drawText(badgeParts.joinToString(" "), mx + gridPx * 0.15f, my - gridPx * 0.18f, netLabelPaint)
+                val tw = netLabelPaint.measureText(badgeText)
+                val th = netLabelPaint.textSize
+                val padX = gridPx * 0.12f
+                val padY = gridPx * 0.08f
+                val tx = mx - tw * 0.5f
+                val ty = my - gridPx * 0.22f
+                val pillRect = RectF(tx - padX, ty - th - padY * 0.4f, tx + tw + padX, ty + padY)
+                val pillBgPaint = Paint().apply {
+                    color = Color.argb(232, Color.red(pal.background), Color.green(pal.background), Color.blue(pal.background))
+                    style = Paint.Style.FILL
+                    isAntiAlias = true
+                }
+                val pillStrokePaint = Paint().apply {
+                    color = wirePaint.color
+                    alpha = 175
+                    style = Paint.Style.STROKE
+                    strokeWidth = (gridPx * 0.03f).coerceIn(0.8f, 1.8f)
+                    isAntiAlias = true
+                }
+                canvas.drawRoundRect(pillRect, 4f, 4f, pillBgPaint)
+                canvas.drawRoundRect(pillRect, 4f, 4f, pillStrokePaint)
+                canvas.drawText(badgeText, tx, ty, netLabelPaint)
             }
         }
 
