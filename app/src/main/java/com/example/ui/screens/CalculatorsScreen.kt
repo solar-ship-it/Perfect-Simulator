@@ -64,6 +64,14 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object BodePlotLab : CalculatorGridItem(
+        id = "bode_plot_lab",
+        title = "Bode Frequency Response",
+        category = "System Labs",
+        subtitle = "Gain (dB), phase (°) & -3 dB cutoff",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -90,6 +98,7 @@ private fun calculatorIconAndColor(
     logicHigh: Color
 ): Pair<ImageVector, Color> = when {
     id == "thd_spectrum_lab" -> Icons.Default.GraphicEq to logicHigh
+    id == "bode_plot_lab" -> Icons.Default.Timeline to current
     id == "bess_lab" || id.startsWith("bess") -> Icons.Default.BatteryChargingFull to voltage
     id == "solar_roi_lab" || id.contains("solar") || id == "mppt_sizing" -> Icons.Default.WbSunny to warning
     id == "load_lab" || category == "Cost & Efficiency" -> Icons.AutoMirrored.Filled.ReceiptLong to current
@@ -121,6 +130,7 @@ fun CalculatorsScreen(
     val allItems = remember {
         val labs = listOf(
             CalculatorGridItem.ThdSpectrumLab,
+            CalculatorGridItem.BodePlotLab,
             CalculatorGridItem.BessLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
@@ -283,6 +293,13 @@ fun CalculatorsScreen(
                 ) {
                     ThdSpectrumAnalyzerPane(
                         activeSimResult = activeSimResult,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BodePlotLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BodePlotAnalyzerPane(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
