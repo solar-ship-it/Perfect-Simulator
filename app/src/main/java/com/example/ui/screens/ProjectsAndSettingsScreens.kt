@@ -384,6 +384,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit = {},
     onSetTheme: (AppThemeMode) -> Unit,
     onSetStandard: (SymbolStandard) -> Unit,
+    onSetCurrency: (com.example.domain.model.AppCurrency) -> Unit = {},
     onSetElectronFlow: (Boolean) -> Unit,
     onSetShowGrid: (Boolean) -> Unit,
     onSetSnapGrid: (Boolean) -> Unit,
@@ -495,6 +496,24 @@ fun SettingsScreen(
                                 selected = settings.symbolStandard == std,
                                 onClick = { onSetStandard(std) },
                                 label = { Text(std.label) }
+                            )
+                        }
+                    }
+                    Text(
+                        "Currency (Solar ROI & Cost Calculators)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.example.domain.model.AppCurrency.entries.forEach { cur ->
+                            FilterChip(
+                                selected = settings.currency == cur,
+                                onClick = { onSetCurrency(cur) },
+                                label = { Text(cur.shortLabel, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("currency_chip_${cur.code.lowercase()}")
                             )
                         }
                     }

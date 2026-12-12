@@ -124,6 +124,8 @@ private fun converterIconAndColor(
 @Composable
 fun ConvertersScreen(
     onSwitchToCalculators: () -> Unit = {},
+    currency: com.example.domain.model.AppCurrency = com.example.domain.model.AppCurrency.BDT,
+    onSetCurrency: (com.example.domain.model.AppCurrency) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -292,6 +294,8 @@ fun ConvertersScreen(
             when (selectedItem) {
                 is ConverterGridItem.FormulaConv -> SingleFormulaCalculatorView(
                     spec = selectedItem.spec,
+                    currency = currency,
+                    onSetCurrency = onSetCurrency,
                     modifier = Modifier.weight(1f)
                 )
                 is ConverterGridItem.WireGauge -> WireGaugeConverterCard(

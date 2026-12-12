@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.calculators.EngineeringCalculatorSpec
+import com.example.domain.model.AppCurrency
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 
@@ -190,17 +192,36 @@ fun EngineeringGridCard(
 @Composable
 fun SingleFormulaCalculatorView(
     spec: EngineeringCalculatorSpec,
+    currency: AppCurrency = AppCurrency.BDT,
+    onSetCurrency: (AppCurrency) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val supportsCurrency = spec.id in setOf("solar_roi", "electricity_cost", "energy_cost_calc")
+    var activeCurrency by remember(spec.id, currency) { mutableStateOf(currency) }
+
     val inputValues = remember(spec.id) {
         mutableStateMapOf<String, String>().apply {
-            spec.inputs.forEach { put(it.key, formatDefaultInput(it.defaultValue)) }
+            spec.inputs.forEach { f ->
+                val initial = when {
+                    supportsCurrency && f.key == "rate" -> formatDefaultInput(currency.defaultTariffPerKwh)
+                    supportsCurrency && f.key == "importRate" -> formatDefaultInput(currency.defaultTariffPerKwh)
+                    supportsCurrency && f.key == "exportRate" -> formatDefaultInput(currency.defaultExportTariffPerKwh)
+                    supportsCurrency && f.key == "installCost" -> formatDefaultInput(10.0 * currency.defaultSolarCostPerKw)
+                    else -> formatDefaultInput(f.defaultValue)
+                }
+                put(f.key, initial)
+            }
         }
     }
 
-    val numericMap = spec.inputs.associate { f ->
-        f.key to (inputValues[f.key]?.toDoubleOrNull() ?: f.defaultValue)
+    val numericMap = buildMap<String, Double> {
+        spec.inputs.forEach { f ->
+            put(f.key, inputValues[f.key]?.toDoubleOrNull() ?: f.defaultValue)
+        }
+        if (supportsCurrency) {
+            put("currencyOrdinal", activeCurrency.ordinal.toDouble())
+        }
     }
     val output = remember(spec.id, numericMap) { spec.compute(numericMap) }
 
@@ -273,18 +294,60 @@ fun SingleFormulaCalculatorView(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
+                if (supportsCurrency) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Currency:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AppCurrency.entries.forEach { cur ->
+                            FilterChip(
+                                selected = activeCurrency == cur,
+                                onClick = {
+                                    activeCurrency = cur
+                                    if (inputValues.containsKey("rate")) {
+                                        inputValues["rate"] = formatDefaultInput(cur.defaultTariffPerKwh)
+                                    }
+                                    if (inputValues.containsKey("importRate")) {
+                                        inputValues["importRate"] = formatDefaultInput(cur.defaultTariffPerKwh)
+                                    }
+                                    if (inputValues.containsKey("exportRate")) {
+                                        inputValues["exportRate"] = formatDefaultInput(cur.defaultExportTariffPerKwh)
+                                    }
+                                    if (inputValues.containsKey("installCost")) {
+                                        val kw = inputValues["systemKw"]?.toDoubleOrNull() ?: 10.0
+                                        inputValues["installCost"] = formatDefaultInput(kw * cur.defaultSolarCostPerKw)
+                                    }
+                                    onSetCurrency(cur)
+                                },
+                                label = { Text(cur.shortLabel, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("formula_currency_${cur.code.lowercase()}")
+                            )
+                        }
+                    }
+                }
                 spec.inputs.chunked(2).forEach { rowFields ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         rowFields.forEach { field ->
+                            val displayUnit = if (supportsCurrency) {
+                                field.unit.replace("৳", activeCurrency.unitSymbol)
+                            } else {
+                                field.unit
+                            }
                             OutlinedTextField(
                                 value = inputValues[field.key] ?: "",
                                 onValueChange = { inputValues[field.key] = it },
                                 label = {
                                     Text(
-                                        "${field.label}${if (field.unit.isNotEmpty()) " (${field.unit})" else ""}",
+                                        "${field.label}${if (displayUnit.isNotEmpty()) " ($displayUnit)" else ""}",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

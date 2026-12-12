@@ -209,7 +209,9 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onExportWaveformCsv = { viewModel.exportAndShare(ExportFormat.CSV) },
                                 onBack = {
                                     if (!navController.popBackStack()) navigateTo("designer")
-                                }
+                                },
+                                simConfig = uiState.simConfig,
+                                onUpdateSimConfig = { cfg -> viewModel.updateSimConfig(cfg) }
                             )
                         }
 
@@ -222,13 +224,17 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 },
                                 onSwitchToConverters = { navigateTo("converters") },
                                 activeSimResult = uiState.simulationResult,
-                                activeProject = uiState.activeProject
+                                activeProject = uiState.activeProject,
+                                currency = settings.currency,
+                                onSetCurrency = { viewModel.setCurrency(it) }
                             )
                         }
 
                         composable("converters") {
                             ConvertersScreen(
-                                onSwitchToCalculators = { navigateTo("calculators") }
+                                onSwitchToCalculators = { navigateTo("calculators") },
+                                currency = settings.currency,
+                                onSetCurrency = { viewModel.setCurrency(it) }
                             )
                         }
 
@@ -277,6 +283,7 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 simConfig = uiState.simConfig,
                                 onSetTheme = { viewModel.setThemeMode(it) },
                                 onSetStandard = { viewModel.setSymbolStandard(it) },
+                                onSetCurrency = { viewModel.setCurrency(it) },
                                 onSetElectronFlow = { viewModel.setElectronFlow(it) },
                                 onSetShowGrid = { viewModel.setShowGrid(it) },
                                 onSetSnapGrid = { viewModel.setSnapToGrid(it) },

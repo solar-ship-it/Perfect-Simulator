@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.calculators.EngineeringCalculatorSpec
 import com.example.domain.calculators.EngineeringCalculators
+import com.example.domain.model.AppCurrency
 import com.example.domain.model.CircuitProject
 import com.example.domain.registry.CircuitTemplates
 import com.example.ui.theme.LocalLabColors
@@ -89,6 +90,46 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object TransformerDesignLab : CalculatorGridItem(
+        id = "transformer_design_lab",
+        title = "Transformer & Coupled Lab",
+        category = "System Labs",
+        subtitle = "Turns ratio, M, k & Z-match",
+        isFeatured = true
+    )
+
+    data object Ipc2221TraceLab : CalculatorGridItem(
+        id = "ipc_2221_trace_lab",
+        title = "PCB Trace Width (IPC-2221)",
+        category = "System Labs",
+        subtitle = "Ampacity, ΔT, R & voltage drop",
+        isFeatured = true
+    )
+
+    data object AnalogFilterLab : CalculatorGridItem(
+        id = "analog_filter_lab",
+        title = "Analog Filter Design",
+        category = "System Labs",
+        subtitle = "Butterworth, Chebyshev & Sallen-Key",
+        isFeatured = true
+    )
+
+    data object ResistorCodeLab : CalculatorGridItem(
+        id = "resistor_code_lab",
+        title = "Resistor Color & SMD",
+        category = "System Labs",
+        subtitle = "4-band, 5-band & EIA-96 SMD",
+        isFeatured = true
+    )
+
+    data object BjtBiasLab : CalculatorGridItem(
+        id = "bjt_bias_lab",
+        title = "BJT Bias & DC Load Line",
+        category = "System Labs",
+        subtitle = "Q-point, divider & saturation",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -118,6 +159,11 @@ private fun calculatorIconAndColor(
     id == "bode_plot_lab" -> Icons.Default.Timeline to current
     id == "pcb_gerber_lab" -> Icons.Default.DeveloperBoard to logicHigh
     id == "monte_carlo_lab" -> Icons.Default.BarChart to warning
+    id == "transformer_design_lab" -> Icons.Default.Transform to primary
+    id == "ipc_2221_trace_lab" -> Icons.Default.Straighten to logicHigh
+    id == "analog_filter_lab" -> Icons.Default.Tune to primary
+    id == "resistor_code_lab" -> Icons.Default.ColorLens to warning
+    id == "bjt_bias_lab" -> Icons.Default.Memory to current
     id == "bess_lab" || id.startsWith("bess") -> Icons.Default.BatteryChargingFull to voltage
     id == "solar_roi_lab" || id.contains("solar") || id == "mppt_sizing" -> Icons.Default.WbSunny to warning
     id == "load_lab" || category == "Cost & Efficiency" -> Icons.AutoMirrored.Filled.ReceiptLong to current
@@ -138,6 +184,8 @@ fun CalculatorsScreen(
     onSwitchToConverters: () -> Unit = {},
     activeSimResult: com.example.simulation.SimulationResult? = null,
     activeProject: CircuitProject = CircuitTemplates.rcLowPassFilter(),
+    currency: AppCurrency = AppCurrency.BDT,
+    onSetCurrency: (AppCurrency) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -154,6 +202,11 @@ fun CalculatorsScreen(
             CalculatorGridItem.PcbGerberLab,
             CalculatorGridItem.BessLab,
             CalculatorGridItem.MonteCarloLab,
+            CalculatorGridItem.TransformerDesignLab,
+            CalculatorGridItem.Ipc2221TraceLab,
+            CalculatorGridItem.AnalogFilterLab,
+            CalculatorGridItem.ResistorCodeLab,
+            CalculatorGridItem.BjtBiasLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -283,7 +336,11 @@ fun CalculatorsScreen(
                             logicHigh = labColors.logicHigh
                         )
                         EngineeringGridCard(
-                            title = item.title,
+                            title = when (item.id) {
+                                "solar_roi_lab" -> "Solar PV ROI (${currency.code})"
+                                "load_lab" -> "Load & Bill Calc (${currency.code})"
+                                else -> item.title
+                            },
                             badge = item.category,
                             subtitle = item.subtitle,
                             icon = icon,
@@ -300,6 +357,8 @@ fun CalculatorsScreen(
             SingleToolHeaderBar(
                 title = when (selectedItem) {
                     is CalculatorGridItem.FormulaSpec -> selectedItem.spec.title
+                    is CalculatorGridItem.SolarRoiLab -> "Solar PV ROI (${currency.code})"
+                    is CalculatorGridItem.LoadLab -> "Load & Bill Calc (${currency.code})"
                     else -> selectedItem.title
                 },
                 subtitle = selectedItem.category,
@@ -341,19 +400,60 @@ fun CalculatorsScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                is CalculatorGridItem.TransformerDesignLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    TransformerDesignPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.Ipc2221TraceLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    Ipc2221TracePane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.AnalogFilterLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    AnalogFilterDesignPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.ResistorCodeLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ResistorCodePane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BjtBiasLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BjtBiasPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 is CalculatorGridItem.BessLab -> BessCalculatorPane(
                     onOpenBessTemplate = onOpenBessTemplate,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.SolarRoiLab -> SolarRoiCalculatorPane(
                     onOpenSolarTemplate = onOpenBessTemplate,
+                    currency = currency,
+                    onSelectCurrency = onSetCurrency,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.LoadLab -> LoadCalculatorPane(
+                    currency = currency,
+                    onSelectCurrency = onSetCurrency,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.FormulaSpec -> SingleFormulaCalculatorView(
                     spec = selectedItem.spec,
+                    currency = currency,
+                    onSetCurrency = onSetCurrency,
                     modifier = Modifier.weight(1f)
                 )
             }

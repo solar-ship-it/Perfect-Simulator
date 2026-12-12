@@ -17,19 +17,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.domain.calculators.*
+import com.example.domain.model.AppCurrency
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 import java.util.UUID
 
 @Composable
-fun LoadCalculatorPane(modifier: Modifier = Modifier) {
+fun LoadCalculatorPane(
+    currency: AppCurrency = AppCurrency.BDT,
+    onSelectCurrency: (AppCurrency) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     val labColors = LocalLabColors.current
 
+    var activeCurrency by remember(currency) { mutableStateOf(currency) }
     var supplySystem by remember { mutableStateOf(SupplySystemType.SINGLE_PHASE_230) }
     var voltageText by remember { mutableStateOf("230") }
     var diversityPercent by remember { mutableStateOf("80") }
     var marginPercent by remember { mutableStateOf("20") }
-    var tariffText by remember { mutableStateOf("8.5") }
+    var tariffText by remember { mutableStateOf(currency.defaultTariffPerKwh.toString()) }
     var showSystemSettings by remember { mutableStateOf(false) }
 
     var lineItems by remember {
@@ -47,7 +53,7 @@ fun LoadCalculatorPane(modifier: Modifier = Modifier) {
             systemVoltage = voltageText.toDoubleOrNull() ?: supplySystem.defaultVoltage,
             diversityPercent = diversityPercent.toDoubleOrNull() ?: 100.0,
             futureMarginPercent = marginPercent.toDoubleOrNull() ?: 0.0,
-            tariffPerKwh = tariffText.toDoubleOrNull() ?: 8.5
+            tariffPerKwh = tariffText.toDoubleOrNull() ?: activeCurrency.defaultTariffPerKwh
         )
     }
 
@@ -132,9 +138,9 @@ fun LoadCalculatorPane(modifier: Modifier = Modifier) {
                         LoadMetricBox(
                             label = "Backup & Energy",
                             value = "${String.format("%.1f", summary.recommendedGeneratorKva)} kVA",
-                            sub = "${String.format("%.1f", summary.dailyEnergyKwh)} kWh/d • ৳${String.format("%,.0f", summary.estimatedMonthlyCost)}/mo",
+                            sub = "${String.format("%.1f", summary.dailyEnergyKwh)} kWh/d • ${activeCurrency.formatAmount(summary.estimatedMonthlyCost)}/mo",
                             color = labColors.traceChannels[2],
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).testTag("load_monthly_cost_box")
                         )
                     }
 
@@ -144,6 +150,30 @@ fun LoadCalculatorPane(modifier: Modifier = Modifier) {
                         fontFamily = JetBrainsMonoFontFamily,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Currency:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AppCurrency.entries.forEach { cur ->
+                            FilterChip(
+                                selected = activeCurrency == cur,
+                                onClick = {
+                                    activeCurrency = cur
+                                    tariffText = cur.defaultTariffPerKwh.toString()
+                                    onSelectCurrency(cur)
+                                },
+                                label = { Text(cur.shortLabel, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("load_currency_${cur.code.lowercase()}")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -196,10 +226,10 @@ fun LoadCalculatorPane(modifier: Modifier = Modifier) {
                             OutlinedTextField(
                                 value = tariffText,
                                 onValueChange = { tariffText = it },
-                                label = { Text("Tariff (৳/kWh BDT)") },
+                                label = { Text("Tariff (${activeCurrency.unitSymbol}/kWh ${activeCurrency.code})") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).testTag("load_tariff_input")
                             )
                         }
                     }

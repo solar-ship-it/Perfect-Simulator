@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.calculators.*
+import com.example.domain.model.AppCurrency
 import com.example.domain.model.CircuitProject
 import com.example.domain.registry.CircuitTemplates
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -28,34 +29,53 @@ import com.example.ui.theme.LocalLabColors
 @Composable
 fun SolarRoiCalculatorPane(
     onOpenSolarTemplate: (CircuitProject) -> Unit = {},
+    currency: AppCurrency = AppCurrency.BDT,
+    onSelectCurrency: (AppCurrency) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
 
+    var activeCurrency by remember(currency) { mutableStateOf(currency) }
     var topology by remember { mutableStateOf(SolarSystemTopology.ON_GRID) }
     var kwText by remember { mutableStateOf("10") }
     var pshText by remember { mutableStateOf("4.8") }
     var prText by remember { mutableStateOf("80") }
-    var costText by remember { mutableStateOf("850000") }
-    var importRateText by remember { mutableStateOf("8.5") }
-    var exportRateText by remember { mutableStateOf("6.0") }
+    var costText by remember { mutableStateOf((10.0 * currency.defaultSolarCostPerKw).toInt().toString()) }
+    var importRateText by remember { mutableStateOf(currency.defaultTariffPerKwh.toString()) }
+    var exportRateText by remember { mutableStateOf(currency.defaultExportTariffPerKwh.toString()) }
     var selfConsumeText by remember { mutableStateOf("45") }
     var degradationText by remember { mutableStateOf("0.5") }
-    var omText by remember { mutableStateOf("10000") }
+    var omText by remember { mutableStateOf(currency.defaultAnnualOmCost.toInt().toString()) }
     var yearsText by remember { mutableStateOf("25") }
+
+    fun applyCurrencyDefaults(newCurrency: AppCurrency) {
+        val kw = kwText.toDoubleOrNull() ?: 10.0
+        val topoFactor = topology.defaultCostPerKw / SolarSystemTopology.ON_GRID.defaultCostPerKw
+        activeCurrency = newCurrency
+        costText = (kw * newCurrency.defaultSolarCostPerKw * topoFactor).toInt().toString()
+        importRateText = newCurrency.defaultTariffPerKwh.toString()
+        exportRateText = if (topology.defaultExportEnabled) newCurrency.defaultExportTariffPerKwh.toString() else "0"
+        omText = ((kw / 10.0) * newCurrency.defaultAnnualOmCost).toInt().coerceAtLeast(10).toString()
+        onSelectCurrency(newCurrency)
+    }
 
     fun applyPreset(preset: SolarRoiPreset) {
         val p = preset.input
+        val capexScale = activeCurrency.defaultSolarCostPerKw / AppCurrency.BDT.defaultSolarCostPerKw
+        val tariffScale = activeCurrency.defaultTariffPerKwh / AppCurrency.BDT.defaultTariffPerKwh
+        val omScale = activeCurrency.defaultAnnualOmCost / AppCurrency.BDT.defaultAnnualOmCost
         topology = p.topology
         kwText = p.systemKw.toInt().toString()
         pshText = p.peakSunHours.toString()
         prText = p.performanceRatioPct.toInt().toString()
-        costText = p.totalInstallCost.toInt().toString()
-        importRateText = p.importTariffPerKwh.toString()
-        exportRateText = p.exportTariffPerKwh.toString()
+        costText = (p.totalInstallCost * capexScale).toInt().toString()
+        importRateText = String.format(java.util.Locale.US, "%.2f", p.importTariffPerKwh * tariffScale).trimEnd('0').trimEnd('.')
+        exportRateText = if (p.exportTariffPerKwh > 0.0) {
+            String.format(java.util.Locale.US, "%.2f", p.exportTariffPerKwh * tariffScale).trimEnd('0').trimEnd('.')
+        } else "0"
         selfConsumeText = p.selfConsumePct.toInt().toString()
         degradationText = p.annualDegradationPct.toString()
-        omText = p.annualOmCost.toInt().toString()
+        omText = (p.annualOmCost * omScale).toInt().toString()
         yearsText = p.lifespanYears.toString()
     }
 
@@ -69,11 +89,11 @@ fun SolarRoiCalculatorPane(
             peakSunHours = pshText.toDoubleOrNull() ?: 4.8,
             performanceRatioPct = prText.toDoubleOrNull() ?: 80.0,
             totalInstallCost = costText.toDoubleOrNull() ?: 850000.0,
-            importTariffPerKwh = importRateText.toDoubleOrNull() ?: 8.5,
-            exportTariffPerKwh = exportRateText.toDoubleOrNull() ?: 6.0,
+            importTariffPerKwh = importRateText.toDoubleOrNull() ?: activeCurrency.defaultTariffPerKwh,
+            exportTariffPerKwh = exportRateText.toDoubleOrNull() ?: activeCurrency.defaultExportTariffPerKwh,
             selfConsumePct = selfConsumeText.toDoubleOrNull() ?: 45.0,
             annualDegradationPct = degradationText.toDoubleOrNull() ?: 0.5,
-            annualOmCost = omText.toDoubleOrNull() ?: 10000.0,
+            annualOmCost = omText.toDoubleOrNull() ?: activeCurrency.defaultAnnualOmCost,
             lifespanYears = (yearsText.toIntOrNull() ?: 25).coerceIn(1, 40)
         )
     }
@@ -102,6 +122,22 @@ fun SolarRoiCalculatorPane(
 
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Currency:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AppCurrency.entries.forEach { cur ->
+                            FilterChip(
+                                selected = activeCurrency == cur,
+                                onClick = { applyCurrencyDefaults(cur) },
+                                label = { Text(cur.shortLabel, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("solar_currency_${cur.code.lowercase()}")
+                            )
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         SolarRoiCalculatorEngine.presets.forEach { preset ->
@@ -125,8 +161,10 @@ fun SolarRoiCalculatorPane(
                                 onClick = {
                                     topology = topo
                                     val kw = kwText.toDoubleOrNull() ?: 10.0
-                                    costText = (kw * topo.defaultCostPerKw).toInt().toString()
+                                    val topoFactor = topo.defaultCostPerKw / SolarSystemTopology.ON_GRID.defaultCostPerKw
+                                    costText = (kw * activeCurrency.defaultSolarCostPerKw * topoFactor).toInt().toString()
                                     selfConsumeText = topo.defaultSelfConsumePct.toInt().toString()
+                                    if (!topo.defaultExportEnabled) exportRateText = "0"
                                 },
                                 label = { Text(topo.label, maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("solar_topo_${topo.name.lowercase()}")
@@ -145,9 +183,9 @@ fun SolarRoiCalculatorPane(
                         SolarKpiCard(
                             label = "${input.lifespanYears}-Yr ROI & Profit",
                             value = "${String.format("%.0f", result.roiPercent)}%",
-                            sub = "Net +৳${String.format("%,.0f", result.lifetimeNetProfit)}",
+                            sub = "Net ${activeCurrency.formatSigned(result.lifetimeNetProfit)}",
                             color = labColors.currentFlow,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).testTag("solar_roi_profit_card")
                         )
                     }
 
@@ -155,13 +193,13 @@ fun SolarRoiCalculatorPane(
                         SolarKpiCard(
                             label = "Year-1 Generation",
                             value = "${String.format("%,.0f", result.year1GenerationKwh)} kWh",
-                            sub = "${String.format("%.1f", result.dailyAvgGenerationKwh)} kWh/d • ৳${String.format("%,.0f", result.monthlyAvgSavings)}/mo",
+                            sub = "${String.format("%.1f", result.dailyAvgGenerationKwh)} kWh/d • ${activeCurrency.formatAmount(result.monthlyAvgSavings)}/mo",
                             color = Color(0xFFFACC15),
                             modifier = Modifier.weight(1f)
                         )
                         SolarKpiCard(
                             label = "LCOE & CO₂ Offset",
-                            value = "৳${String.format("%.2f", result.lcoePerKwh)}/kWh",
+                            value = activeCurrency.formatPerKwh(result.lcoePerKwh),
                             sub = "${String.format("%.1f", result.co2OffsetTonsYear)} t CO₂/yr",
                             color = labColors.traceChannels[2],
                             modifier = Modifier.weight(1f)
@@ -216,19 +254,19 @@ fun SolarRoiCalculatorPane(
                     Text("System & Tariff Parameters", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SolarNumField("Solar Array (kWp)", kwText, { kwText = it }, Modifier.weight(1f).testTag("solar_kw_input"))
-                        SolarNumField("System Cost (৳ BDT)", costText, { costText = it }, Modifier.weight(1f).testTag("solar_cost_input"))
+                        SolarNumField("System Cost (${activeCurrency.shortLabel})", costText, { costText = it }, Modifier.weight(1f).testTag("solar_cost_input"))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SolarNumField("Peak Sun (h/day)", pshText, { pshText = it }, Modifier.weight(1f))
                         SolarNumField("Perf. Ratio (%)", prText, { prText = it }, Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SolarNumField("Grid Import (৳/kWh)", importRateText, { importRateText = it }, Modifier.weight(1f))
-                        SolarNumField("Net Export (৳/kWh)", exportRateText, { exportRateText = it }, Modifier.weight(1f))
+                        SolarNumField("Grid Import (${activeCurrency.unitSymbol}/kWh)", importRateText, { importRateText = it }, Modifier.weight(1f))
+                        SolarNumField("Net Export (${activeCurrency.unitSymbol}/kWh)", exportRateText, { exportRateText = it }, Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SolarNumField("Self-Use (%)", selfConsumeText, { selfConsumeText = it }, Modifier.weight(1f))
-                        SolarNumField("Annual O&M (৳/yr)", omText, { omText = it }, Modifier.weight(1f))
+                        SolarNumField("Annual O&M (${activeCurrency.unitSymbol}/yr)", omText, { omText = it }, Modifier.weight(1f))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SolarNumField("Degradation (%/yr)", degradationText, { degradationText = it }, Modifier.weight(1f))
@@ -260,14 +298,14 @@ fun SolarRoiCalculatorPane(
                     Column(Modifier.weight(1f)) {
                         Text("Year ${row.year}", fontWeight = FontWeight.Bold)
                         Text(
-                            "${String.format("%,.0f", row.generationKwh)} kWh • Save ৳${String.format("%,.0f", row.netSavings)}/yr",
+                            "${String.format("%,.0f", row.generationKwh)} kWh • Save ${activeCurrency.formatAmount(row.netSavings)}/yr",
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = JetBrainsMonoFontFamily,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        "${if (positive) "+" else "-"}৳${String.format("%,.0f", kotlin.math.abs(row.cumulativeCashFlow))}",
+                        activeCurrency.formatSigned(row.cumulativeCashFlow),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         color = if (positive) labColors.voltagePositive else MaterialTheme.colorScheme.error

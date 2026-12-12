@@ -262,26 +262,88 @@ object CircuitSimulationEngine {
         val fMin = config.acStartHz.coerceAtLeast(0.1)
         val fMax = config.acStopHz.coerceAtLeast(fMin * 2.0)
         val decades = log10(fMax / fMin)
-        val totalPts = (decades * config.acPointsPerDecade).roundToInt().coerceIn(12, 160)
+        val totalPts = (decades * config.acPointsPerDecade).roundToInt().coerceIn(16, 240)
 
-        val acSources = comps.filter {
-            it.typeId in setOf("ac_voltage", "sine_source", "function_generator", "grid_connection", "oscillator", "dc_voltage") &&
+        val acSourceTypes = setOf(
+            "ac_voltage", "sine_source", "function_generator", "grid_connection",
+            "oscillator", "crystal_osc", "alternator"
+        )
+        val dcFallbackTypes = setOf("dc_voltage", "programmable_source", "battery")
+
+        val enabledVoltageSources = comps.filter {
+            (it.typeId in acSourceTypes || it.typeId in dcFallbackTypes) &&
                 DiagramSwitchHelper.isSourceEnabled(it)
         }
+        val vSources = enabledVoltageSources.filter { src ->
+            src.typeId in acSourceTypes || enabledVoltageSources.none { it.typeId in acSourceTypes }
+        }
+        val iSources = comps.filter { it.typeId == "current_source" && DiagramSwitchHelper.isSourceEnabled(it) }
+
+        if (vSources.isEmpty() && iSources.isEmpty()) {
+            return failedResult(
+                SimulationMode.AC_FREQUENCY,
+                netlist,
+                startMs,
+                logs + "AC Bode Sweep requires an enabled AC/Sine/Function Generator or DC excitation source."
+            )
+        }
+
+        // Solve DC Operating Point first whenever nonlinear semiconductors exist so small-signal gm/rpi/rd match bias
+        val hasNonlinearDevices = comps.any {
+            it.typeId in setOf(
+                "bjt_npn", "bjt_pnp", "mosfet_n", "mosfet_p", "igbt",
+                "pn_diode", "schottky_diode", "led", "power_diode", "zener_diode", "tvs_diode", "bridge_rectifier_ic"
+            )
+        }
+        val dcNodeVoltages: Map<Int, Double> = if (hasNonlinearDevices) {
+            val dcSol = solveMnaStep(
+                comps = comps,
+                netlist = netlist,
+                t = 0.0,
+                dt = 1e-3,
+                isTransient = false,
+                history = TransientHistory(),
+                config = config,
+                logs = mutableListOf()
+            )
+            if (dcSol != null) {
+                logs.add("Linearized ${comps.count { it.typeId.startsWith("bjt") || it.typeId.startsWith("mosfet") || it.typeId.contains("diode") || it.typeId == "led" }} nonlinear devices around DC operating point.")
+                dcSol.nodeVoltages
+            } else emptyMap()
+        } else emptyMap()
+
+        // Extra constraint rows: dependent voltage sources (opamps, buffers) + ideal/linearized 1-ph transformers
+        val opampComps = comps.filter {
+            it.typeId in setOf("opamp", "diff_amp", "instrumentation_amp", "comparator", "voltage_follower")
+        }
+        val xfmrComps = comps.filter { it.typeId in setOf("transformer", "xfmr_1ph", "pt_sensor") }
+
+        val refSource = vSources.firstOrNull()
+        val refAmp = when {
+            refSource != null -> acSourceAmplitude(refSource)
+            iSources.isNotEmpty() -> iSources.first().getParam("current", 1.0).coerceAtLeast(1e-3)
+            else -> 1.0
+        }
+        val refPhaseDeg = refSource?.getParam("phaseDeg", 0.0) ?: 0.0
+
         val acPoints = mutableListOf<AcFrequencyPoint>()
+        val prevUnwrappedPhase = mutableMapOf<Int, Double>()
 
         for (k in 0..totalPts) {
             val freq = fMin * 10.0.pow(decades * k / totalPts)
             val omega = 2.0 * PI * freq
-            val vSources = acSources.filter {
-                it.typeId != "dc_voltage" || acSources.none { s -> s.typeId != "dc_voltage" }
-            }
-            val m = vSources.size
-            val dim = n + m
+            val mV = vSources.size
+            val mOp = opampComps.size
+            val mXf = xfmrComps.size
+            val dim = n + mV + mOp + mXf
+            if (dim == 0) break
+
             val mat = Array(dim) { Array(dim) { Complex(0.0, 0.0) } }
             val rhs = Array(dim) { Complex(0.0, 0.0) }
 
-            for (i in 0 until n) mat[i][i] = Complex(1e-9, 0.0) // Gmin
+            for (i in 0 until n) mat[i][i] = Complex(1e-9, 0.0) // Gmin stabilization
+
+            fun dcV(node: Int): Double = dcNodeVoltages[node] ?: 0.0
 
             comps.forEach { c ->
                 val pins = netlist.componentPins[c.instanceId] ?: return@forEach
@@ -290,18 +352,45 @@ object CircuitSimulationEngine {
                     "switch_spst", "isolator", "mcb", "mccb", "acb", "vcb", "rccb", "rcbo", "elcb",
                     "fuse_switch", "motor_starter_dol", "star_delta_starter", "thermal_overload_relay",
                     "overcurrent_relay", "earth_fault_relay", "diff_relay", "uv_ov_relay", "motor_prot_relay",
-                    "dist_board", "switchgear", "bbt_tapoff", "bbt_end_feed" -> {
+                    "dist_board", "switchgear", "bbt_tapoff", "bbt_end_feed", "bms" -> {
                         val r = when (c.typeId) {
                             "var_resistor" -> c.getParam("maxResistance", 10000.0) * (c.getParam("wiperPos", 50.0) / 100.0)
+                            "thermistor" -> {
+                                val r25 = c.getParam("r25", 10000.0)
+                                val beta = c.getParam("beta", 3950.0)
+                                val tK = c.getParam("tempC", 25.0) + 273.15
+                                r25 * exp(beta * (1.0 / tK - 1.0 / 298.15))
+                            }
+                            "ldr" -> (400000.0 / c.getParam("lux", 500.0).coerceAtLeast(0.1)).coerceIn(50.0, c.getParam("darkR", 1e6))
                             "switch_spst", "isolator", "circuit_breaker", "mcb", "mccb", "acb", "vcb",
                             "rccb", "rcbo", "elcb", "fuse_switch", "motor_starter_dol", "star_delta_starter",
                             "thermal_overload_relay", "overcurrent_relay", "earth_fault_relay", "diff_relay",
                             "uv_ov_relay", "motor_prot_relay", "dist_board", "switchgear", "bbt_tapoff" ->
                                 if (c.getParam("closed", 1.0) >= 0.5) c.getParam("ron", 0.008) else 1e8
                             "bbt_end_feed" -> c.getParam("ron", 0.002)
+                            "bms" -> 0.01
                             else -> c.getParam("resistance", 1000.0)
                         }.coerceAtLeast(1e-4)
                         stampAdmittanceComplex(mat, pins["p1"] ?: 0, pins["p2"] ?: 0, Complex(1.0 / r, 0.0))
+                    }
+                    "potentiometer" -> {
+                        val rTot = c.getParam("resistance", 10000.0).coerceAtLeast(1.0)
+                        val ratio = (c.getParam("wiperPos", 50.0) / 100.0).coerceIn(0.01, 0.99)
+                        val r1 = (rTot * ratio).coerceAtLeast(0.01)
+                        val r2 = (rTot * (1.0 - ratio)).coerceAtLeast(0.01)
+                        val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0; val w = pins["wiper"] ?: 0
+                        stampAdmittanceComplex(mat, p1, w, Complex(1.0 / r1, 0.0))
+                        stampAdmittanceComplex(mat, w, p2, Complex(1.0 / r2, 0.0))
+                    }
+                    "busbar" -> {
+                        stampAdmittanceComplex(mat, pins["b1"] ?: 0, pins["b2"] ?: 0, Complex(1000.0, 0.0))
+                        stampAdmittanceComplex(mat, pins["b2"] ?: 0, pins["b3"] ?: 0, Complex(1000.0, 0.0))
+                    }
+                    "push_button" -> {
+                        val pressed = c.getParam("pressed", 0.0) >= 0.5
+                        val nc = c.getParam("normallyClosed", 0.0) >= 0.5
+                        val closed = if (nc) !pressed else pressed
+                        stampAdmittanceComplex(mat, pins["p1"] ?: 0, pins["p2"] ?: 0, Complex(if (closed) 100.0 else 1e-8, 0.0))
                     }
                     "switch_spdt", "ats_changeover" -> {
                         val com = pins["com"] ?: 0; val n1 = pins["n1"] ?: 0; val n2 = pins["n2"] ?: 0
@@ -330,28 +419,121 @@ object CircuitSimulationEngine {
                     }
                     "capacitor", "polarized_capacitor", "var_capacitor" -> {
                         val cap = c.getParam("capacitance", 100e-6).coerceAtLeast(1e-12)
-                        val esr = c.getParam("esr", 0.05)
-                        val z = Complex(esr, -1.0 / (omega * cap))
-                        stampAdmittanceComplex(mat, pins["p1"] ?: pins["pos"] ?: 0, pins["p2"] ?: pins["neg"] ?: 0, Complex(1.0, 0.0) / z)
+                        val esr = c.getParam("esr", 0.05).coerceAtLeast(0.0)
+                        val leakR = c.getParam("leakageR", 1e8).coerceAtLeast(1e3)
+                        val p1 = pins["p1"] ?: pins["pos"] ?: 0
+                        val p2 = pins["p2"] ?: pins["neg"] ?: 0
+                        val zSeries = Complex(esr, -1.0 / (omega * cap))
+                        val yCap = (Complex(1.0, 0.0) / zSeries) + Complex(1.0 / leakR, 0.0)
+                        stampAdmittanceComplex(mat, p1, p2, yCap)
                     }
                     "inductor", "var_inductor" -> {
                         val l = c.getParam("inductance", 10e-3).coerceAtLeast(1e-9)
-                        val dcr = c.getParam("dcr", 0.2)
+                        val dcr = c.getParam("dcr", 0.2).coerceAtLeast(1e-4)
                         val z = Complex(dcr, omega * l)
                         stampAdmittanceComplex(mat, pins["p1"] ?: 0, pins["p2"] ?: 0, Complex(1.0, 0.0) / z)
                     }
-                    "pn_diode", "schottky_diode", "led", "zener_diode" -> {
-                        stampAdmittanceComplex(mat, pins["anode"] ?: 0, pins["cathode"] ?: 0, Complex(1.0 / 50.0, 0.0))
+                    "mutual_inductor" -> {
+                        val l1 = c.getParam("l1", 10e-3).coerceAtLeast(1e-8)
+                        val l2 = c.getParam("l2", 10e-3).coerceAtLeast(1e-8)
+                        val coupling = c.getParam("couplingK", 0.98).coerceIn(0.0, 0.9999)
+                        val mMutual = coupling * sqrt(l1 * l2)
+                        val rW = 0.2
+                        val z11 = Complex(rW, omega * l1)
+                        val z22 = Complex(rW, omega * l2)
+                        val z12 = Complex(0.0, omega * mMutual)
+                        val det = (z11 * z22) - (z12 * z12)
+                        if (det.abs() > 1e-18) {
+                            val y11 = z22 / det
+                            val y22 = z11 / det
+                            val y12 = (z12 * Complex(-1.0, 0.0)) / det
+                            val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0
+                            val s1 = pins["s1"] ?: 0; val s2 = pins["s2"] ?: 0
+                            stampAdmittanceComplex(mat, p1, p2, y11)
+                            stampAdmittanceComplex(mat, s1, s2, y22)
+                            stampComplexVccs(mat, p1, p2, s1, s2, y12)
+                            stampComplexVccs(mat, s1, s2, p1, p2, y12)
+                        }
                     }
-                    "ammeter_dc", "ammeter_ac", "wattmeter", "energy_meter", "clamp_meter" -> {
+                    "autotransformer" -> {
+                        val inPin = pins["in"] ?: 0; val tapPin = pins["tap"] ?: 0; val comPin = pins["com"] ?: 0
+                        val tapFrac = (c.getParam("tapRatio", 50.0) / 100.0).coerceIn(0.05, 1.2)
+                        val rW = 0.5
+                        stampAdmittanceComplex(mat, inPin, comPin, Complex(1.0 / (rW * 20.0), -1.0 / (omega * 0.5).coerceAtLeast(1.0)))
+                        val gOut = 1.0 / rW
+                        stampAdmittanceComplex(mat, tapPin, comPin, Complex(gOut, 0.0))
+                        stampComplexVccs(mat, tapPin, comPin, inPin, comPin, Complex(-tapFrac * gOut, 0.0))
+                    }
+                    "pn_diode", "schottky_diode", "led", "power_diode", "zener_diode", "tvs_diode" -> {
+                        val anode = pins["anode"] ?: 0; val cathode = pins["cathode"] ?: 0
+                        val vd = dcV(anode) - dcV(cathode)
+                        val vf = c.getParam("vf", 0.7)
+                        val ron = c.getParam("ron", 0.25).coerceAtLeast(0.05)
+                        val rd = when (c.typeId) {
+                            "zener_diode", "tvs_diode" -> {
+                                val vz = c.getParam("vz", 5.1)
+                                val rz = c.getParam("rz", 2.0).coerceAtLeast(0.1)
+                                if (vd >= vf * 0.9 || vd <= -vz * 0.95) rz else 1e7
+                            }
+                            else -> if (vd >= vf * 0.85) (ron + 1.0).coerceIn(0.25, 25.0) else 1e7
+                        }
+                        stampAdmittanceComplex(mat, anode, cathode, Complex(1.0 / rd, omega * 5e-12))
+                    }
+                    "bjt_npn", "bjt_pnp" -> {
+                        val base = pins["b_g"] ?: 0; val col = pins["c_d"] ?: 0; val emit = pins["e_s"] ?: 0
+                        val vbeOn = c.getParam("vbeOn", 0.7)
+                        val beta = c.getParam("beta", 150.0).coerceIn(10.0, 1000.0)
+                        val vJunction = if (c.typeId == "bjt_npn") dcV(base) - dcV(emit) else dcV(emit) - dcV(base)
+                        val ib = ((vJunction - vbeOn) / 50.0).coerceAtLeast(0.0)
+                        val ic = (beta * ib).coerceAtLeast(0.0)
+                        if (vJunction >= vbeOn * 0.85 && ic > 1e-6) {
+                            val gm = (ic / 0.02585).coerceIn(1e-3, 10.0)
+                            val rPi = (beta / gm).coerceIn(50.0, 1e6)
+                            val rO = (100.0 / ic).coerceIn(1000.0, 1e6)
+                            stampAdmittanceComplex(mat, base, emit, Complex(1.0 / rPi, omega * 10e-12))
+                            stampAdmittanceComplex(mat, col, emit, Complex(1.0 / rO, 0.0))
+                            stampAdmittanceComplex(mat, base, col, Complex(0.0, omega * 2e-12))
+                            stampComplexVccs(mat, col, emit, base, emit, Complex(gm, 0.0))
+                        } else {
+                            stampAdmittanceComplex(mat, base, emit, Complex(1e-7, omega * 2e-12))
+                            stampAdmittanceComplex(mat, col, emit, Complex(1e-7, 0.0))
+                        }
+                    }
+                    "mosfet_n", "mosfet_p", "igbt" -> {
+                        val gate = pins["b_g"] ?: 0; val drain = pins["c_d"] ?: 0; val src = pins["e_s"] ?: 0
+                        val vth = c.getParam("vth", 3.0)
+                        val rdsOn = c.getParam("rdsOn", c.getParam("vceSat", 0.05)).coerceAtLeast(0.005)
+                        val cgs = c.getParam("cgs", 1.5e-9).coerceAtLeast(1e-12)
+                        val vCtrl = if (c.typeId == "mosfet_p") dcV(src) - dcV(gate) else dcV(gate) - dcV(src)
+                        stampAdmittanceComplex(mat, gate, src, Complex(1e-9, omega * cgs))
+                        if (vCtrl >= vth * 0.9) {
+                            val gm = (0.5 / rdsOn).coerceIn(0.05, 10.0)
+                            val rO = (rdsOn * 20.0).coerceIn(5.0, 1e4)
+                            stampAdmittanceComplex(mat, drain, src, Complex(1.0 / rO, 0.0))
+                            stampComplexVccs(mat, drain, src, gate, src, Complex(gm, 0.0))
+                        } else {
+                            stampAdmittanceComplex(mat, drain, src, Complex(1e-7, 0.0))
+                        }
+                    }
+                    "current_source" -> {
+                        if (DiagramSwitchHelper.isSourceEnabled(c)) {
+                            val p = pins["pos"] ?: 0; val ng = pins["neg"] ?: 0
+                            val amp = c.getParam("current", 1.0)
+                            if (p > 0) rhs[p - 1] = rhs[p - 1] + Complex(amp, 0.0)
+                            if (ng > 0) rhs[ng - 1] = rhs[ng - 1] - Complex(amp, 0.0)
+                        }
+                    }
+                    "ammeter_dc", "ammeter_ac", "wattmeter", "energy_meter", "pf_meter", "clamp_meter", "bidirectional_meter" -> {
                         stampAdmittanceComplex(mat, pins["p1"] ?: pins["in"] ?: 0, pins["p2"] ?: pins["out"] ?: 0, Complex(1000.0, 0.0))
                     }
-                    "dmm", "voltmeter_analog", "voltmeter_digital" -> {
-                        stampAdmittanceComplex(mat, pins["p1"] ?: 0, pins["p2"] ?: 0, Complex(1e-7, 0.0))
+                    "dmm", "voltmeter_analog", "voltmeter_digital", "freq_meter", "lcr_meter",
+                    "oscilloscope_2ch", "oscilloscope_4ch", "spectrum_analyzer" -> {
+                        stampAdmittanceComplex(mat, pins["p1"] ?: pins["ch1"] ?: 0, pins["p2"] ?: pins["gnd"] ?: 0, Complex(1e-7, 0.0))
                     }
                 }
             }
 
+            // Stamp independent AC excitation voltage sources
             vSources.forEachIndexed { idx, src ->
                 val pins = netlist.componentPins[src.instanceId] ?: emptyMap()
                 val np = pins["pos"] ?: pins["out"] ?: 0
@@ -359,27 +541,101 @@ object CircuitSimulationEngine {
                 val row = n + idx
                 if (np > 0) { mat[np - 1][row] = Complex(1.0, 0.0); mat[row][np - 1] = Complex(1.0, 0.0) }
                 if (nn > 0) { mat[nn - 1][row] = Complex(-1.0, 0.0); mat[row][nn - 1] = Complex(-1.0, 0.0) }
-                val amp = src.getParam("amplitude", src.getParam("voltage", 1.0)).coerceAtLeast(1e-3)
+                val amp = acSourceAmplitude(src)
                 val ph = src.getParam("phaseDeg", 0.0) * PI / 180.0
                 rhs[row] = Complex(amp * cos(ph), amp * sin(ph))
+            }
+
+            // Stamp active op-amps / instrumentation / differential amplifiers / voltage followers as 1-pole complex VCVS
+            opampComps.forEachIndexed { idx, c ->
+                val pins = netlist.componentPins[c.instanceId] ?: emptyMap()
+                val row = n + mV + idx
+                if (c.typeId == "voltage_follower") {
+                    val inPin = pins["a"] ?: pins["vp"] ?: 0
+                    val outPin = pins["y"] ?: pins["out"] ?: 0
+                    val gainComplex = Complex(1.0, 0.0) / Complex(1.0, freq / 5e6)
+                    stampAdmittanceComplex(mat, inPin, 0, Complex(1e-9, 0.0))
+                    if (outPin > 0) {
+                        mat[outPin - 1][row] = mat[outPin - 1][row] + Complex(1.0, 0.0)
+                        mat[row][outPin - 1] = mat[row][outPin - 1] + Complex(1.0, 0.0)
+                    }
+                    if (inPin > 0) {
+                        mat[row][inPin - 1] = mat[row][inPin - 1] - gainComplex
+                    }
+                    mat[row][row] = Complex(-1.0, 0.0) // 1 Ω open-loop Zout
+                } else {
+                    val vp = pins["vp"] ?: 0; val vn = pins["vn"] ?: 0; val outPin = pins["out"] ?: 0
+                    stampAdmittanceComplex(mat, vp, vn, Complex(1e-7, 0.0)) // 10 MΩ differential input impedance
+                    val a0 = when (c.typeId) {
+                        "opamp" -> c.getParam("aol", 1e5).coerceAtLeast(10.0)
+                        "comparator" -> 1000.0
+                        else -> c.getParam("gain", if (c.typeId == "diff_amp") 10.0 else 100.0).coerceAtLeast(0.1)
+                    }
+                    val gbwHz = if (c.typeId == "opamp") {
+                        c.getParam("gbwMHz", 3.0).coerceAtLeast(0.05) * 1e6
+                    } else {
+                        (a0 * 5e5).coerceAtLeast(2e6)
+                    }
+                    val fp1 = (gbwHz / a0).coerceAtLeast(1.0)
+                    val aComplex = Complex(a0, 0.0) / Complex(1.0, freq / fp1)
+                    if (outPin > 0) {
+                        mat[outPin - 1][row] = mat[outPin - 1][row] + Complex(1.0, 0.0)
+                        mat[row][outPin - 1] = mat[row][outPin - 1] + Complex(1.0, 0.0)
+                    }
+                    if (vp > 0) mat[row][vp - 1] = mat[row][vp - 1] - aComplex
+                    if (vn > 0) mat[row][vn - 1] = mat[row][vn - 1] + aComplex
+                    mat[row][row] = Complex(-1.0, 0.0) // 1 Ω open-loop Zout
+                }
+            }
+
+            // Stamp coupled 2-winding single-phase transformers & PTs
+            xfmrComps.forEachIndexed { idx, c ->
+                val pins = netlist.componentPins[c.instanceId] ?: emptyMap()
+                val p1 = pins["p1"] ?: 0; val p2 = pins["p2"] ?: 0
+                val s1 = pins["s1"] ?: 0; val s2 = pins["s2"] ?: 0
+                val row = n + mV + mOp + idx
+                val vp = c.getParam("primaryV", if (c.typeId == "pt_sensor") 11000.0 else 230.0).coerceAtLeast(0.1)
+                val vs = c.getParam("secondaryV", if (c.typeId == "pt_sensor") 110.0 else 24.0).coerceAtLeast(0.1)
+                val ratio = vs / vp
+                val rW = c.getParam("windingR", 0.5).coerceAtLeast(0.02)
+                val lMag = (c.getParam("lMag", 2.0)).coerceAtLeast(0.05)
+                stampAdmittanceComplex(mat, p1, p2, Complex(1.0 / (rW * 200.0), -1.0 / (omega * lMag)))
+                if (s1 > 0) { mat[s1 - 1][row] = mat[s1 - 1][row] + Complex(1.0, 0.0); mat[row][s1 - 1] = mat[row][s1 - 1] + Complex(1.0, 0.0) }
+                if (s2 > 0) { mat[s2 - 1][row] = mat[s2 - 1][row] - Complex(1.0, 0.0); mat[row][s2 - 1] = mat[row][s2 - 1] - Complex(1.0, 0.0) }
+                if (p1 > 0) { mat[p1 - 1][row] = mat[p1 - 1][row] - Complex(ratio, 0.0); mat[row][p1 - 1] = mat[row][p1 - 1] - Complex(ratio, 0.0) }
+                if (p2 > 0) { mat[p2 - 1][row] = mat[p2 - 1][row] + Complex(ratio, 0.0); mat[row][p2 - 1] = mat[row][p2 - 1] + Complex(ratio, 0.0) }
+                mat[row][row] = Complex(-rW, -omega * 1e-5)
             }
 
             val sol = LinearAlgebra.solveComplex(mat, rhs) ?: continue
             val magMap = mutableMapOf<Int, Double>(0 to 0.0)
             val dbMap = mutableMapOf<Int, Double>(0 to -120.0)
             val phMap = mutableMapOf<Int, Double>(0 to 0.0)
-            val refAmp = vSources.firstOrNull()?.getParam("amplitude", 1.0)?.coerceAtLeast(1e-3) ?: 1.0
             for (node in 1..n) {
                 val cVal = sol[node - 1]
                 val mAbs = cVal.abs()
                 magMap[node] = mAbs
                 dbMap[node] = 20.0 * log10((mAbs / refAmp).coerceAtLeast(1e-6))
-                phMap[node] = cVal.phaseDeg()
+                var deg = if (mAbs < 1e-12) 0.0 else (cVal.phaseDeg() - refPhaseDeg)
+                while (deg > 180.0) deg -= 360.0
+                while (deg <= -180.0) deg += 360.0
+                val prev = prevUnwrappedPhase[node]
+                if (prev != null) {
+                    while (deg - prev > 180.0) deg -= 360.0
+                    while (deg - prev < -180.0) deg += 360.0
+                }
+                prevUnwrappedPhase[node] = deg
+                phMap[node] = deg
             }
             acPoints.add(AcFrequencyPoint(freq, dbMap, phMap, magMap))
         }
 
         val lastV = acPoints.lastOrNull()?.nodeVoltagesMag ?: mapOf(0 to 0.0)
+        if (acPoints.isNotEmpty()) {
+            logs.add(
+                "Solved ${acPoints.size} log-spaced AC points (${DomainSimulators.formatEng(acPoints.first().frequencyHz, "Hz")} .. ${DomainSimulators.formatEng(acPoints.last().frequencyHz, "Hz")})."
+            )
+        }
         return SimulationResult(
             mode = SimulationMode.AC_FREQUENCY,
             converged = acPoints.isNotEmpty(),
@@ -393,6 +649,31 @@ object CircuitSimulationEngine {
             drcIssues = netlist.drcIssues,
             solverLogs = logs
         )
+    }
+
+    private fun acSourceAmplitude(src: PlacedComponent): Double {
+        return when (src.typeId) {
+            "grid_connection" -> src.getParam("voltageRms", 230.0) * sqrt(2.0)
+            else -> src.getParam("amplitude", src.getParam("voltage", src.getParam("nominalV", 1.0)))
+        }.coerceAtLeast(1e-3)
+    }
+
+    private fun stampComplexVccs(
+        mat: Array<Array<Complex>>,
+        outPos: Int,
+        outNeg: Int,
+        ctrlPos: Int,
+        ctrlNeg: Int,
+        gm: Complex
+    ) {
+        if (outPos > 0) {
+            if (ctrlPos > 0) mat[outPos - 1][ctrlPos - 1] = mat[outPos - 1][ctrlPos - 1] + gm
+            if (ctrlNeg > 0) mat[outPos - 1][ctrlNeg - 1] = mat[outPos - 1][ctrlNeg - 1] - gm
+        }
+        if (outNeg > 0) {
+            if (ctrlPos > 0) mat[outNeg - 1][ctrlPos - 1] = mat[outNeg - 1][ctrlPos - 1] - gm
+            if (ctrlNeg > 0) mat[outNeg - 1][ctrlNeg - 1] = mat[outNeg - 1][ctrlNeg - 1] + gm
+        }
     }
 
     private fun runLoadFlowAndShortCircuit(

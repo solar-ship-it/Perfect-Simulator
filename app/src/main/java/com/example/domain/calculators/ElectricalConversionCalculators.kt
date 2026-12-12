@@ -806,9 +806,9 @@ object ElectricalConversionCalculators {
                 )
             }
         ),
-        // 39. Energy Cost Calculator (BDT)
+        // 39. Energy Cost Calculator
         EngineeringCalculatorSpec(
-            "energy_cost_calc", "Energy Cost Calculator (BDT)", "Cost & Efficiency",
+            "energy_cost_calc", "Energy Cost Calculator", "Cost & Efficiency",
             listOf(
                 CalcInputField("watts", "Power (W)", "W", 1500.0),
                 CalcInputField("hrsDay", "Hours / Day", "h/d", 6.0),
@@ -816,17 +816,22 @@ object ElectricalConversionCalculators {
                 CalcInputField("rate", "Tariff Rate", "৳/kWh", 8.5)
             ),
             { m ->
+                val cur = com.example.domain.model.AppCurrency.fromOrdinalOrNull(m["currencyOrdinal"]?.toInt())
+                    ?: com.example.domain.model.AppCurrency.BDT
                 val w = (m["watts"] ?: 1500.0).coerceAtLeast(0.0)
                 val hrs = (m["hrsDay"] ?: 6.0).coerceAtLeast(0.0)
                 val days = (m["days"] ?: 30.0).coerceAtLeast(0.0)
-                val rate = (m["rate"] ?: 8.5).coerceAtLeast(0.0)
+                val rate = (m["rate"] ?: cur.defaultTariffPerKwh).coerceAtLeast(0.0)
                 val dailyKwh = (w * hrs) / 1000.0
                 val totalKwh = dailyKwh * days
                 val totalCost = totalKwh * rate
                 CalcOutput(
-                    "Cost = ৳${fmt(totalCost)} BDT (${fmt(totalKwh)} kWh)",
-                    "Cost = (W · h/day · days / 1000) × Tariff (BDT)",
-                    listOf("Daily Energy = ${fmt(dailyKwh)} kWh (৳${fmt(dailyKwh * rate)}/day)", "Total for ${days.toInt()} days = ${fmt(totalKwh)} kWh = ৳${fmt(totalCost)} BDT")
+                    "Cost = ${cur.prefixSymbol}${fmt(totalCost)} ${cur.code} (${fmt(totalKwh)} kWh)",
+                    "Cost = (W · h/day · days / 1000) × Tariff (${cur.code})",
+                    listOf(
+                        "Daily Energy = ${fmt(dailyKwh)} kWh (${cur.prefixSymbol}${fmt(dailyKwh * rate)}/day)",
+                        "Total for ${days.toInt()} days = ${fmt(totalKwh)} kWh = ${cur.prefixSymbol}${fmt(totalCost)} ${cur.code}"
+                    )
                 )
             }
         )

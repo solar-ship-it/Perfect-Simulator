@@ -907,6 +907,7 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { settingsStore.setSymbolStandard(std) }
         mutateProject(recordUndo = false) { it.copy(symbolStandard = std) }
     }
+    fun setCurrency(currency: AppCurrency) { viewModelScope.launch { settingsStore.setCurrency(currency) } }
     fun setElectronFlow(enabled: Boolean) { viewModelScope.launch { settingsStore.setElectronFlow(enabled) } }
     fun setShowGrid(show: Boolean) { viewModelScope.launch { settingsStore.setShowGrid(show) } }
     fun setSnapToGrid(snap: Boolean) { viewModelScope.launch { settingsStore.setSnapToGrid(snap) } }

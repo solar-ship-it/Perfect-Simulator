@@ -230,13 +230,15 @@ object EngineeringCalculators {
                 CalcInputField("selfPct", "Self-Use %", "%", 50.0)
             ),
             { m ->
+                val cur = com.example.domain.model.AppCurrency.fromOrdinalOrNull(m["currencyOrdinal"]?.toInt())
+                    ?: com.example.domain.model.AppCurrency.BDT
                 val res = SolarRoiCalculatorEngine.calculate(
                     SolarRoiInput(
                         systemKw = m["systemKw"] ?: 10.0,
                         totalInstallCost = m["installCost"] ?: 850000.0,
                         peakSunHours = m["psh"] ?: 4.8,
-                        importTariffPerKwh = m["importRate"] ?: 8.5,
-                        exportTariffPerKwh = m["exportRate"] ?: 6.0,
+                        importTariffPerKwh = m["importRate"] ?: cur.defaultTariffPerKwh,
+                        exportTariffPerKwh = m["exportRate"] ?: cur.defaultExportTariffPerKwh,
                         selfConsumePct = m["selfPct"] ?: 50.0
                     )
                 )
@@ -244,8 +246,8 @@ object EngineeringCalculators {
                     "Payback = ${fmt(res.paybackYears)} yrs | 25y ROI = ${fmt(res.roiPercent)}%",
                     "Payback = CAPEX / Net_Annual_Savings,  ROI = (Net_Profit / CAPEX) × 100%",
                     listOf(
-                        "Year-1 Output = ${fmt(res.year1GenerationKwh)} kWh (Savings ৳${fmt(res.year1NetSavings)}/yr)",
-                        "25-Yr Net Profit = ৳${fmt(res.lifetimeNetProfit)} | LCOE = ৳${fmt(res.lcoePerKwh)}/kWh | ${fmt(res.co2OffsetTonsYear)} t CO2/yr"
+                        "Year-1 Output = ${fmt(res.year1GenerationKwh)} kWh (Savings ${cur.prefixSymbol}${fmt(res.year1NetSavings)}/yr)",
+                        "25-Yr Net Profit = ${cur.prefixSymbol}${fmt(res.lifetimeNetProfit)} | LCOE = ${cur.prefixSymbol}${fmt(res.lcoePerKwh)}/kWh | ${fmt(res.co2OffsetTonsYear)} t CO2/yr"
                     )
                 )
             }
@@ -259,11 +261,17 @@ object EngineeringCalculators {
             }
         ),
         EngineeringCalculatorSpec(
-            "electricity_cost", "Electricity Bill Calculator (BDT)", "Cost & Efficiency",
+            "electricity_cost", "Electricity Bill Calculator", "Cost & Efficiency",
             listOf(CalcInputField("kwh", "Consumption", "kWh", 450.0), CalcInputField("rate", "Tariff Rate", "৳/kWh", 8.5)),
             { m ->
-                val cost = (m["kwh"] ?: 450.0) * (m["rate"] ?: 8.5)
-                CalcOutput("Cost = ৳${fmt(cost)} BDT", "Cost = Energy(kWh) × Rate (BDT)", listOf("Total = ৳${fmt(cost)} BDT"))
+                val cur = com.example.domain.model.AppCurrency.fromOrdinalOrNull(m["currencyOrdinal"]?.toInt())
+                    ?: com.example.domain.model.AppCurrency.BDT
+                val cost = (m["kwh"] ?: 450.0) * (m["rate"] ?: cur.defaultTariffPerKwh)
+                CalcOutput(
+                    "Cost = ${cur.prefixSymbol}${fmt(cost)} ${cur.code}",
+                    "Cost = Energy(kWh) × Rate (${cur.code})",
+                    listOf("Total = ${cur.prefixSymbol}${fmt(cost)} ${cur.code}")
+                )
             }
         ),
         EngineeringCalculatorSpec(

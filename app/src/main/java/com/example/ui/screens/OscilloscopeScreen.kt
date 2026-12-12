@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -28,12 +29,12 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.model.CircuitProject
 import com.example.simulation.DomainSimulators
 import com.example.simulation.LinearAlgebra
+import com.example.simulation.SimulationConfig
 import com.example.simulation.SimulationMode
 import com.example.simulation.SimulationResult
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 import kotlin.math.abs
-import kotlin.math.log10
 
 enum class InstrumentTab(val label: String) {
     OSCILLOSCOPE("Scope"),
@@ -49,10 +50,29 @@ fun InstrumentsScreen(
     onRunMode: (SimulationMode) -> Unit,
     onExportWaveformCsv: () -> Unit,
     onBack: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    simConfig: SimulationConfig = SimulationConfig(),
+    onUpdateSimConfig: ((SimulationConfig) -> Unit)? = null
 ) {
     val labColors = LocalLabColors.current
-    var activeTab by remember { mutableStateOf(InstrumentTab.OSCILLOSCOPE) }
+    var activeTab by remember {
+        mutableStateOf(
+            when (simulationResult?.mode) {
+                SimulationMode.AC_FREQUENCY, SimulationMode.DC_SWEEP -> InstrumentTab.BODE_SWEEP
+                else -> InstrumentTab.OSCILLOSCOPE
+            }
+        )
+    }
+    LaunchedEffect(simulationResult?.mode) {
+        when (simulationResult?.mode) {
+            SimulationMode.AC_FREQUENCY, SimulationMode.DC_SWEEP -> activeTab = InstrumentTab.BODE_SWEEP
+            SimulationMode.TRANSIENT, SimulationMode.DIGITAL_LOGIC -> {
+                if (activeTab == InstrumentTab.BODE_SWEEP) activeTab = InstrumentTab.OSCILLOSCOPE
+            }
+            else -> Unit
+        }
+    }
+
     var acCoupling by remember { mutableStateOf(false) }
     var freezeWave by remember { mutableStateOf(false) }
     var voltsPerDiv by remember { mutableFloatStateOf(5f) }
@@ -65,15 +85,58 @@ fun InstrumentsScreen(
         val count = simulationResult?.netlist?.nodeCount ?: 0
         (1..count).toList()
     }
-    var ch1Node by remember(availableNodes) { mutableIntStateOf(availableNodes.firstOrNull() ?: 1) }
-    var ch2Node by remember(availableNodes) { mutableIntStateOf(availableNodes.getOrElse(1) { 0 }) }
+
+    val nodeLabels = remember(project, simulationResult) {
+        buildMap {
+            val nl = simulationResult?.netlist
+            if (nl != null) {
+                for (node in 1..nl.nodeCount) {
+                    val namedWire = nl.wireToNode.entries.firstOrNull { it.value == node }
+                        ?.let { e -> project.wires.firstOrNull { it.id == e.key && it.netName.isNotBlank() }?.netName }
+                    val pinTag = project.components.firstNotNullOfOrNull { c ->
+                        val pins = nl.componentPins[c.instanceId] ?: emptyMap()
+                        val match = pins.entries.firstOrNull { it.value == node && !c.typeId.startsWith("oscilloscope") }
+                        match?.let { "${c.refDes}·${it.key}" }
+                    }
+                    put(node, namedWire?.let { "N$node ($it)" } ?: pinTag?.let { "N$node ($it)" } ?: "Node $node")
+                }
+            }
+        }
+    }
+
+    val defaultChannels = remember(project, simulationResult) {
+        val nl = simulationResult?.netlist
+        val scopeComp = project.components.firstOrNull { it.typeId in setOf("oscilloscope_2ch", "oscilloscope_4ch") }
+        val scopePins = scopeComp?.let { nl?.componentPins?.get(it.instanceId) }
+        val scopeCh1 = scopePins?.get("ch1")?.takeIf { it > 0 }
+        val scopeCh2 = scopePins?.get("ch2")?.takeIf { it > 0 }
+        val sourceNodes = buildSet {
+            project.components.forEach { c ->
+                if (c.typeId in setOf("ac_voltage", "sine_source", "function_generator", "dc_voltage", "grid_connection", "oscillator")) {
+                    nl?.componentPins?.get(c.instanceId)?.get("pos")?.let { add(it) }
+                    nl?.componentPins?.get(c.instanceId)?.get("out")?.let { add(it) }
+                }
+            }
+        }
+        val firstOutputNode = availableNodes.firstOrNull { it !in sourceNodes }
+        val ch1Default = scopeCh2 ?: firstOutputNode ?: scopeCh1 ?: availableNodes.firstOrNull() ?: 1
+        val ch2Default = when {
+            scopeCh1 != null && scopeCh1 != ch1Default -> scopeCh1
+            availableNodes.size > 1 -> availableNodes.firstOrNull { it != ch1Default } ?: 0
+            else -> 0
+        }
+        ch1Default to ch2Default
+    }
+
+    var ch1Node by remember(availableNodes) { mutableIntStateOf(defaultChannels.first) }
+    var ch2Node by remember(availableNodes) { mutableIntStateOf(defaultChannels.second) }
     var ch3CompId by remember(project.components) { mutableStateOf(project.components.firstOrNull()?.instanceId ?: "") }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Minimal Header + Back + Capture Controls
         Row(
@@ -91,11 +154,19 @@ fun InstrumentsScreen(
                 }
                 Column {
                     Text("Oscilloscope & Analyzers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    val statusSubtitle = when {
+                        simulationResult == null -> "Tap Capture or Bode to run MNA"
+                        simulationResult.mode == SimulationMode.AC_FREQUENCY ->
+                            "${simulationResult.mode.shortName} • ${simulationResult.acPoints.size} freq pts"
+                        simulationResult.mode == SimulationMode.DC_SWEEP ->
+                            "${simulationResult.mode.shortName} • ${simulationResult.dcSweepPoints.size} pts"
+                        else -> "${simulationResult.mode.shortName} • ${simulationResult.timeSeries.size} samples"
+                    }
                     Text(
-                        if (simulationResult == null) "Tap Capture to run MNA"
-                        else "${simulationResult.mode.shortName} • ${simulationResult.timeSeries.size} samples",
+                        statusSubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("scope_status_subtitle")
                     )
                 }
             }
@@ -131,6 +202,60 @@ fun InstrumentsScreen(
             }
         }
 
+        // Shared Channel Node Selector bar for Scope / FFT / Bode
+        if (activeTab != InstrumentTab.METERS) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AssistChip(
+                    onClick = {
+                        if (availableNodes.isNotEmpty()) {
+                            val nextIdx = (availableNodes.indexOf(ch1Node) + 1) % availableNodes.size
+                            ch1Node = availableNodes[nextIdx]
+                        }
+                    },
+                    label = {
+                        Text(
+                            "CH1: ${nodeLabels[ch1Node] ?: "Node $ch1Node"}",
+                            color = labColors.traceChannels[0]
+                        )
+                    },
+                    modifier = Modifier.testTag("scope_ch1_chip")
+                )
+                AssistChip(
+                    onClick = {
+                        if (availableNodes.size > 1) {
+                            val nextIdx = (availableNodes.indexOf(ch2Node) + 1) % (availableNodes.size + 1)
+                            ch2Node = if (nextIdx == availableNodes.size) 0 else availableNodes[nextIdx]
+                        }
+                    },
+                    label = {
+                        Text(
+                            if (ch2Node == 0) "CH2: OFF" else "CH2: ${nodeLabels[ch2Node] ?: "Node $ch2Node"}",
+                            color = labColors.traceChannels[1]
+                        )
+                    },
+                    modifier = Modifier.testTag("scope_ch2_chip")
+                )
+                if (activeTab == InstrumentTab.OSCILLOSCOPE) {
+                    FilterChip(
+                        selected = acCoupling,
+                        onClick = { acCoupling = !acCoupling },
+                        label = { Text(if (acCoupling) "AC Coupled" else "DC Coupled") }
+                    )
+                    FilterChip(
+                        selected = freezeWave,
+                        onClick = { freezeWave = !freezeWave },
+                        label = { Text(if (freezeWave) "Frozen" else "Live") }
+                    )
+                }
+            }
+        }
+
         when (activeTab) {
             InstrumentTab.OSCILLOSCOPE -> {
                 val samples = simulationResult?.timeSeries ?: emptyList()
@@ -152,51 +277,15 @@ fun InstrumentsScreen(
                     else samples.map { (it.branchCurrents[ch3CompId] ?: 0.0) * 10.0 } // scaled x10 for visibility
                 }
 
-                // Channel selector bar
-                Row(
+                Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AssistChip(
-                        onClick = {
-                            if (availableNodes.isNotEmpty()) {
-                                val nextIdx = (availableNodes.indexOf(ch1Node) + 1) % availableNodes.size
-                                ch1Node = availableNodes[nextIdx]
-                            }
-                        },
-                        label = { Text("CH1: Node $ch1Node (V)", color = labColors.traceChannels[0]) }
-                    )
-                    AssistChip(
-                        onClick = {
-                            if (availableNodes.size > 1) {
-                                val nextIdx = (availableNodes.indexOf(ch2Node) + 1) % (availableNodes.size + 1)
-                                ch2Node = if (nextIdx == availableNodes.size) 0 else availableNodes[nextIdx]
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (ch2Node == 0) "CH2: OFF" else "CH2: Node $ch2Node (V)",
-                                color = labColors.traceChannels[1]
-                            )
-                        }
-                    )
-                    FilterChip(
-                        selected = acCoupling,
-                        onClick = { acCoupling = !acCoupling },
-                        label = { Text(if (acCoupling) "AC Coupled" else "DC Coupled") }
-                    )
-                    FilterChip(
-                        selected = freezeWave,
-                        onClick = { freezeWave = !freezeWave },
-                        label = { Text(if (freezeWave) "Frozen" else "Live") }
-                    )
-                }
-
-                // Oscilloscope Graticule Canvas
-                Box(
+                    // Oscilloscope Graticule Canvas
+                    Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(250.dp)
@@ -308,6 +397,7 @@ fun InstrumentsScreen(
                         }
                     }
                 }
+                }
             }
 
             InstrumentTab.FFT_SPECTRUM -> {
@@ -362,77 +452,16 @@ fun InstrumentsScreen(
             }
 
             InstrumentTab.BODE_SWEEP -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { onRunMode(SimulationMode.AC_FREQUENCY) }) {
-                        Text("Run AC Bode")
-                    }
-                    FilledTonalButton(onClick = { onRunMode(SimulationMode.DC_SWEEP) }) {
-                        Text("Run DC Sweep")
-                    }
-                }
-                val acPts = simulationResult?.acPoints ?: emptyList()
-                val dcPts = simulationResult?.dcSweepPoints ?: emptyList()
-                if (acPts.isNotEmpty()) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("AC Magnitude (dB) — Node $ch1Node", style = MaterialTheme.typography.titleMedium)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(210.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF040810))
-                                    .padding(10.dp)
-                            ) {
-                                Canvas(Modifier.fillMaxSize()) {
-                                    val fMin = log10(acPts.first().frequencyHz.coerceAtLeast(0.1))
-                                    val fMax = log10(acPts.last().frequencyHz.coerceAtLeast(1.0)).coerceAtLeast(fMin + 0.1)
-                                    val path = Path()
-                                    acPts.forEachIndexed { i, pt ->
-                                        val x = ((log10(pt.frequencyHz) - fMin) / (fMax - fMin) * size.width).toFloat()
-                                        val db = (pt.nodeMagnitudesDb[ch1Node] ?: -60.0).coerceIn(-60.0, 20.0)
-                                        val y = ((20.0 - db) / 80.0 * size.height).toFloat()
-                                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                                    }
-                                    drawPath(path, labColors.traceChannels[0], style = Stroke(3f))
-                                }
-                            }
-                            Text(
-                                "Range: ${DomainSimulators.formatEng(acPts.first().frequencyHz, "Hz")} .. ${DomainSimulators.formatEng(acPts.last().frequencyHz, "Hz")}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-                } else if (dcPts.isNotEmpty()) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("DC Transfer Curve — Node $ch1Node vs Vin", style = MaterialTheme.typography.titleMedium)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(210.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF040810))
-                                    .padding(10.dp)
-                            ) {
-                                Canvas(Modifier.fillMaxSize()) {
-                                    val maxV = dcPts.maxOf { abs(it.nodeVoltages[ch1Node] ?: 0.0) }.coerceAtLeast(1.0)
-                                    val path = Path()
-                                    dcPts.forEachIndexed { i, pt ->
-                                        val x = size.width * i / (dcPts.size - 1).coerceAtLeast(1)
-                                        val v = pt.nodeVoltages[ch1Node] ?: 0.0
-                                        val y = (size.height - (v / maxV) * size.height * 0.85 - size.height * 0.08).toFloat().coerceIn(0f, size.height)
-                                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                                    }
-                                    drawPath(path, labColors.traceChannels[1], style = Stroke(3f))
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    EmptyInstrumentCard("Tap 'Run AC Bode' or 'Run DC Sweep' above to plot frequency or transfer responses.")
-                }
+                BodeSweepAnalyzerPanel(
+                    simulationResult = simulationResult,
+                    nodeLabels = nodeLabels,
+                    ch1Node = ch1Node,
+                    ch2Node = ch2Node,
+                    simConfig = simConfig,
+                    onUpdateSimConfig = onUpdateSimConfig,
+                    onRunMode = onRunMode,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
             }
 
             InstrumentTab.METERS -> {
