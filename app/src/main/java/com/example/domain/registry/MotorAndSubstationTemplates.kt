@@ -47,18 +47,18 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w2", "cb1", "p2", "km1", "no", waypoints = listOf(GridPoint(16f, 3f))),
                 WireSegment("w3", "km1", "com", "ol1", "p1"),
                 WireSegment("w4", "ol1", "p2", "m1", "p1"),
-                WireSegment("w5", "m1", "p1", "tach1", "in"),
+                WireSegment("w5", "m1", "p1", "tach1", "in", waypoints = listOf(GridPoint(24f, 4f), GridPoint(29f, 4f))),
                 WireSegment("w6", "ac1", "neg", "gnd1", "gnd"),
-                WireSegment("w7", "m1", "p2", "gnd1", "gnd"),
+                WireSegment("w7", "m1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(28f, 9f))),
                 WireSegment("w8", "vctrl", "pos", "pb1", "p1"),
                 WireSegment("w9", "pb1", "p2", "kt1", "c1"),
-                WireSegment("w10", "pb1", "p2", "kt1", "no", waypoints = listOf(GridPoint(11f, 11f), GridPoint(16f, 11f))),
+                WireSegment("w10", "pb1", "p2", "kt1", "no", waypoints = listOf(GridPoint(10f, 10.8f), GridPoint(16f, 10.8f))),
                 WireSegment("w11", "kt1", "com", "km1", "c1", waypoints = listOf(GridPoint(18f, 14f), GridPoint(18f, 8.5f), GridPoint(11f, 8.5f), GridPoint(11f, 4f))),
                 WireSegment("w12", "vctrl", "neg", "gnd2", "gnd"),
                 WireSegment("w13", "kt1", "c2", "gnd2", "gnd"),
                 WireSegment("w14", "km1", "c2", "gnd2", "gnd", waypoints = listOf(GridPoint(12f, 7.5f), GridPoint(5f, 7.5f), GridPoint(5f, 17f))),
-                WireSegment("w15", "km1", "c1", "osc1", "ch1", waypoints = listOf(GridPoint(11f, 4f), GridPoint(11f, 10f), GridPoint(24f, 10f))),
-                WireSegment("w16", "m1", "p1", "osc1", "ch2"),
+                WireSegment("w15", "km1", "c1", "osc1", "ch1", waypoints = listOf(GridPoint(11f, 4f), GridPoint(11f, 11.5f), GridPoint(22.5f, 11.5f), GridPoint(22.5f, 12f))),
+                WireSegment("w16", "m1", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(23.5f, 6f), GridPoint(23.5f, 14f))),
                 WireSegment("w17", "osc1", "gnd", "gnd2", "gnd")
             ),
             annotations = listOf(
@@ -111,13 +111,13 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w13", "vctrl", "pos", "km_y", "no", waypoints = listOf(GridPoint(3f, 13.5f), GridPoint(18f, 13.5f))),
                 WireSegment("w14", "km_y", "com", "r_ind", "p1"),
                 WireSegment("w15", "vctrl", "neg", "gnd2", "gnd"),
-                WireSegment("w16", "kt1", "c2", "gnd2", "gnd"),
+                WireSegment("w16", "kt1", "c2", "gnd2", "gnd", waypoints = listOf(GridPoint(7f, 19f))),
                 WireSegment("w17", "km_y", "c2", "gnd2", "gnd"),
-                WireSegment("w18", "r_ind", "p2", "gnd2", "gnd"),
-                WireSegment("w19", "yd1", "p2", "osc1", "ch1"),
-                WireSegment("w20", "cb2", "p2", "osc1", "ch2"),
-                WireSegment("w21", "cb3", "p2", "osc1", "ch3"),
-                WireSegment("w22", "r_ind", "p1", "osc1", "ch4")
+                WireSegment("w18", "r_ind", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(24f, 19f))),
+                WireSegment("w19", "yd1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(18.5f, 4f), GridPoint(18.5f, 11.5f), GridPoint(26f, 11.5f), GridPoint(26f, 13f))),
+                WireSegment("w20", "cb2", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(18f, 7f), GridPoint(18f, 12.2f), GridPoint(25.5f, 12.2f), GridPoint(25.5f, 14f))),
+                WireSegment("w21", "cb3", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(17.5f, 10f), GridPoint(17.5f, 12.8f), GridPoint(25f, 12.8f), GridPoint(25f, 15f))),
+                WireSegment("w22", "r_ind", "p1", "osc1", "ch4", waypoints = listOf(GridPoint(20f, 15.5f), GridPoint(31f, 15.5f)))
             ),
             annotations = listOf(
                 CircuitAnnotation("ann_yd1", "3-PHASE 400V POWER -> STAR-DELTA -> 15kW MOTOR", 3f, 1.5f),
@@ -152,24 +152,24 @@ internal object MotorAndSubstationTemplates {
             components = listOf(vPwr, kmFwd, kmRev, amm, mot, tach, vCtrl, sel, timer, osc, gnd1, gnd2),
             wires = listOf(
                 WireSegment("w1", "v48", "pos", "km_f", "no", waypoints = listOf(GridPoint(3f, 2f), GridPoint(13f, 2f))),
-                WireSegment("w2", "v48", "pos", "km_r", "no", waypoints = listOf(GridPoint(5f, 4f), GridPoint(5f, 8f), GridPoint(13f, 8f))),
+                WireSegment("w2", "v48", "pos", "km_r", "no", waypoints = listOf(GridPoint(5.5f, 4f), GridPoint(5.5f, 8.5f), GridPoint(13f, 8.5f))),
                 WireSegment("w3", "km_f", "com", "a1", "p1"),
                 WireSegment("w4", "km_r", "com", "a1", "p1"),
                 WireSegment("w5", "a1", "p2", "m1", "p1"),
-                WireSegment("w6", "m1", "p1", "tach1", "in"),
-                WireSegment("w7", "v48", "neg", "gnd1", "gnd"),
-                WireSegment("w8", "m1", "p2", "gnd1", "gnd"),
+                WireSegment("w6", "m1", "p1", "tach1", "in", waypoints = listOf(GridPoint(22f, 4f), GridPoint(28f, 4f))),
+                WireSegment("w7", "v48", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(3f, 12f), GridPoint(20f, 12f))),
+                WireSegment("w8", "m1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(26f, 10f))),
                 WireSegment("w9", "v24", "pos", "sel1", "com"),
                 WireSegment("w10", "sel1", "n1", "km_f", "c1"),
                 WireSegment("w11", "sel1", "n2", "kt_rev", "c1"),
-                WireSegment("w12", "sel1", "n2", "kt_rev", "no", waypoints = listOf(GridPoint(11f, 15f), GridPoint(17f, 15f))),
+                WireSegment("w12", "sel1", "n2", "kt_rev", "no", waypoints = listOf(GridPoint(11.5f, 17f), GridPoint(11.5f, 15f), GridPoint(17f, 15f))),
                 WireSegment("w13", "kt_rev", "com", "km_r", "c1", waypoints = listOf(GridPoint(18f, 18f), GridPoint(18f, 13f), GridPoint(7f, 13f), GridPoint(7f, 9f))),
                 WireSegment("w14", "v24", "neg", "gnd2", "gnd"),
-                WireSegment("w15", "km_f", "c2", "gnd2", "gnd"),
-                WireSegment("w16", "km_r", "c2", "gnd2", "gnd"),
+                WireSegment("w15", "km_f", "c2", "gnd2", "gnd", waypoints = listOf(GridPoint(8f, 5f), GridPoint(8f, 11.5f), GridPoint(4.5f, 11.5f), GridPoint(4.5f, 20f))),
+                WireSegment("w16", "km_r", "c2", "gnd2", "gnd", waypoints = listOf(GridPoint(5.2f, 11f), GridPoint(5.2f, 20f))),
                 WireSegment("w17", "kt_rev", "c2", "gnd2", "gnd"),
-                WireSegment("w18", "m1", "p1", "osc1", "ch1"),
-                WireSegment("w19", "km_f", "c1", "osc1", "ch2"),
+                WireSegment("w18", "m1", "p1", "osc1", "ch1", waypoints = listOf(GridPoint(22f, 13f))),
+                WireSegment("w19", "km_f", "c1", "osc1", "ch2", waypoints = listOf(GridPoint(8f, 3f), GridPoint(8f, 1.5f), GridPoint(21f, 1.5f), GridPoint(21f, 15f))),
                 WireSegment("w20", "osc1", "gnd", "gnd2", "gnd")
             ),
             annotations = listOf(
@@ -204,7 +204,7 @@ internal object MotorAndSubstationTemplates {
             wires = listOf(
                 WireSegment("w1", "v24", "pos", "sw1", "p1"),
                 WireSegment("w2", "sw1", "p2", "km1", "c1"),
-                WireSegment("w3", "sw1", "p2", "km1", "no", waypoints = listOf(GridPoint(11f, 2f), GridPoint(16f, 2f))),
+                WireSegment("w3", "sw1", "p2", "km1", "no", waypoints = listOf(GridPoint(10.5f, 8f), GridPoint(10.5f, 2f), GridPoint(16f, 2f))),
                 WireSegment("w4", "km1", "com", "m1", "p1"),
                 WireSegment("w5", "sw1", "p2", "kt1", "c1"),
                 WireSegment("w6", "sw1", "p2", "kt1", "no", waypoints = listOf(GridPoint(10f, 8.5f), GridPoint(16f, 8.5f))),
@@ -215,12 +215,12 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w11", "m1", "p1", "osc1", "ch1", waypoints = listOf(GridPoint(19f, 2f), GridPoint(26f, 2f))),
                 WireSegment("w12", "m2", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(26f, 6f))),
                 WireSegment("w13", "v24", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(3f, 17f))),
-                WireSegment("w14", "km1", "c2", "gnd1", "gnd", waypoints = listOf(GridPoint(12f, 7f), GridPoint(18f, 7f))),
-                WireSegment("w15", "m1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(23f, 7f), GridPoint(18f, 7f))),
+                WireSegment("w14", "km1", "c2", "gnd1", "gnd", waypoints = listOf(GridPoint(11.5f, 5f), GridPoint(11.5f, 17f))),
+                WireSegment("w15", "m1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(23.5f, 4f), GridPoint(23.5f, 17f))),
                 WireSegment("w16", "kt1", "c2", "gnd1", "gnd", waypoints = listOf(GridPoint(12f, 17f))),
                 WireSegment("w17", "km2", "c2", "gnd1", "gnd", waypoints = listOf(GridPoint(19f, 17f))),
                 WireSegment("w18", "m2", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(30f, 17f))),
-                WireSegment("w19", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(28f, 17f)))
+                WireSegment("w19", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(24.5f, 7f), GridPoint(24.5f, 17f)))
             ),
             annotations = listOf(
                 CircuitAnnotation("ann_sq1", "STAGE 1: CONVEYOR MOTOR 1 (t = 0ms)", 13f, 1.5f),
@@ -242,7 +242,7 @@ internal object MotorAndSubstationTemplates {
         val kt = PlacedComponent("kt_tof", "timer_relay", "KT_TOF", customLabel = "Off-Delay 20ms", x = 15f, y = 14f, numericParams = mapOf("coilVoltage" to 24.0, "coilResistance" to 200.0, "delaySec" to 0.020), stringParams = mapOf("mode" to "Off-Delay (TOF)"))
         val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_PUMP", x = 28f, y = 13f)
 
-        val gnd1 = PlacedComponent("gnd1", "ground", "GND_PWR", x = 24f, y = 10f)
+        val gnd1 = PlacedComponent("gnd1", "ground", "GND_PWR", x = 24f, y = 11f)
         val gnd2 = PlacedComponent("gnd2", "ground", "GND_CTRL", x = 11f, y = 18f)
 
         return CircuitProject(
@@ -258,8 +258,8 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w3", "dol1", "p2", "km1", "no", waypoints = listOf(GridPoint(20f, 3f))),
                 WireSegment("w4", "km1", "com", "m1", "p1"),
                 WireSegment("w5", "m1", "p2", "p1", "p1"),
-                WireSegment("w6", "ac1", "neg", "gnd1", "gnd"),
-                WireSegment("w7", "p1", "p2", "gnd1", "gnd"),
+                WireSegment("w6", "ac1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(3f, 10f))),
+                WireSegment("w7", "p1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(31f, 10f))),
                 WireSegment("w8", "v24", "pos", "sw1", "p1"),
                 WireSegment("w9", "sw1", "p2", "kt_tof", "c1"),
                 WireSegment("w10", "v24", "pos", "kt_tof", "no", waypoints = listOf(GridPoint(3f, 11.5f), GridPoint(17f, 11.5f))),
@@ -267,7 +267,7 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w12", "v24", "neg", "gnd2", "gnd"),
                 WireSegment("w13", "kt_tof", "c2", "gnd2", "gnd"),
                 WireSegment("w14", "km1", "c2", "gnd2", "gnd", waypoints = listOf(GridPoint(14f, 6f), GridPoint(14f, 17f))),
-                WireSegment("w15", "km1", "c1", "osc1", "ch1", waypoints = listOf(GridPoint(15f, 4f), GridPoint(15f, 10f), GridPoint(25f, 10f))),
+                WireSegment("w15", "km1", "c1", "osc1", "ch1", waypoints = listOf(GridPoint(15.5f, 4f), GridPoint(15.5f, 8.2f), GridPoint(22f, 8.2f), GridPoint(22f, 12f))),
                 WireSegment("w16", "p1", "p1", "osc1", "ch2"),
                 WireSegment("w17", "osc1", "gnd", "gnd2", "gnd")
             ),
@@ -314,18 +314,18 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w5", "vcb1", "p2", "pt1", "p1"),
                 WireSegment("w6", "pt1", "s1", "vm1", "p1"),
                 WireSegment("w7", "pt1", "s2", "gnd1", "gnd"),
-                WireSegment("w8", "vm1", "p2", "gnd1", "gnd"),
+                WireSegment("w8", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(26f, 15f))),
                 WireSegment("w9", "pt1", "p2", "gnd1", "gnd"),
                 WireSegment("w10", "vcb1", "p2", "ct1", "p1"),
-                WireSegment("w11", "ct1", "s1", "oc1", "p1"),
-                WireSegment("w12", "oc1", "p2", "gnd1", "gnd"),
-                WireSegment("w13", "ct1", "s2", "gnd1", "gnd"),
-                WireSegment("w14", "ct1", "p2", "tx1", "p1"),
+                WireSegment("w11", "ct1", "s1", "oc1", "p1", waypoints = listOf(GridPoint(22f, 2f))),
+                WireSegment("w12", "oc1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(27f, 3.5f), GridPoint(23f, 3.5f), GridPoint(23f, 15.5f), GridPoint(15f, 15.5f))),
+                WireSegment("w13", "ct1", "s2", "gnd1", "gnd", waypoints = listOf(GridPoint(22.5f, 7f), GridPoint(22.5f, 14.5f), GridPoint(15f, 14.5f))),
+                WireSegment("w14", "ct1", "p2", "tx1", "p1", waypoints = listOf(GridPoint(18f, 8.5f), GridPoint(23.5f, 8.5f), GridPoint(23.5f, 5f))),
                 WireSegment("w15", "tx1", "s1", "swg1", "p1"),
                 WireSegment("w16", "swg1", "p2", "vcb2", "p1"),
                 WireSegment("w17", "vcb2", "p2", "rl1", "p1"),
                 WireSegment("w18", "ac1", "neg", "gnd1", "gnd"),
-                WireSegment("w19", "tx1", "p2", "gnd1", "gnd"),
+                WireSegment("w19", "tx1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(25f, 7f), GridPoint(25f, 15f))),
                 WireSegment("w20", "tx1", "s2", "gnd2", "gnd"),
                 WireSegment("w21", "rl1", "p2", "gnd2", "gnd")
             ),
@@ -348,12 +348,12 @@ internal object MotorAndSubstationTemplates {
         val acb3 = PlacedComponent("acb3", "acb", "ACB_1600_C", customLabel = "1600A L3", x = 20f, y = 12f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
 
         val spd = PlacedComponent("spd1", "spd", "LV_SPD_400V", x = 24f, y = 1f, rotationDeg = 90f, numericParams = mapOf("clampV" to 500.0))
-        val mot = PlacedComponent("m3", "motor_3ph_ind", "PLANT_M3", customLabel = "45kW Motor", x = 27f, y = 5f, numericParams = mapOf("ratedV" to 400.0, "ratedPowerW" to 45000.0))
+        val mot = PlacedComponent("m3", "motor_3ph_ind", "PLANT_M3", customLabel = "45kW Motor", x = 33f, y = 5f, numericParams = mapOf("ratedV" to 400.0, "ratedPowerW" to 45000.0))
         val rl1 = PlacedComponent("rl1", "resistor", "LV_L1", customLabel = "L1 10Ω", x = 27f, y = 10f, numericParams = mapOf("resistance" to 10.0, "powerRating" to 25000.0))
         val rl2 = PlacedComponent("rl2", "resistor", "LV_L2", customLabel = "L2 10Ω", x = 27f, y = 13f, numericParams = mapOf("resistance" to 10.0, "powerRating" to 25000.0))
         val rl3 = PlacedComponent("rl3", "resistor", "LV_L3", customLabel = "L3 10Ω", x = 27f, y = 16f, numericParams = mapOf("resistance" to 10.0, "powerRating" to 25000.0))
 
-        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_PKG", x = 34f, y = 12f)
+        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_PKG", x = 34f, y = 15f)
         val ear = PlacedComponent("ear1", "earthing_sys", "EAR_SUB", x = 24f, y = 19f, numericParams = mapOf("earthR" to 0.5))
         val gnd = PlacedComponent("gnd1", "ground", "GND_MV", x = 3f, y = 14f)
 
@@ -375,21 +375,21 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w8", "tx3p", "s1", "acb1", "p1"),
                 WireSegment("w9", "tx3p", "s2", "acb2", "p1"),
                 WireSegment("w10", "tx3p", "s3", "acb3", "p1"),
-                WireSegment("w11", "acb1", "p2", "spd1", "p1"),
+                WireSegment("w11", "acb1", "p2", "spd1", "p1", waypoints = listOf(GridPoint(22.5f, 4f), GridPoint(22.5f, -1f))),
                 WireSegment("w12", "spd1", "p2", "ear1", "gnd"),
                 WireSegment("w13", "acb1", "p2", "m3", "l1"),
-                WireSegment("w14", "acb2", "p2", "m3", "l2"),
-                WireSegment("w15", "acb3", "p2", "m3", "l3"),
-                WireSegment("w16", "acb1", "p2", "rl1", "p1"),
-                WireSegment("w17", "acb2", "p2", "rl2", "p1"),
-                WireSegment("w18", "acb3", "p2", "rl3", "p1"),
-                WireSegment("w19", "rl1", "p2", "ear1", "gnd"),
-                WireSegment("w20", "rl2", "p2", "ear1", "gnd"),
-                WireSegment("w21", "rl3", "p2", "ear1", "gnd"),
-                WireSegment("w22", "acb1", "p2", "osc1", "ch1"),
-                WireSegment("w23", "acb2", "p2", "osc1", "ch2"),
-                WireSegment("w24", "acb3", "p2", "osc1", "ch3"),
-                WireSegment("w25", "ear1", "gnd", "osc1", "ch4")
+                WireSegment("w14", "acb2", "p2", "m3", "l2", waypoints = listOf(GridPoint(23f, 8f), GridPoint(23f, 5f))),
+                WireSegment("w15", "acb3", "p2", "m3", "l3", waypoints = listOf(GridPoint(23.5f, 12f), GridPoint(23.5f, 6f))),
+                WireSegment("w16", "acb1", "p2", "rl1", "p1", waypoints = listOf(GridPoint(22.5f, 4f), GridPoint(22.5f, 10f))),
+                WireSegment("w17", "acb2", "p2", "rl2", "p1", waypoints = listOf(GridPoint(23f, 8f), GridPoint(23f, 13f))),
+                WireSegment("w18", "acb3", "p2", "rl3", "p1", waypoints = listOf(GridPoint(23.5f, 12f), GridPoint(23.5f, 16f))),
+                WireSegment("w19", "rl1", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(29.5f, 10f), GridPoint(29.5f, 18f))),
+                WireSegment("w20", "rl2", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(29.5f, 13f), GridPoint(29.5f, 18f))),
+                WireSegment("w21", "rl3", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(29.5f, 16f), GridPoint(29.5f, 18f))),
+                WireSegment("w22", "acb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(30f, 4f), GridPoint(30f, 14f))),
+                WireSegment("w23", "acb2", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(23f, 8f), GridPoint(23f, 5f), GridPoint(30.5f, 5f), GridPoint(30.5f, 15f))),
+                WireSegment("w24", "acb3", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(23.5f, 12f), GridPoint(23.5f, 17f), GridPoint(31f, 17f), GridPoint(31f, 16f))),
+                WireSegment("w25", "ear1", "gnd", "osc1", "ch4", waypoints = listOf(GridPoint(24f, 19.5f), GridPoint(36f, 19.5f)))
             ),
             annotations = listOf(
                 CircuitAnnotation("ann_pkg1", "11kV RMU SWITCHGEAR -> 1000kVA Dyn11 XFMR", 3f, 1.5f),
@@ -411,15 +411,15 @@ internal object MotorAndSubstationTemplates {
         val rel51 = PlacedComponent("rel51", "overcurrent_relay", "ANSI_51G", customLabel = "51G Overcurr", x = 13f, y = 15f, numericParams = mapOf("pickupA" to 1600.0, "closed" to 1.0))
         val busB = PlacedComponent("busB", "busbar", "BUS_SEC_B", customLabel = "Section B Bus", x = 18f, y = 15f, numericParams = mapOf("ampacity" to 2000.0))
 
-        val swgA = PlacedComponent("swgA", "switchgear", "FEEDER_A", customLabel = "Bay A1 MCCB", x = 24f, y = 5f, numericParams = mapOf("ratedV" to 400.0, "closed" to 1.0))
-        val loadA = PlacedComponent("rlA", "resistor", "CRITICAL_A", customLabel = "Bus A 8Ω", x = 29f, y = 5f, numericParams = mapOf("resistance" to 8.0, "powerRating" to 50000.0))
-        val swgB = PlacedComponent("swgB", "switchgear", "FEEDER_B", customLabel = "Bay B1 MCCB", x = 24f, y = 15f, numericParams = mapOf("ratedV" to 400.0, "closed" to 1.0))
-        val loadB = PlacedComponent("rlB", "resistor", "GENERAL_B", customLabel = "Bus B 10Ω", x = 29f, y = 15f, numericParams = mapOf("resistance" to 10.0, "powerRating" to 40000.0))
+        val swgA = PlacedComponent("swgA", "switchgear", "FEEDER_A", customLabel = "Bay A1 MCCB", x = 29f, y = 5f, numericParams = mapOf("ratedV" to 400.0, "closed" to 1.0))
+        val loadA = PlacedComponent("rlA", "resistor", "CRITICAL_A", customLabel = "Bus A 8Ω", x = 34f, y = 5f, numericParams = mapOf("resistance" to 8.0, "powerRating" to 50000.0))
+        val swgB = PlacedComponent("swgB", "switchgear", "FEEDER_B", customLabel = "Bay B1 MCCB", x = 29f, y = 15f, numericParams = mapOf("ratedV" to 400.0, "closed" to 1.0))
+        val loadB = PlacedComponent("rlB", "resistor", "GENERAL_B", customLabel = "Bus B 10Ω", x = 34f, y = 15f, numericParams = mapOf("resistance" to 10.0, "powerRating" to 40000.0))
 
-        val uvov = PlacedComponent("uv1", "uv_ov_relay", "ANSI_27_59", customLabel = "27/59 Monitor", x = 24f, y = 10f, numericParams = mapOf("vMin" to 360.0, "vMax" to 440.0, "closed" to 1.0))
-        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_SWG", x = 30f, y = 10f)
+        val uvov = PlacedComponent("uv1", "uv_ov_relay", "ANSI_27_59", customLabel = "27/59 Monitor", x = 24f, y = 5f, numericParams = mapOf("vMin" to 360.0, "vMax" to 440.0, "closed" to 1.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_SWG", x = 29f, y = 10f)
         val gnd1 = PlacedComponent("gnd1", "ground", "GND_INC", x = 3f, y = 19f)
-        val gnd2 = PlacedComponent("gnd2", "ground", "GND_BAY", x = 34f, y = 12f)
+        val gnd2 = PlacedComponent("gnd2", "ground", "GND_BAY", x = 38f, y = 10f)
 
         return CircuitProject(
             id = "tpl_switchgear_bus_coupler",
@@ -437,19 +437,18 @@ internal object MotorAndSubstationTemplates {
                 WireSegment("w6", "dg1", "out", "acb2", "p1"),
                 WireSegment("w7", "acb2", "p2", "rel51", "p1"),
                 WireSegment("w8", "rel51", "p2", "busB", "b1"),
-                WireSegment("w9", "busA", "b3", "swgA", "p1"),
-                WireSegment("w10", "swgA", "p2", "rlA", "p1"),
-                WireSegment("w11", "busB", "b3", "swgB", "p1"),
-                WireSegment("w12", "swgB", "p2", "rlB", "p1"),
-                WireSegment("w13", "busA", "b3", "uv1", "p1"),
-                WireSegment("w14", "uv1", "p2", "busB", "b3"),
-                WireSegment("w15", "busA", "b3", "osc1", "ch1"),
-                WireSegment("w16", "busB", "b3", "osc1", "ch2"),
-                WireSegment("w17", "grid1", "neg", "gnd1", "gnd"),
-                WireSegment("w18", "dg1", "gnd", "gnd1", "gnd"),
-                WireSegment("w19", "rlA", "p2", "gnd2", "gnd"),
-                WireSegment("w20", "rlB", "p2", "gnd2", "gnd"),
-                WireSegment("w21", "osc1", "gnd", "gnd2", "gnd")
+                WireSegment("w9", "busA", "b3", "uv1", "p1"),
+                WireSegment("w10", "uv1", "p2", "swgA", "p1"),
+                WireSegment("w11", "swgA", "p2", "rlA", "p1"),
+                WireSegment("w12", "busB", "b3", "swgB", "p1"),
+                WireSegment("w13", "swgB", "p2", "rlB", "p1"),
+                WireSegment("w14", "busA", "b3", "osc1", "ch1", waypoints = listOf(GridPoint(20f, 9f))),
+                WireSegment("w15", "busB", "b3", "osc1", "ch2", waypoints = listOf(GridPoint(20f, 11f))),
+                WireSegment("w16", "grid1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(0.4f, 7f), GridPoint(0.4f, 18f))),
+                WireSegment("w17", "dg1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 18f))),
+                WireSegment("w18", "rlA", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(38f, 5f))),
+                WireSegment("w19", "rlB", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(38f, 15f))),
+                WireSegment("w20", "osc1", "gnd", "gnd2", "gnd")
             ),
             annotations = listOf(
                 CircuitAnnotation("ann_swg1", "INCOMER 1 (87B) -> SECTION A <-> BUS-COUPLER <-> SECTION B", 3f, 1.5f),

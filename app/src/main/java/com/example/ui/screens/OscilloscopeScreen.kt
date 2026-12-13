@@ -40,6 +40,8 @@ enum class InstrumentTab(val label: String) {
     OSCILLOSCOPE("Scope"),
     FFT_SPECTRUM("FFT"),
     BODE_SWEEP("Bode / DC"),
+    MONTE_CARLO("Monte Carlo"),
+    THERMAL("Thermal"),
     METERS("Meters")
 }
 
@@ -59,6 +61,7 @@ fun InstrumentsScreen(
         mutableStateOf(
             when (simulationResult?.mode) {
                 SimulationMode.AC_FREQUENCY, SimulationMode.DC_SWEEP -> InstrumentTab.BODE_SWEEP
+                SimulationMode.MONTE_CARLO -> InstrumentTab.MONTE_CARLO
                 else -> InstrumentTab.OSCILLOSCOPE
             }
         )
@@ -66,8 +69,11 @@ fun InstrumentsScreen(
     LaunchedEffect(simulationResult?.mode) {
         when (simulationResult?.mode) {
             SimulationMode.AC_FREQUENCY, SimulationMode.DC_SWEEP -> activeTab = InstrumentTab.BODE_SWEEP
+            SimulationMode.MONTE_CARLO -> activeTab = InstrumentTab.MONTE_CARLO
             SimulationMode.TRANSIENT, SimulationMode.DIGITAL_LOGIC -> {
-                if (activeTab == InstrumentTab.BODE_SWEEP) activeTab = InstrumentTab.OSCILLOSCOPE
+                if (activeTab == InstrumentTab.BODE_SWEEP || activeTab == InstrumentTab.MONTE_CARLO) {
+                    activeTab = InstrumentTab.OSCILLOSCOPE
+                }
             }
             else -> Unit
         }
@@ -156,6 +162,11 @@ fun InstrumentsScreen(
                     Text("Oscilloscope & Analyzers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     val statusSubtitle = when {
                         simulationResult == null -> "Tap Capture or Bode to run MNA"
+                        simulationResult.mode == SimulationMode.MONTE_CARLO -> {
+                            val mc = simulationResult.monteCarloResult
+                            if (mc != null) "${mc.domain.shortName} • ${String.format("%.1f", mc.yieldPercent)}% Yield (${mc.convergedRuns}/${mc.totalRuns})"
+                            else "${simulationResult.mode.shortName} • 0 trials"
+                        }
                         simulationResult.mode == SimulationMode.AC_FREQUENCY ->
                             "${simulationResult.mode.shortName} • ${simulationResult.acPoints.size} freq pts"
                         simulationResult.mode == SimulationMode.DC_SWEEP ->
@@ -202,8 +213,8 @@ fun InstrumentsScreen(
             }
         }
 
-        // Shared Channel Node Selector bar for Scope / FFT / Bode
-        if (activeTab != InstrumentTab.METERS) {
+        // Shared Channel Node Selector bar for Scope / FFT / Bode / Monte Carlo
+        if (activeTab != InstrumentTab.METERS && activeTab != InstrumentTab.THERMAL) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -401,54 +412,14 @@ fun InstrumentsScreen(
             }
 
             InstrumentTab.FFT_SPECTRUM -> {
-                val samples = simulationResult?.timeSeries ?: emptyList()
-                val fft = remember(samples, ch1Node) {
-                    if (samples.size < 8) null
-                    else {
-                        val dt = (samples.last().timeSec - samples.first().timeSec) / (samples.size - 1).coerceAtLeast(1)
-                        val fs = if (dt > 0) 1.0 / dt else 1000.0
-                        LinearAlgebra.computeFft(samples.map { it.nodeVoltages[ch1Node] ?: 0.0 }, fs)
-                    }
-                }
-                if (fft == null || fft.magnitudes.isEmpty()) {
-                    EmptyInstrumentCard("Run a Transient simulation first to compute the FFT Harmonic Spectrum.")
-                } else {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Node $ch1Node FFT Spectrum", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "f₀ = ${String.format("%.1f", fft.fundamentalHz)} Hz  |  THD = ${String.format("%.2f", fft.thdPercent)}%",
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    color = labColors.voltagePositive,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(220.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF040810))
-                                    .padding(8.dp)
-                            ) {
-                                Canvas(Modifier.fillMaxSize()) {
-                                    val maxMag = (fft.magnitudes.maxOrNull() ?: 1.0).coerceAtLeast(0.1)
-                                    val bars = fft.magnitudes.take(40)
-                                    val barW = size.width / bars.size.coerceAtLeast(1)
-                                    bars.forEachIndexed { idx, mag ->
-                                        val bh = ((mag / maxMag) * size.height * 0.9f).toFloat()
-                                        drawRect(
-                                            color = if (idx == 0) labColors.currentFlow else labColors.traceChannels[0],
-                                            topLeft = Offset(idx * barW + 2f, size.height - bh),
-                                            size = androidx.compose.ui.geometry.Size((barW - 4f).coerceAtLeast(2f), bh)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                FftThdOscilloscopePanel(
+                    samples = simulationResult?.timeSeries ?: emptyList(),
+                    nodeLabels = nodeLabels,
+                    ch1Node = ch1Node,
+                    ch2Node = ch2Node,
+                    onRunMode = onRunMode,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
             }
 
             InstrumentTab.BODE_SWEEP -> {
@@ -457,6 +428,28 @@ fun InstrumentsScreen(
                     nodeLabels = nodeLabels,
                     ch1Node = ch1Node,
                     ch2Node = ch2Node,
+                    simConfig = simConfig,
+                    onUpdateSimConfig = onUpdateSimConfig,
+                    onRunMode = onRunMode,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            }
+
+            InstrumentTab.MONTE_CARLO -> {
+                MonteCarloScopePanel(
+                    simulationResult = simulationResult,
+                    nodeLabels = nodeLabels,
+                    ch1Node = ch1Node,
+                    simConfig = simConfig,
+                    onUpdateSimConfig = onUpdateSimConfig,
+                    onRunMode = onRunMode,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            }
+
+            InstrumentTab.THERMAL -> {
+                ThermalOscilloscopePanel(
+                    simulationResult = simulationResult,
                     simConfig = simConfig,
                     onUpdateSimConfig = onUpdateSimConfig,
                     onRunMode = onRunMode,
@@ -520,8 +513,11 @@ fun InstrumentsScreen(
                                 ) {
                                     Column {
                                         Text(t.refDes, fontWeight = FontWeight.SemiBold, fontFamily = JetBrainsMonoFontFamily)
+                                        val tempSuffix = if (t.steadyStateTempC > simConfig.ambientTempC + 0.5) {
+                                            "  |  ${String.format("%.1f", t.steadyStateTempC)}°C"
+                                        } else ""
                                         Text(
-                                            "ΔV=${String.format("%.3f", t.voltageDropV)}V  |  P=${DomainSimulators.formatEng(t.powerWatts, "W")}",
+                                            "ΔV=${String.format("%.3f", t.voltageDropV)}V  |  P=${DomainSimulators.formatEng(t.powerWatts, "W")}$tempSuffix",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontFamily = JetBrainsMonoFontFamily
                                         )

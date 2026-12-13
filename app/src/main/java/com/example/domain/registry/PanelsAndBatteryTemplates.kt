@@ -52,18 +52,18 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w4", "iso1", "p2", "vcb1", "p1"),
                 WireSegment("w5", "vcb1", "p2", "pt1", "p1", waypoints = listOf(GridPoint(17f, 9f), GridPoint(14f, 9f))),
                 WireSegment("w6", "pt1", "s1", "vm1", "p1"),
-                WireSegment("w7", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(24f, 17f))),
+                WireSegment("w7", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(24f, 12f), GridPoint(22.5f, 12f), GridPoint(22.5f, 17f))),
                 WireSegment("w8", "pt1", "p2", "gnd1", "gnd"),
                 WireSegment("w9", "pt1", "s2", "gnd1", "gnd", waypoints = listOf(GridPoint(18f, 17f))),
                 WireSegment("w10", "vcb1", "p2", "ct1", "p1", waypoints = listOf(GridPoint(17f, 5f))),
-                WireSegment("w11", "ct1", "p2", "bus1", "b1"),
+                WireSegment("w11", "ct1", "p2", "bus1", "b1", waypoints = listOf(GridPoint(19f, 9f), GridPoint(24.5f, 9f), GridPoint(24.5f, 7f))),
                 WireSegment("w12", "ct1", "s1", "oc1", "p1", waypoints = listOf(GridPoint(23f, 2f))),
                 WireSegment("w13", "oc1", "p2", "ef1", "p1", waypoints = listOf(GridPoint(30f, 2f), GridPoint(30f, 13.5f), GridPoint(24f, 13.5f))),
-                WireSegment("w14", "ct1", "s2", "ef1", "p2", waypoints = listOf(GridPoint(23f, 9f), GridPoint(25f, 9f), GridPoint(25f, 13f), GridPoint(28f, 13f))),
+                WireSegment("w14", "ct1", "s2", "ef1", "p2", waypoints = listOf(GridPoint(23f, 10f), GridPoint(29.5f, 10f), GridPoint(29.5f, 15f))),
                 WireSegment("w15", "ef1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(28f, 17f))),
                 WireSegment("w16", "bus1", "b3", "vcb2", "p1", waypoints = listOf(GridPoint(30.5f, 7f), GridPoint(30.5f, 4f))),
                 WireSegment("w17", "bus1", "b3", "vcb3", "p1", waypoints = listOf(GridPoint(30.5f, 7f), GridPoint(30.5f, 10f))),
-                WireSegment("w18", "bus1", "b2", "osc1", "ch1", waypoints = listOf(GridPoint(27f, 13f), GridPoint(30.5f, 13f), GridPoint(30.5f, 15f))),
+                WireSegment("w18", "bus1", "b2", "osc1", "ch1", waypoints = listOf(GridPoint(27f, 12f), GridPoint(31f, 12f), GridPoint(31f, 15f))),
                 WireSegment("w19", "vcb2", "p2", "rl1", "p1"),
                 WireSegment("w20", "vcb3", "p2", "rl2", "p1"),
                 WireSegment("w21", "vcb3", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(36f, 17f))),
@@ -178,7 +178,7 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w3", "v3p", "l2", "acb2", "p1"),
                 WireSegment("w4", "v3p", "l3", "acb3", "p1", waypoints = listOf(GridPoint(6.5f, 11f), GridPoint(6.5f, 14f))),
                 WireSegment("w5", "acb1", "p2", "ct1", "p1", waypoints = listOf(GridPoint(12.5f, 6f), GridPoint(12.5f, 5f))),
-                WireSegment("w6", "ct1", "p2", "busA", "b1", waypoints = listOf(GridPoint(14f, 7f), GridPoint(18.5f, 7f), GridPoint(18.5f, 6f))),
+                WireSegment("w6", "ct1", "p2", "busA", "b1", waypoints = listOf(GridPoint(14f, 8.8f), GridPoint(19f, 8.8f), GridPoint(19f, 6f))),
                 WireSegment("w7", "ct1", "s1", "oc1", "p1", waypoints = listOf(GridPoint(18f, 4f), GridPoint(14f, 4f), GridPoint(14f, 2f))),
                 WireSegment("w8", "oc1", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(18.5f, 2f), GridPoint(18.5f, 17f))),
                 WireSegment("w9", "ct1", "s2", "gnd2", "gnd", waypoints = listOf(GridPoint(18f, 8f), GridPoint(18f, 17f))),
@@ -186,23 +186,23 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w11", "acb3", "p2", "busC", "b1"),
                 WireSegment("w12", "busA", "b2", "vm1", "p1", waypoints = listOf(GridPoint(22f, 4f), GridPoint(20f, 4f))),
                 WireSegment("w13", "vm1", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(25f, 2f), GridPoint(25f, 17f))),
-                WireSegment("w14", "busB", "b2", "osc1", "ch2", waypoints = listOf(GridPoint(22f, 11.5f), GridPoint(26f, 11.5f), GridPoint(41f, 11.5f), GridPoint(41f, 9f))),
+                WireSegment("w14", "busB", "b2", "osc1", "ch2", waypoints = listOf(GridPoint(22f, 11.5f), GridPoint(39.5f, 11.5f), GridPoint(39.5f, 9f))),
                 WireSegment("w15", "busC", "b2", "spd1", "p1"),
                 WireSegment("w16", "spd1", "p2", "ear1", "gnd"),
                 WireSegment("w17", "busA", "b3", "cb1", "p1"),
                 WireSegment("w18", "busB", "b3", "cb2", "p1"),
                 WireSegment("w19", "busC", "b3", "cb3", "p1"),
-                WireSegment("w20", "cb1", "p2", "m3", "l1", waypoints = listOf(GridPoint(32.5f, 6f), GridPoint(32.5f, 7f))),
-                WireSegment("w21", "cb2", "p2", "m3", "l2", waypoints = listOf(GridPoint(32.5f, 10f), GridPoint(32.5f, 8f))),
+                WireSegment("w20", "cb1", "p2", "m3", "l1", waypoints = listOf(GridPoint(31.5f, 6f), GridPoint(31.5f, 7f))),
+                WireSegment("w21", "cb2", "p2", "m3", "l2", waypoints = listOf(GridPoint(32f, 10f), GridPoint(32f, 8f))),
                 WireSegment("w22", "cb3", "p2", "m3", "l3", waypoints = listOf(GridPoint(32.5f, 14f), GridPoint(32.5f, 9f))),
                 WireSegment("w23", "cb1", "p2", "rl1", "p1", waypoints = listOf(GridPoint(33f, 6f), GridPoint(33f, 13f))),
-                WireSegment("w24", "cb2", "p2", "rl2", "p1", waypoints = listOf(GridPoint(33f, 10f), GridPoint(33f, 16f))),
-                WireSegment("w25", "cb3", "p2", "rl3", "p1", waypoints = listOf(GridPoint(33f, 14f), GridPoint(33f, 19f))),
+                WireSegment("w24", "cb2", "p2", "rl2", "p1", waypoints = listOf(GridPoint(33.5f, 10f), GridPoint(33.5f, 16f))),
+                WireSegment("w25", "cb3", "p2", "rl3", "p1", waypoints = listOf(GridPoint(34f, 14f), GridPoint(34f, 19f))),
                 WireSegment("w26", "rl1", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(40f, 13f), GridPoint(40f, 22f))),
                 WireSegment("w27", "rl2", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(40f, 16f), GridPoint(40f, 22f))),
                 WireSegment("w28", "rl3", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(40f, 19f), GridPoint(40f, 22f))),
-                WireSegment("w29", "cb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(32f, 4f), GridPoint(41f, 4f), GridPoint(41f, 8f))),
-                WireSegment("w30", "cb3", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(32f, 14f), GridPoint(32f, 21f), GridPoint(41f, 21f), GridPoint(41f, 10f))),
+                WireSegment("w29", "cb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(31.5f, 6f), GridPoint(31.5f, 4f), GridPoint(40.5f, 4f), GridPoint(40.5f, 8f))),
+                WireSegment("w30", "cb3", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(31.5f, 14f), GridPoint(31.5f, 21f), GridPoint(40.5f, 21f), GridPoint(40.5f, 10f))),
                 WireSegment("w31", "ear1", "gnd", "osc1", "ch4", waypoints = listOf(GridPoint(46f, 22f), GridPoint(46f, 9f)))
             ),
             annotations = listOf(
@@ -258,10 +258,10 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w16", "m1", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(42f, 4f))),
                 WireSegment("w17", "m2", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(42f, 9f))),
                 WireSegment("w18", "rl3", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(42f, 14f))),
-                WireSegment("w19", "bus1", "b3", "osc1", "ch1", waypoints = listOf(GridPoint(23.5f, 17f))),
+                WireSegment("w19", "bus1", "b3", "osc1", "ch1", waypoints = listOf(GridPoint(23.5f, 8f), GridPoint(23.5f, 17f))),
                 WireSegment("w20", "cb2", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(24.5f, 9f), GridPoint(24.5f, 19f))),
                 WireSegment("w21", "osc1", "gnd", "gnd2", "gnd", waypoints = listOf(GridPoint(42f, 20f))),
-                WireSegment("w22", "grid1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 7f), GridPoint(1f, 16f))),
+                WireSegment("w22", "grid1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1.5f, 7f), GridPoint(1.5f, 16f))),
                 WireSegment("w23", "dg1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 13f), GridPoint(1f, 16f)))
             ),
             annotations = listOf(
@@ -281,7 +281,7 @@ internal object PanelsAndBatteryTemplates {
         val bus = PlacedComponent("bus1", "busbar", "PFI_BUS", customLabel = "PFI Busbar", x = 23f, y = 5f, numericParams = mapOf("ampacity" to 400.0))
         val vm = PlacedComponent("vm1", "voltmeter_digital", "V_PFI_BUS", customLabel = "Bus Voltage", x = 23f, y = 1.5f)
         val rLoad = PlacedComponent("rl1", "resistor", "PLANT_KW", customLabel = "Plant R 12Ω", x = 29f, y = 5f, numericParams = mapOf("resistance" to 12.0, "powerRating" to 10000.0))
-        val lLoad = PlacedComponent("ll1", "inductor", "PLANT_KVAR", customLabel = "Plant L 45mH", x = 34f, y = 5f, numericParams = mapOf("inductance" to 0.045, "dcr" to 0.5, "currentRating" to 50.0))
+        val lLoad = PlacedComponent("ll1", "inductor", "PLANT_KVAR", customLabel = "Plant L 45mH", x = 34f, y = 5f, numericParams = mapOf("inductance" to 0.045, "dcr" to 0.1, "currentRating" to 50.0))
 
         // Step 1: Base Capacitor Stage (Fixed MCB + 7% Detuning Reactor + Film Cap)
         val cb1 = PlacedComponent("cb1", "mcb", "MCB_STEP1", customLabel = "Step 1 MCB", x = 15f, y = 10f, numericParams = mapOf("ratedCurrent" to 32.0, "closed" to 1.0))
@@ -342,7 +342,7 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w26", "kt3", "c2", "gnd2", "gnd", waypoints = listOf(GridPoint(16f, 23f))),
                 // Scope & AC return
                 WireSegment("w27", "bus1", "b3", "osc1", "ch1", waypoints = listOf(GridPoint(25f, 7.5f), GridPoint(38f, 7.5f), GridPoint(38f, 13f))),
-                WireSegment("w28", "c3", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(25f, 21f), GridPoint(32f, 21f), GridPoint(32f, 15f))),
+                WireSegment("w28", "c3", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(25f, 22f), GridPoint(32f, 22f), GridPoint(32f, 15f))),
                 WireSegment("w29", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(35f, 21f))),
                 WireSegment("w30", "ac1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(3f, 25f), GridPoint(33f, 25f)))
             ),
@@ -407,7 +407,7 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w19", "cA", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(31f, 16f))),
                 WireSegment("w20", "cB", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(31f, 20f))),
                 WireSegment("w21", "cC", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(31f, 24f))),
-                WireSegment("w22", "pf1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(29f, 4f), GridPoint(29f, 16f))),
+                WireSegment("w22", "pf1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(29.5f, 4f), GridPoint(29.5f, 14.5f), GridPoint(31.5f, 14.5f), GridPoint(31.5f, 16f))),
                 WireSegment("w23", "a1", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(28f, 8f), GridPoint(28f, 13f), GridPoint(32.5f, 13f), GridPoint(32.5f, 17f))),
                 WireSegment("w24", "cb3", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(24f, 12f), GridPoint(24f, 14f), GridPoint(32f, 14f), GridPoint(32f, 18f))),
                 WireSegment("w25", "cA", "p1", "osc1", "ch4", waypoints = listOf(GridPoint(26f, 13.5f), GridPoint(37f, 13.5f)))
@@ -554,13 +554,13 @@ internal object PanelsAndBatteryTemplates {
                 WireSegment("w5", "f1", "p2", "bus1", "b1", waypoints = listOf(GridPoint(21f, 5f), GridPoint(21f, 8f))),
                 WireSegment("w6", "f2", "p2", "bus1", "b1", waypoints = listOf(GridPoint(21f, 12f), GridPoint(21f, 8f))),
                 WireSegment("w7", "bus1", "b2", "vm1", "p1", waypoints = listOf(GridPoint(24f, 5f), GridPoint(22f, 5f))),
-                WireSegment("w8", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(44f, 3f), GridPoint(44f, 17f))),
+                WireSegment("w8", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(27f, 3f), GridPoint(27f, 17f))),
                 WireSegment("w9", "bus1", "b3", "bms1", "p1"),
                 WireSegment("w10", "bms1", "p2", "a1", "p1"),
                 WireSegment("w11", "a1", "p2", "rl1", "p1", waypoints = listOf(GridPoint(41f, 8f))),
                 WireSegment("w12", "bat1", "pos", "osc1", "ch1", waypoints = listOf(GridPoint(8f, 1f), GridPoint(33f, 1f), GridPoint(33f, 2f))),
                 WireSegment("w13", "a1", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(38f, 6f), GridPoint(33f, 6f), GridPoint(33f, 4f))),
-                WireSegment("w14", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(36f, 6f), GridPoint(36f, 17f))),
+                WireSegment("w14", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(36f, 6.8f), GridPoint(38.5f, 6.8f), GridPoint(38.5f, 17f))),
                 WireSegment("w15", "rl1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(41f, 17f))),
                 WireSegment("w16", "bat1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(3f, 5f), GridPoint(3f, 17f))),
                 WireSegment("w17", "bat3", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(3f, 12f), GridPoint(3f, 17f)))

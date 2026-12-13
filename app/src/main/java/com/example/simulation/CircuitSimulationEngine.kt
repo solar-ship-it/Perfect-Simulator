@@ -54,10 +54,11 @@ object CircuitSimulationEngine {
             SimulationMode.DC_OPERATING_POINT -> runDcOperatingPoint(comps, netlist, config, startMs)
             SimulationMode.TRANSIENT -> runTransientSimulation(comps, netlist, config, startMs)
             SimulationMode.POWER_LOAD_FLOW -> runLoadFlowAndShortCircuit(comps, netlist, config, startMs)
+            SimulationMode.MONTE_CARLO -> MonteCarloSimulationSolver.runSweep(project, comps, netlist, config, startMs)
         }
     }
 
-    private fun runDcOperatingPoint(
+    internal fun runDcOperatingPoint(
         comps: List<PlacedComponent>,
         netlist: CompiledNetlist,
         config: SimulationConfig,
@@ -68,8 +69,9 @@ object CircuitSimulationEngine {
         val stepRes = solveMnaStep(comps, netlist, t = 0.0, dt = 1e-3, isTransient = false, history = history, config = config, logs = logs)
             ?: return failedResult(SimulationMode.DC_OPERATING_POINT, netlist, startMs, logs + "MNA matrix singular at DC operating point. Check for floating nodes or missing ground.")
 
-        val readings = DomainSimulators.buildInstrumentReadings(comps, netlist, stepRes.nodeVoltages, stepRes.branchCurrents, stepRes.telemetry, emptyList())
-        val (pIn, pOut, eff) = computePowerBalance(comps, stepRes.telemetry)
+        val (thermalTel, thermalReport, thermalIssues) = ThermalSimulationEngine.analyzeDc(comps, stepRes.telemetry, config.ambientTempC)
+        val readings = DomainSimulators.buildInstrumentReadings(comps, netlist, stepRes.nodeVoltages, stepRes.branchCurrents, thermalTel, emptyList())
+        val (pIn, pOut, eff) = computePowerBalance(comps, thermalTel)
         return SimulationResult(
             mode = SimulationMode.DC_OPERATING_POINT,
             converged = stepRes.converged,
@@ -78,17 +80,18 @@ object CircuitSimulationEngine {
             netlist = netlist,
             nodeVoltages = stepRes.nodeVoltages,
             branchCurrents = stepRes.branchCurrents,
-            telemetry = stepRes.telemetry,
+            telemetry = thermalTel,
             instrumentReadings = readings,
-            drcIssues = netlist.drcIssues + stepRes.runtimeIssues,
+            drcIssues = (netlist.drcIssues + stepRes.runtimeIssues + thermalIssues).distinctBy { it.id },
             solverLogs = logs,
             totalInputPowerW = pIn,
             totalDissipatedPowerW = pOut,
-            efficiencyPercent = eff
+            efficiencyPercent = eff,
+            thermalReport = thermalReport
         )
     }
 
-    private fun runTransientSimulation(
+    internal fun runTransientSimulation(
         comps: List<PlacedComponent>,
         netlist: CompiledNetlist,
         config: SimulationConfig,
@@ -183,8 +186,14 @@ object CircuitSimulationEngine {
         }
 
         val finalSol = lastStep!!
-        val readings = DomainSimulators.buildInstrumentReadings(comps, netlist, finalSol.nodeVoltages, finalSol.branchCurrents, finalSol.telemetry, samples)
-        val (pIn, pOut, eff) = computePowerBalance(comps, finalSol.telemetry)
+        val thermalOutcome = ThermalSimulationEngine.analyzeTransient(comps, samples, finalSol.telemetry, config.ambientTempC)
+        thermalOutcome.report.let { rep ->
+            if (rep.hottestComponentId != null) {
+                logs.add("Thermal: ${rep.hottestRefDes} hottest at ${String.format("%.1f", rep.maxSteadyStateTempC)}°C steady (trans ${String.format("%.1f", rep.maxTransientTempC)}°C, Tamb=${rep.ambientTempC.roundToInt()}°C)")
+            }
+        }
+        val readings = DomainSimulators.buildInstrumentReadings(comps, netlist, finalSol.nodeVoltages, finalSol.branchCurrents, thermalOutcome.updatedTelemetry, thermalOutcome.updatedSamples)
+        val (pIn, pOut, eff) = computePowerBalance(comps, thermalOutcome.updatedTelemetry)
 
         return SimulationResult(
             mode = SimulationMode.TRANSIENT,
@@ -194,14 +203,15 @@ object CircuitSimulationEngine {
             netlist = netlist,
             nodeVoltages = finalSol.nodeVoltages,
             branchCurrents = finalSol.branchCurrents,
-            telemetry = finalSol.telemetry,
-            timeSeries = samples,
+            telemetry = thermalOutcome.updatedTelemetry,
+            timeSeries = thermalOutcome.updatedSamples,
             instrumentReadings = readings,
-            drcIssues = netlist.drcIssues + finalSol.runtimeIssues,
+            drcIssues = (netlist.drcIssues + finalSol.runtimeIssues + thermalOutcome.thermalIssues).distinctBy { it.id },
             solverLogs = logs,
             totalInputPowerW = pIn,
             totalDissipatedPowerW = pOut,
-            efficiencyPercent = eff
+            efficiencyPercent = eff,
+            thermalReport = thermalOutcome.report
         )
     }
 
@@ -251,7 +261,7 @@ object CircuitSimulationEngine {
         )
     }
 
-    private fun runAcFrequencySweep(
+    internal fun runAcFrequencySweep(
         comps: List<PlacedComponent>,
         netlist: CompiledNetlist,
         config: SimulationConfig,
@@ -1523,12 +1533,54 @@ object CircuitSimulationEngine {
                         else -> branchCurrents[c.instanceId] ?: (dv * 1e-8)
                     }
                 }
+                "bjt_npn" -> {
+                    val vbe = (nodeVoltages[pins["b_g"] ?: 0] ?: 0.0) - (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0)
+                    val vce = (nodeVoltages[pins["c_d"] ?: 0] ?: 0.0) - (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0)
+                    val vbeOn = c.getParam("vbeOn", 0.7)
+                    val beta = c.getParam("beta", 150.0)
+                    if (vbe >= vbeOn) {
+                        val ib = ((vbe - vbeOn) / 50.0).coerceAtLeast(0.0)
+                        if (vce > 0.2) (beta * ib).coerceAtMost(20.0) else (vce / 0.5)
+                    } else 0.0
+                }
+                "bjt_pnp" -> {
+                    val veb = (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0) - (nodeVoltages[pins["b_g"] ?: 0] ?: 0.0)
+                    val vbeOn = c.getParam("vbeOn", 0.7)
+                    val beta = c.getParam("beta", 150.0)
+                    if (veb >= vbeOn) (beta * ((veb - vbeOn) / 50.0)).coerceAtMost(20.0) else 0.0
+                }
+                "mosfet_n", "igbt" -> {
+                    val vgs = (nodeVoltages[pins["b_g"] ?: 0] ?: 0.0) - (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0)
+                    val vds = (nodeVoltages[pins["c_d"] ?: 0] ?: 0.0) - (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0)
+                    val vth = c.getParam("vth", 3.0)
+                    val rdsOn = c.getParam("rdsOn", c.getParam("vceSat", 0.05)).coerceAtLeast(0.005)
+                    if (vgs >= vth) {
+                        val overdrive = (vgs - vth).coerceAtLeast(0.1)
+                        val gCh = (1.0 / rdsOn) * (overdrive / 5.0).coerceIn(0.2, 1.0)
+                        vds * gCh
+                    } else vds * 1e-7
+                }
+                "mosfet_p" -> {
+                    val vsg = (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0) - (nodeVoltages[pins["b_g"] ?: 0] ?: 0.0)
+                    val vsd = (nodeVoltages[pins["e_s"] ?: 0] ?: 0.0) - (nodeVoltages[pins["c_d"] ?: 0] ?: 0.0)
+                    val vth = c.getParam("vth", 3.5)
+                    val rdsOn = c.getParam("rdsOn", 0.1).coerceAtLeast(0.005)
+                    if (vsg >= vth) vsd / rdsOn else vsd * 1e-7
+                }
+                "voltage_regulator", "linear_regulator", "adjustable_regulator" -> {
+                    val vIn = (nodeVoltages[pins["vin"] ?: 0] ?: 0.0) - (nodeVoltages[pins["gnd"] ?: 0] ?: 0.0)
+                    val vOut = (nodeVoltages[pins["vout"] ?: 0] ?: 0.0) - (nodeVoltages[pins["gnd"] ?: 0] ?: 0.0)
+                    val vTarget = c.getParam("vout", 5.0)
+                    val dropout = c.getParam("dropout", 1.5)
+                    val regV = (vIn - dropout).coerceIn(0.0, vTarget)
+                    ((regV - vOut) / 0.1).coerceAtLeast(0.0)
+                }
                 "bms" -> dv / 0.01
                 else -> branchCurrents[c.instanceId] ?: (dv * 1e-3)
             }
 
             branchCurrents[c.instanceId] = current
-            val power = abs(dv * current)
+            val power = computeThermalPowerWatts(c, pins, nodeVoltages, current, dv, isTransient)
             val isBlown = c.instanceId in history.fuseBlown
             val ledI = if (c.typeId == "led") (current / 0.020).toFloat().coerceIn(0f, 1.5f) else 0f
             val omega = history.motorOmegaRad[c.instanceId] ?: 0.0
@@ -1603,6 +1655,174 @@ object CircuitSimulationEngine {
         if (n1 > 0 && n2 > 0) {
             a[n1 - 1][n2 - 1] = a[n1 - 1][n2 - 1] - y
             a[n2 - 1][n1 - 1] = a[n2 - 1][n1 - 1] - y
+        }
+    }
+
+    private fun computeThermalPowerWatts(
+        c: PlacedComponent,
+        pins: Map<String, Int>,
+        nodeVoltages: Map<Int, Double>,
+        primaryCurrent: Double,
+        primaryDv: Double,
+        isTransient: Boolean
+    ): Double {
+        fun v(pinKey: String): Double = nodeVoltages[pins[pinKey] ?: 0] ?: 0.0
+        return when (c.typeId) {
+            "capacitor", "polarized_capacitor", "var_capacitor" -> {
+                if (!isTransient) 0.0
+                else {
+                    val esr = c.getParam("esr", 0.05).coerceAtLeast(0.0)
+                    primaryCurrent * primaryCurrent * esr
+                }
+            }
+            "inductor", "var_inductor" -> {
+                val dcr = c.getParam("dcr", 0.2).coerceAtLeast(1e-3)
+                primaryCurrent * primaryCurrent * dcr
+            }
+            "transformer", "xfmr_1ph" -> {
+                val vp = c.getParam("primaryV", 230.0).coerceAtLeast(0.1)
+                val vs = c.getParam("secondaryV", 24.0).coerceAtLeast(0.1)
+                val ratio = vs / vp
+                val rW = c.getParam("windingR", 0.5).coerceAtLeast(0.05)
+                val eta = (c.getParam("efficiency", 96.0) / 100.0).coerceIn(0.80, 0.997)
+                val vPri = v("p1") - v("p2")
+                val vSec = v("s1") - v("s2")
+                val iSec = (vPri * ratio - vSec) / rW
+                val throughputW = abs(vSec * iSec)
+                val copperLoss = iSec * iSec * rW
+                val coreLoss = throughputW * (1.0 - eta)
+                (copperLoss * 0.25 + coreLoss).coerceAtMost(max(1.0, abs(vPri * primaryCurrent) * 0.08))
+            }
+            "xfmr_3ph" -> {
+                val vp = c.getParam("primaryV", 11000.0).coerceAtLeast(1.0)
+                val vs = c.getParam("secondaryV", 400.0).coerceAtLeast(1.0)
+                val ratio = vs / vp
+                val rW = 0.5
+                val throughputW = abs(v("s1") * ((v("p1") * ratio - v("s1")) / rW)) +
+                    abs(v("s2") * ((v("p2") * ratio - v("s2")) / rW)) +
+                    abs(v("s3") * ((v("p3") * ratio - v("s3")) / rW))
+                throughputW * 0.025
+            }
+            "potentiometer" -> {
+                val rTot = c.getParam("resistance", 10000.0).coerceAtLeast(1.0)
+                val ratio = (c.getParam("wiperPos", 50.0) / 100.0).coerceIn(0.01, 0.99)
+                val ra = (rTot * ratio).coerceAtLeast(0.1)
+                val rb = (rTot * (1.0 - ratio)).coerceAtLeast(0.1)
+                val va = v("p1")
+                val vw = v("wiper")
+                val vb = v("p2")
+                ((va - vw) * (va - vw) / ra) + ((vw - vb) * (vw - vb) / rb)
+            }
+            "bjt_npn" -> {
+                val vbe = v("b_g") - v("e_s")
+                val vce = v("c_d") - v("e_s")
+                val vbeOn = c.getParam("vbeOn", 0.7)
+                if (vbe >= vbeOn) {
+                    val ib = ((vbe - vbeOn) / 50.0).coerceAtLeast(0.0)
+                    abs(vce * primaryCurrent) + abs(vbe * ib)
+                } else 0.0
+            }
+            "bjt_pnp" -> {
+                val veb = v("e_s") - v("b_g")
+                val vec = v("e_s") - v("c_d")
+                val vbeOn = c.getParam("vbeOn", 0.7)
+                if (veb >= vbeOn) {
+                    val ib = ((veb - vbeOn) / 50.0).coerceAtLeast(0.0)
+                    abs(vec * primaryCurrent) + abs(veb * ib)
+                } else 0.0
+            }
+            "mosfet_n", "igbt" -> {
+                val vds = v("c_d") - v("e_s")
+                abs(vds * primaryCurrent)
+            }
+            "mosfet_p" -> {
+                val vsd = v("e_s") - v("c_d")
+                abs(vsd * primaryCurrent)
+            }
+            "bridge_rectifier_ic", "rect_1ph_bridge" -> {
+                val ac1 = v("ac1"); val ac2 = v("ac2")
+                val pos = v("pos"); val neg = v("neg")
+                val vf = c.getParam("vf", 0.7)
+                val ron = c.getParam("ron", 0.1).coerceAtLeast(0.01)
+                val pairs = listOf(ac1 to pos, ac2 to pos, neg to ac1, neg to ac2)
+                pairs.sumOf { (va, vk) ->
+                    val vd = va - vk
+                    if (vd >= vf) {
+                        val id = (vd - vf) / ron
+                        abs(vd * id)
+                    } else 0.0
+                }
+            }
+            "voltage_regulator", "linear_regulator", "adjustable_regulator" -> {
+                val vIn = v("vin") - v("gnd")
+                val vOut = v("vout") - v("gnd")
+                val passHeat = max(0.0, (vIn - vOut) * max(0.0, primaryCurrent))
+                val iqHeat = max(0.0, vIn) * 0.005
+                passHeat + iqHeat
+            }
+            "opamp", "comparator", "instrumentation_amp", "diff_amp" -> {
+                val vp = v("vp"); val vn = v("vn"); val vOut = v("out")
+                val gain = if (c.typeId == "opamp") 1000.0 else c.getParam("gain", 100.0)
+                val vPos = c.getParam("vRailPos", c.getParam("vHigh", 15.0))
+                val vNeg = c.getParam("vRailNeg", c.getParam("vLow", -15.0))
+                val targetV = (gain * (vp - vn)).coerceIn(vNeg, vPos)
+                val iOut = (targetV - vOut) / 10.0
+                val railDrop = if (iOut >= 0.0) max(0.5, vPos - vOut) else max(0.5, vOut - vNeg)
+                val iqHeat = 0.002 * abs(vPos - vNeg)
+                abs(iOut) * railDrop + iqHeat
+            }
+            "voltage_follower" -> {
+                val vOut = v("y")
+                val vIn = v("a")
+                val iOut = (vIn - vOut) / 5.0
+                abs(iOut) * 1.5 + 0.025
+            }
+            "timer_555" -> {
+                val vcc = v("vcc") - v("gnd")
+                val vOut = v("out") - v("gnd")
+                abs(vcc) * 0.008 + abs(vOut * 0.015)
+            }
+            "buck_converter", "boost_converter", "buck_boost_conv", "sepic_conv", "cuk_conv",
+            "zeta_conv", "flyback_conv", "forward_conv", "push_pull_conv", "half_bridge_conv",
+            "full_bridge_conv", "llc_resonant_conv", "dab_conv", "phase_shifted_fb",
+            "interleaved_buck", "interleaved_boost", "bidirectional_dcdc", "charge_pump_conv",
+            "mppt_controller", "pwm_charge_ctrl" -> {
+                val vinN = pins["vin"] ?: pins["pv_p"] ?: pins["pv"] ?: 0
+                val voutN = pins["vout"] ?: pins["bat_p"] ?: pins["bat"] ?: 0
+                val gndN = pins["gnd"] ?: 0
+                val vGnd = nodeVoltages[gndN] ?: 0.0
+                val vIn = ((nodeVoltages[vinN] ?: 0.0) - vGnd).coerceAtLeast(0.0)
+                val vOut = (nodeVoltages[voutN] ?: 0.0) - vGnd
+                val d = (c.getParam("duty", 50.0) / 100.0).coerceIn(0.05, 0.94)
+                val nRatio = c.getParam("turnsRatio", 0.5)
+                val vTarget = when (c.typeId) {
+                    "buck_converter", "interleaved_buck" -> vIn * d
+                    "boost_converter", "interleaved_boost" -> vIn / (1.0 - d)
+                    "buck_boost_conv", "sepic_conv", "cuk_conv", "zeta_conv" -> vIn * d / (1.0 - d)
+                    "flyback_conv" -> vIn * nRatio * d / (1.0 - d)
+                    "forward_conv" -> vIn * nRatio * d
+                    "push_pull_conv", "half_bridge_conv", "full_bridge_conv", "phase_shifted_fb" -> vIn * 2.0 * nRatio * d
+                    "llc_resonant_conv" -> {
+                        val npNs = c.getParam("turnsRatio", 4.0).coerceAtLeast(0.1)
+                        val mGain = c.getParam("gainRatio", 1.0)
+                        (vIn / npNs) * mGain
+                    }
+                    "dab_conv" -> {
+                        val phi = abs(c.getParam("phaseShiftDeg", 30.0)) / 90.0
+                        vIn * nRatio * (0.4 + 0.6 * phi)
+                    }
+                    "bidirectional_dcdc" -> min(c.getParam("vOutTarget", 48.0), vIn * d.coerceAtLeast(0.1) * 2.0)
+                    "charge_pump_conv" -> vIn * c.getParam("multiplier", 2.0)
+                    "mppt_controller" -> c.getParam("vOutTarget", 48.0).coerceAtMost(vIn * 1.8)
+                    "pwm_charge_ctrl" -> c.getParam("floatV", 13.8).coerceAtMost(vIn)
+                    else -> vIn * d
+                }
+                val iOut = ((vTarget - vOut) / 0.1).coerceAtLeast(0.0)
+                val eta = (c.getParam("efficiency", 90.0) / 100.0).coerceIn(0.5, 0.99)
+                val pOut = max(0.0, vOut * iOut)
+                pOut * ((1.0 / eta) - 1.0) + vIn * 0.004
+            }
+            else -> abs(primaryDv * primaryCurrent)
         }
     }
 

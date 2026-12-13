@@ -53,10 +53,10 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w4", "spd1", "p2", "pe1", "gnd"),
                 WireSegment("w5", "iso1", "p2", "rccb1", "p1"),
                 WireSegment("w6", "rccb1", "p2", "bus1", "b1"),
-                WireSegment("w7", "bus1", "b3", "cb1", "p1"),
-                WireSegment("w8", "bus1", "b3", "cb2", "p1"),
-                WireSegment("w9", "bus1", "b3", "cb3", "p1"),
-                WireSegment("w10", "bus1", "b3", "cb4", "p1"),
+                WireSegment("w7", "bus1", "b2", "cb1", "p1", waypoints = listOf(GridPoint(23f, 4f))),
+                WireSegment("w8", "bus1", "b2", "cb2", "p1", waypoints = listOf(GridPoint(23f, 8f))),
+                WireSegment("w9", "bus1", "b3", "cb3", "p1", waypoints = listOf(GridPoint(25f, 12f))),
+                WireSegment("w10", "bus1", "b3", "cb4", "p1", waypoints = listOf(GridPoint(24.5f, 7f), GridPoint(24.5f, 16f))),
                 WireSegment("w11", "cb1", "p2", "ld1", "p1"),
                 WireSegment("w12", "cb2", "p2", "ld2", "p1"),
                 WireSegment("w13", "cb3", "p2", "ld3", "p1"),
@@ -101,11 +101,11 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w5", "sw2", "com", "a1", "p1"),
                 WireSegment("w6", "a1", "p2", "r1", "p1"),
                 WireSegment("w7", "r1", "p1", "vm1", "p1"),
-                WireSegment("w8", "cb1", "p2", "osc1", "ch1"),
-                WireSegment("w9", "r1", "p1", "osc1", "ch2"),
+                WireSegment("w8", "cb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(10f, 12f))),
+                WireSegment("w9", "r1", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(29.5f, 6f), GridPoint(29.5f, 14f))),
                 WireSegment("w10", "r1", "p2", "n1", "gnd"),
                 WireSegment("w11", "vm1", "p2", "n1", "gnd"),
-                WireSegment("w12", "osc1", "gnd", "n1", "gnd"),
+                WireSegment("w12", "osc1", "gnd", "n1", "gnd", waypoints = listOf(GridPoint(26f, 16.5f), GridPoint(30.3f, 16.5f), GridPoint(30.3f, 14f))),
                 WireSegment("w13", "ac1", "neg", "gnd1", "gnd")
             ),
             annotations = listOf(
@@ -149,15 +149,15 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w7", "ats1", "com", "bus1", "b1"),
                 WireSegment("w8", "bus1", "b3", "cb3", "p1"),
                 WireSegment("w9", "cb3", "p2", "rl2", "p1"),
-                WireSegment("w10", "cb1", "p2", "osc1", "ch1"),
-                WireSegment("w11", "bus1", "b2", "osc1", "ch2"),
-                WireSegment("w12", "ac1", "neg", "gnd1", "gnd"),
+                WireSegment("w10", "cb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(10f, 7f), GridPoint(12.5f, 7f), GridPoint(12.5f, 19.5f), GridPoint(24f, 19.5f), GridPoint(24f, 15f))),
+                WireSegment("w11", "bus1", "b2", "osc1", "ch2", waypoints = listOf(GridPoint(22f, 17f))),
+                WireSegment("w12", "ac1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 8f), GridPoint(1f, 17f))),
                 WireSegment("w13", "bat1", "neg", "gnd1", "gnd"),
                 WireSegment("w14", "inv1", "dcn", "gnd1", "gnd"),
                 WireSegment("w15", "inv1", "ac2", "gnd1", "gnd"),
                 WireSegment("w16", "rl1", "p2", "gnd2", "gnd"),
-                WireSegment("w17", "rl2", "p2", "gnd2", "gnd"),
-                WireSegment("w18", "osc1", "gnd", "gnd2", "gnd")
+                WireSegment("w17", "rl2", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(35f, 5f))),
+                WireSegment("w18", "osc1", "gnd", "gnd2", "gnd", waypoints = listOf(GridPoint(30f, 18f), GridPoint(30f, 5f)))
             ),
             annotations = listOf(
                 CircuitAnnotation("ann_hb1", "NON-ESSENTIAL MAINS CIRCUIT (AC / GEYSER)", 12f, 1.2f),
@@ -207,10 +207,10 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w6", "rccb1", "p2", "bus1", "b1"),
                 WireSegment("w7", "bus1", "b2", "vm1", "p1"),
                 WireSegment("w8", "vm1", "p2", "pe1", "gnd"),
-                WireSegment("w9", "bus1", "b3", "cb1", "p1"),
-                WireSegment("w10", "bus1", "b3", "cb2", "p1"),
-                WireSegment("w11", "bus1", "b3", "cb3", "p1"),
-                WireSegment("w12", "bus1", "b3", "cb4", "p1"),
+                WireSegment("w9", "bus1", "b3", "cb1", "p1", waypoints = listOf(GridPoint(25f, 4f))),
+                WireSegment("w10", "bus1", "b3", "cb2", "p1", waypoints = listOf(GridPoint(25f, 8f))),
+                WireSegment("w11", "bus1", "b3", "cb3", "p1", waypoints = listOf(GridPoint(25f, 8.5f), GridPoint(25.5f, 8.5f), GridPoint(25.5f, 12f))),
+                WireSegment("w12", "bus1", "b3", "cb4", "p1", waypoints = listOf(GridPoint(24.5f, 7f), GridPoint(24.5f, 16f))),
                 WireSegment("w13", "cb1", "p2", "r1", "p1"),
                 WireSegment("w14", "cb2", "p2", "r2", "p1"),
                 WireSegment("w15", "cb3", "p2", "r3", "p1"),
@@ -242,11 +242,11 @@ internal object HouseAndBoardTemplates {
         val rL1 = PlacedComponent("rl1", "resistor", "L1_LIGHTS", customLabel = "L1 25Ω", x = 23f, y = 4f, numericParams = mapOf("resistance" to 25.0, "powerRating" to 5000.0))
         val rL2 = PlacedComponent("rl2", "resistor", "L2_POWER", customLabel = "L2 20Ω", x = 23f, y = 9f, numericParams = mapOf("resistance" to 20.0, "powerRating" to 5000.0))
         val rL3 = PlacedComponent("rl3", "resistor", "L3_UPS", customLabel = "L3 18Ω", x = 23f, y = 14f, numericParams = mapOf("resistance" to 18.0, "powerRating" to 5000.0))
-        val chiller = PlacedComponent("m3", "motor_3ph_ind", "CHILLER_3PH", customLabel = "15kW 3φ Load", x = 29f, y = 11f, numericParams = mapOf("ratedV" to 400.0, "ratedPowerW" to 15000.0))
+        val chiller = PlacedComponent("m3", "motor_3ph_ind", "CHILLER_3PH", customLabel = "15kW 3φ Load", x = 33f, y = 10f, numericParams = mapOf("ratedV" to 400.0, "ratedPowerW" to 15000.0))
 
-        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_SMDB", x = 29f, y = 17f)
+        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_SMDB", x = 33f, y = 17f)
         val pe = PlacedComponent("pe1", "earthing_sys", "PE_SMDB", x = 20f, y = 19f, numericParams = mapOf("earthR" to 1.0))
-        val neu = PlacedComponent("n1", "neutral", "N_SMDB", x = 28f, y = 6f)
+        val neu = PlacedComponent("n1", "neutral", "N_SMDB", x = 27f, y = 15f)
         val gnd = PlacedComponent("gnd1", "ground", "GND_SRC", x = 3f, y = 15f)
 
         return CircuitProject(
@@ -269,16 +269,16 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w10", "db1", "p2", "rl1", "p1"),
                 WireSegment("w11", "a2", "p2", "rl2", "p1"),
                 WireSegment("w12", "a3", "p2", "rl3", "p1"),
-                WireSegment("w13", "rl1", "p2", "n1", "gnd"),
-                WireSegment("w14", "rl2", "p2", "n1", "gnd"),
+                WireSegment("w13", "rl1", "p2", "n1", "gnd", waypoints = listOf(GridPoint(26.5f, 4f), GridPoint(26.5f, 14f))),
+                WireSegment("w14", "rl2", "p2", "n1", "gnd", waypoints = listOf(GridPoint(26f, 9f), GridPoint(26f, 14f))),
                 WireSegment("w15", "rl3", "p2", "n1", "gnd"),
-                WireSegment("w16", "db1", "p2", "m3", "l1"),
-                WireSegment("w17", "a2", "p2", "m3", "l2"),
-                WireSegment("w18", "a3", "p2", "m3", "l3"),
-                WireSegment("w19", "db1", "p2", "osc1", "ch1"),
-                WireSegment("w20", "a2", "p2", "osc1", "ch2"),
-                WireSegment("w21", "a3", "p2", "osc1", "ch3"),
-                WireSegment("w22", "n1", "gnd", "osc1", "ch4")
+                WireSegment("w16", "db1", "p2", "m3", "l1", waypoints = listOf(GridPoint(18f, 4f), GridPoint(18f, 2.2f), GridPoint(29.5f, 2.2f), GridPoint(29.5f, 9f))),
+                WireSegment("w17", "a2", "p2", "m3", "l2", waypoints = listOf(GridPoint(18.5f, 9f), GridPoint(18.5f, 11.2f), GridPoint(29f, 11.2f), GridPoint(29f, 10f))),
+                WireSegment("w18", "a3", "p2", "m3", "l3", waypoints = listOf(GridPoint(19f, 14f), GridPoint(19f, 16f), GridPoint(30f, 16f), GridPoint(30f, 11f))),
+                WireSegment("w19", "db1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(17.4f, 4f), GridPoint(17.4f, 16.5f), GridPoint(30.4f, 16.5f), GridPoint(30.4f, 16f))),
+                WireSegment("w20", "a2", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(17.8f, 9f), GridPoint(17.8f, 17f))),
+                WireSegment("w21", "a3", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(18.2f, 14f), GridPoint(18.2f, 17.5f), GridPoint(30.6f, 17.5f), GridPoint(30.6f, 18f))),
+                WireSegment("w22", "n1", "gnd", "osc1", "ch4", waypoints = listOf(GridPoint(27f, 19.5f), GridPoint(35f, 19.5f)))
             ),
             annotations = listOf(
                 CircuitAnnotation("ann_smdb1", "3-PHASE 400V MCCB INCOMER & METERING", 3f, 2f),
@@ -328,11 +328,11 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w10", "bus1", "b3", "cb4", "p1"),
                 WireSegment("w11", "cb3", "p2", "rSrv", "p1"),
                 WireSegment("w12", "cb4", "p2", "rEmg", "p1"),
-                WireSegment("w13", "cb1", "p2", "osc1", "ch1"),
+                WireSegment("w13", "cb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(10.5f, 5f), GridPoint(10.5f, 15f))),
                 WireSegment("w14", "bus1", "b2", "osc1", "ch2"),
-                WireSegment("w15", "grid1", "neg", "gnd1", "gnd"),
+                WireSegment("w15", "grid1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(0.4f, 7f), GridPoint(0.4f, 17f))),
                 WireSegment("w16", "dg1", "gnd", "gnd1", "gnd"),
-                WireSegment("w17", "rNon", "p2", "gnd2", "gnd"),
+                WireSegment("w17", "rNon", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(38.5f, 2f), GridPoint(38.5f, 16f))),
                 WireSegment("w18", "rSrv", "p2", "gnd2", "gnd"),
                 WireSegment("w19", "rEmg", "p2", "gnd2", "gnd"),
                 WireSegment("w20", "osc1", "gnd", "gnd2", "gnd")
@@ -400,7 +400,7 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w16", "iso1", "p2", "a1", "p1"),
                 WireSegment("w17", "a1", "p2", "inv1", "dcp"),
                 WireSegment("w18", "a1", "p2", "vm1", "p1"),
-                WireSegment("w19", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(29f, 21f))),
+                WireSegment("w19", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(26.5f, 7f), GridPoint(26.5f, 21f))),
                 WireSegment("w20", "inv1", "ac1", "rl1", "p1"),
                 WireSegment("w21", "pv1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 5f), GridPoint(1f, 21f))),
                 WireSegment("w22", "pv2", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 10f), GridPoint(1f, 21f))),
@@ -461,7 +461,7 @@ internal object HouseAndBoardTemplates {
                 WireSegment("w14", "pv2", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 11f), GridPoint(1f, 18f))),
                 WireSegment("w15", "pv3", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 16f), GridPoint(1f, 18f))),
                 WireSegment("w16", "inv1", "dcn", "gnd1", "gnd", waypoints = listOf(GridPoint(27f, 18f))),
-                WireSegment("w17", "inv1", "ac2", "gnd2", "gnd"),
+                WireSegment("w17", "inv1", "ac2", "gnd2", "gnd", waypoints = listOf(GridPoint(31f, 15f))),
                 WireSegment("w18", "tx1", "p2", "gnd2", "gnd"),
                 WireSegment("w19", "tx1", "s2", "gnd2", "gnd"),
                 WireSegment("w20", "rl1", "p2", "gnd2", "gnd")

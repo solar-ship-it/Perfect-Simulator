@@ -6,8 +6,90 @@ enum class SimulationMode(val displayName: String, val shortName: String) {
     DC_SWEEP("DC Voltage Sweep", "DC Sweep"),
     AC_FREQUENCY("AC Frequency (Bode)", "AC Bode"),
     DIGITAL_LOGIC("Digital Logic Timing", "Digital"),
-    POWER_LOAD_FLOW("Load Flow & Short-Circuit", "Load Flow")
+    POWER_LOAD_FLOW("Load Flow & Short-Circuit", "Load Flow"),
+    MONTE_CARLO("Monte Carlo Tolerance Sweep", "Monte Carlo")
 }
+
+enum class MonteCarloDistType(val displayName: String, val shortName: String) {
+    GAUSSIAN_3SIGMA("Gaussian (3σ = ±Tol)", "Gaussian 3σ"),
+    UNIFORM("Uniform (Flat ±Tol)", "Uniform Box")
+}
+
+enum class MonteCarloDomain(val displayName: String, val shortName: String) {
+    DC_OPERATING_POINT("DC Node Voltage (V)", "DC Node"),
+    AC_BODE_CUTOFF("AC Bode Cutoff / Gain", "AC Bode"),
+    TRANSIENT_PEAK("Transient Peak (V)", "Transient")
+}
+
+data class MonteCarloEnvelopePoint(
+    val axisValue: Double,
+    val nominalValue: Double,
+    val minValue: Double,
+    val maxValue: Double
+)
+
+data class MonteCarloBin(
+    val index: Int,
+    val low: Double,
+    val high: Double,
+    val center: Double,
+    val count: Int,
+    val withinSpec: Boolean
+)
+
+data class MonteCarloSensitivity(
+    val componentId: String,
+    val refDes: String,
+    val paramKey: String,
+    val paramLabel: String,
+    val nominalValue: Double,
+    val tolerancePercent: Double,
+    val correlationR: Double,
+    val varianceSharePercent: Double,
+    val elasticityPercentPerPercent: Double = 0.0
+)
+
+data class MonteCarloTrial(
+    val trialIndex: Int,
+    val metricValue: Double,
+    val passed: Boolean,
+    val converged: Boolean
+)
+
+data class MonteCarloSweepResult(
+    val domain: MonteCarloDomain,
+    val targetNode: Int,
+    val targetNodeLabel: String,
+    val metricLabel: String,
+    val metricUnit: String,
+    val distribution: MonteCarloDistType,
+    val totalRuns: Int,
+    val convergedRuns: Int,
+    val defaultTolerancePct: Double,
+    val nominalValue: Double,
+    val mean: Double,
+    val median: Double,
+    val stdDev: Double,
+    val minSample: Double,
+    val maxSample: Double,
+    val p05: Double,
+    val p95: Double,
+    val lowerSpecLimit: Double,
+    val upperSpecLimit: Double,
+    val passCount: Int,
+    val failCount: Int,
+    val yieldPercent: Double,
+    val cp: Double,
+    val cpk: Double,
+    val parameterCount: Int,
+    val histogramBins: List<MonteCarloBin>,
+    val sensitivities: List<MonteCarloSensitivity>,
+    val envelopePoints: List<MonteCarloEnvelopePoint> = emptyList(),
+    val envelopeAxisLabel: String = "",
+    val envelopeValueLabel: String = "",
+    val trials: List<MonteCarloTrial> = emptyList(),
+    val note: String = ""
+)
 
 data class SimulationConfig(
     val mode: SimulationMode = SimulationMode.TRANSIENT,
@@ -21,7 +103,55 @@ data class SimulationConfig(
     val acPointsPerDecade: Int = 12,
     val maxNrIterations: Int = 40,
     val convergenceTolV: Double = 1e-4,
-    val useRealisticModels: Boolean = true
+    val useRealisticModels: Boolean = true,
+    val mcRuns: Int = 100,
+    val mcDefaultTolerancePct: Double = 5.0,
+    val mcDistribution: MonteCarloDistType = MonteCarloDistType.GAUSSIAN_3SIGMA,
+    val mcDomain: MonteCarloDomain = MonteCarloDomain.DC_OPERATING_POINT,
+    val mcTargetNode: Int = 0,
+    val mcSpecMin: Double? = null,
+    val mcSpecMax: Double? = null,
+    val mcSeed: Long = 42L,
+    val ambientTempC: Double = 25.0
+)
+
+enum class ThermalStatus(val label: String) {
+    COOL("Cool"),
+    WARM("Warm"),
+    HOT("Hot"),
+    OVERHEAT("Overheat")
+}
+
+data class ComponentThermalResult(
+    val instanceId: String,
+    val refDes: String,
+    val categoryLabel: String,
+    val rThetaJa: Double,
+    val cThermalJPerC: Double,
+    val tauSec: Double,
+    val ambientTempC: Double,
+    val maxTempC: Double,
+    val avgPowerW: Double,
+    val peakPowerW: Double,
+    val transientEndTempC: Double,
+    val transientRiseC: Double,
+    val steadyStateTempC: Double,
+    val steadyStateRiseC: Double,
+    val marginToMaxC: Double,
+    val status: ThermalStatus,
+    val transientTempSeries: List<Pair<Double, Double>> = emptyList(),
+    val steadyStateCurvePoints: List<Pair<Double, Double>> = emptyList()
+)
+
+data class ThermalReport(
+    val ambientTempC: Double,
+    val hottestComponentId: String?,
+    val hottestRefDes: String,
+    val maxSteadyStateTempC: Double,
+    val maxTransientTempC: Double,
+    val totalThermalPowerW: Double,
+    val overheatCount: Int,
+    val components: List<ComponentThermalResult>
 )
 
 data class ComponentSimTelemetry(
@@ -38,7 +168,9 @@ data class ComponentSimTelemetry(
     val motorTorqueNm: Double = 0.0,
     val batterySocPercent: Double = 0.0,
     val logicHigh: Boolean? = null,
-    val extraMetricLabel: String = ""
+    val extraMetricLabel: String = "",
+    val temperatureC: Double = 25.0,
+    val steadyStateTempC: Double = 25.0
 )
 
 data class TimeStepSample(
@@ -88,5 +220,7 @@ data class SimulationResult(
     val totalInputPowerW: Double = 0.0,
     val totalDissipatedPowerW: Double = 0.0,
     val efficiencyPercent: Double = 0.0,
-    val shortCircuitCurrentA: Double = 0.0
+    val shortCircuitCurrentA: Double = 0.0,
+    val monteCarloResult: MonteCarloSweepResult? = null,
+    val thermalReport: ThermalReport? = null
 )

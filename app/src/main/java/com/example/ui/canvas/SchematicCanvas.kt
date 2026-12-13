@@ -29,6 +29,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.*
 import com.example.domain.registry.ComponentLibraryRegistry
+import com.example.simulation.ConnectivityEngine
 import com.example.simulation.DomainSimulators
 import com.example.simulation.SimulationResult
 import com.example.ui.canvas.SchematicSymbolRenderer.drawComponentSymbol
@@ -110,6 +111,17 @@ fun SchematicCanvas(
     val latestOnTogglePower by rememberUpdatedState(onToggleComponentPower)
     val toggleBadgeScreenRects = remember { mutableMapOf<String, Rect>() }
 
+    val netlist = simulationResult?.netlist
+    val wireNodes = remember(wires, comps, activeSheetId, netlist) {
+        netlist?.wireToNode ?: ConnectivityEngine.compile(project, activeSheetId).wireToNode
+    }
+    val crossoverBridges = remember(wires, comps, wireNodes) {
+        WireCrossoverHelper.detectCrossoverBridges(wires, comps, wireNodes)
+    }
+    val bridgesByWireSeg = remember(crossoverBridges) {
+        crossoverBridges.groupBy { it.horizontalWireId to it.horizontalSegmentIndex }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -178,7 +190,7 @@ fun SchematicCanvas(
 
                     // 3. Check wire hit
                     val hitWire = latestWires.firstOrNull { w ->
-                        val poly = buildWirePolyline(w, latestComps)
+                        val poly = WireCrossoverHelper.buildWirePolyline(w, latestComps)
                         isNearPolyline(GridPoint(wx, wy), poly, 0.55f)
                     }
                     if (hitWire != null) {
@@ -278,13 +290,13 @@ fun SchematicCanvas(
                 }
             }
 
-            // 2. Draw Wires + Junction Dots (wire net badges placed in pass 4 after components)
-            val netlist = simulationResult?.netlist
-            val wireNodes = netlist?.wireToNode ?: emptyMap()
+            // 2. Draw Wires + Crossover Bridge Hops + Junction Dots
+            val wireRenderMeta = mutableMapOf<String, Pair<Color, Boolean>>()
             val pendingNetLabels = mutableListOf<Triple<Offset, String, Color>>()
 
+            // 2a. Draw flat wire segments (leaving clean gaps where bridge arcs hop over perpendicular wires)
             wires.forEach { wire ->
-                val poly = buildWirePolyline(wire, comps)
+                val poly = WireCrossoverHelper.buildWirePolyline(wire, comps)
                 if (poly.size < 2) return@forEach
 
                 val nodeId = wireNodes[wire.id]
@@ -301,13 +313,32 @@ fun SchematicCanvas(
                     nodeV != null && nodeV < -0.5 -> labColors.voltageNegative
                     else -> Color(0xFF64748B)
                 }
+                wireRenderMeta[wire.id] = baseWireColor to isSelectedWire
 
                 val path = Path().apply {
                     val p0 = toScreen(poly.first(), baseGridPx, panOffset)
                     moveTo(p0.x, p0.y)
-                    for (i in 1 until poly.size) {
-                        val pi = toScreen(poly[i], baseGridPx, panOffset)
-                        lineTo(pi.x, pi.y)
+                    for (i in 0 until poly.size - 1) {
+                        val a = poly[i]
+                        val b = poly[i + 1]
+                        val segBridges = bridgesByWireSeg[wire.id to i]
+                        if (segBridges.isNullOrEmpty() || abs(a.y - b.y) >= 0.05f) {
+                            val pb = toScreen(b, baseGridPx, panOffset)
+                            lineTo(pb.x, pb.y)
+                        } else {
+                            val leftToRight = b.x >= a.x
+                            val ordered = if (leftToRight) segBridges.sortedBy { it.centerX } else segBridges.sortedByDescending { it.centerX }
+                            for (br in ordered) {
+                                val enterX = if (leftToRight) br.centerX - br.radiusGrid else br.centerX + br.radiusGrid
+                                val exitX = if (leftToRight) br.centerX + br.radiusGrid else br.centerX - br.radiusGrid
+                                val enterScreen = toScreen(GridPoint(enterX, a.y), baseGridPx, panOffset)
+                                val exitScreen = toScreen(GridPoint(exitX, a.y), baseGridPx, panOffset)
+                                lineTo(enterScreen.x, enterScreen.y)
+                                moveTo(exitScreen.x, exitScreen.y)
+                            }
+                            val pb = toScreen(b, baseGridPx, panOffset)
+                            lineTo(pb.x, pb.y)
+                        }
                     }
                 }
                 if (isSelectedWire) {
@@ -343,10 +374,52 @@ fun SchematicCanvas(
                 }
             }
 
-            // Draw automatic junction dots where 3+ wire endpoints meet
+            // 2b. Draw semi-circular IEEE/IEC Crossover Bridge Signs over underlying perpendicular wires
+            crossoverBridges.forEach { br ->
+                val (baseWireColor, isSelectedWire) = wireRenderMeta[br.horizontalWireId] ?: (Color(0xFF64748B) to false)
+                val center = toScreen(GridPoint(br.centerX, br.centerY), baseGridPx, panOffset)
+                val rPx = (br.radiusGrid * baseGridPx).coerceAtLeast(3.5f)
+
+                // Clean visual break over the lower perpendicular cable directly beneath the arch
+                drawLine(
+                    color = labColors.canvasBackground,
+                    start = Offset(center.x - rPx * 0.96f, center.y),
+                    end = Offset(center.x + rPx * 0.96f, center.y),
+                    strokeWidth = if (isSelectedWire) 8.5f else 6.0f
+                )
+
+                val bridgePath = Path().apply {
+                    moveTo(center.x - rPx, center.y)
+                    arcTo(
+                        rect = Rect(center.x - rPx, center.y - rPx, center.x + rPx, center.y + rPx),
+                        startAngleDegrees = 180f,
+                        sweepAngleDegrees = 180f,
+                        forceMoveTo = false
+                    )
+                }
+                drawPath(
+                    path = bridgePath,
+                    color = labColors.canvasBackground,
+                    style = Stroke(width = if (isSelectedWire) 10.5f else 6.5f, cap = StrokeCap.Round)
+                )
+                if (isSelectedWire) {
+                    drawPath(
+                        path = bridgePath,
+                        color = labColors.voltagePositive.copy(alpha = 0.36f),
+                        style = Stroke(width = 9.5f, cap = StrokeCap.Round)
+                    )
+                }
+                drawPath(
+                    path = bridgePath,
+                    color = baseWireColor,
+                    style = Stroke(width = if (isSelectedWire) 4.4f else 2.8f, cap = StrokeCap.Round)
+                )
+            }
+
+            // 2c. Draw automatic junction dots where 3+ wire endpoints meet
             val pointCounts = mutableMapOf<Pair<Int, Int>, Int>()
             wires.forEach { w ->
-                val poly = buildWirePolyline(w, comps)
+                val poly = WireCrossoverHelper.buildWirePolyline(w, comps)
                 poly.forEach { pt ->
                     val key = (pt.x * 4).roundToInt() to (pt.y * 4).roundToInt()
                     pointCounts[key] = (pointCounts[key] ?: 0) + 1
@@ -371,6 +444,25 @@ fun SchematicCanvas(
                 val cy = comp.y * baseGridPx + panOffset.y
                 val isSelected = comp.instanceId in selectedComponentIds
                 val tel = activeTelemetry[comp.instanceId]
+
+                if (tel != null && simulationResult?.converged == true && tel.steadyStateTempC >= 55.0) {
+                    val heatColor = when {
+                        tel.steadyStateTempC >= 120.0 -> labColors.faultColor
+                        tel.steadyStateTempC >= 85.0 -> Color(0xFFF97316)
+                        else -> labColors.warningColor
+                    }
+                    drawCircle(
+                        color = heatColor.copy(alpha = 0.22f),
+                        radius = 1.42f * baseGridPx,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = heatColor.copy(alpha = 0.55f),
+                        radius = 1.42f * baseGridPx,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.6f)
+                    )
+                }
 
                 if (isSelected) {
                     drawCircle(
@@ -705,14 +797,16 @@ fun SchematicCanvas(
 
                 // Live Simulation Telemetry Readout
                 if (tel != null && simulationResult?.converged == true && (baseGridPx >= 20f || tel.faultMessage != null)) {
+                    val tempSuffix = if (tel.steadyStateTempC >= 55.0) " • ${tel.steadyStateTempC.roundToInt()}°C" else ""
                     val liveText = when {
                         tel.faultMessage != null -> "FAULT!"
                         tel.logicHigh != null -> if (tel.logicHigh) "1 (HI)" else "0 (LO)"
                         tel.motorRpm > 1.0 -> "${tel.motorRpm.roundToInt()} RPM"
-                        else -> "${String.format("%.2f", tel.voltageDropV)}V | ${DomainSimulators.formatEng(tel.currentA, "A")}"
+                        else -> "${String.format("%.2f", tel.voltageDropV)}V | ${DomainSimulators.formatEng(tel.currentA, "A")}$tempSuffix"
                     }
                     val liveColor = when {
                         tel.isTrippedOrFault -> labColors.faultColor
+                        tel.steadyStateTempC >= 120.0 -> labColors.faultColor
                         tel.logicHigh == true -> labColors.logicHigh
                         else -> labColors.currentFlow
                     }
@@ -933,26 +1027,6 @@ private fun DrawScope.drawAnimatedFlowDots(
             }
             acc += sl
         }
-    }
-}
-
-private fun buildWirePolyline(wire: WireSegment, comps: List<PlacedComponent>): List<GridPoint> {
-    val c1 = comps.firstOrNull { it.instanceId == wire.startComponentId } ?: return emptyList()
-    val c2 = comps.firstOrNull { it.instanceId == wire.endComponentId } ?: return emptyList()
-    val s1 = ComponentLibraryRegistry.findByTypeId(c1.typeId) ?: return emptyList()
-    val s2 = ComponentLibraryRegistry.findByTypeId(c2.typeId) ?: return emptyList()
-    val p1 = s1.pins.firstOrNull { it.id == wire.startPinId } ?: return emptyList()
-    val p2 = s2.pins.firstOrNull { it.id == wire.endPinId } ?: return emptyList()
-    val start = c1.getPinWorldPosition(p1)
-    val end = c2.getPinWorldPosition(p2)
-    if (wire.waypoints.isNotEmpty()) {
-        return listOf(start) + wire.waypoints + listOf(end)
-    }
-    return if (abs(start.x - end.x) < 0.05f || abs(start.y - end.y) < 0.05f) {
-        listOf(start, end)
-    } else {
-        val midX = ((start.x + end.x) / 2f).roundToInt().toFloat()
-        listOf(start, GridPoint(midX, start.y), GridPoint(midX, end.y), end)
     }
 }
 

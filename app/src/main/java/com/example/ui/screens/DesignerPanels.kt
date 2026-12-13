@@ -544,6 +544,24 @@ fun SimulationConsolePanel(
                 style = MaterialTheme.typography.labelMedium,
                 color = if (result.converged) labColors.logicHigh else labColors.faultColor
             )
+            result.monteCarloResult?.let { mc ->
+                Text(
+                    "MC ${mc.domain.shortName}: Yield=${String.format("%.1f", mc.yieldPercent)}% (${mc.passCount}/${mc.convergedRuns}) • Cpk=${String.format("%.2f", mc.cpk)} • σ=${String.format("%.3f", mc.stdDev)} ${mc.metricUnit}",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = labColors.voltagePositive
+                )
+            }
+            result.thermalReport?.takeIf { it.hottestComponentId != null }?.let { tr ->
+                val warnNote = if (tr.overheatCount > 0) " • ${tr.overheatCount} OVERHEAT" else ""
+                Text(
+                    "Thermal: ${tr.hottestRefDes} ${String.format("%.1f", tr.maxSteadyStateTempC)}°C ss • Total=${DomainSimulators.formatEng(tr.totalThermalPowerW, "W")}$warnNote",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (tr.overheatCount > 0) labColors.faultColor else labColors.warningColor,
+                    modifier = Modifier.testTag("console_thermal_summary")
+                )
+            }
         }
 
         // DRC & Solver Logs

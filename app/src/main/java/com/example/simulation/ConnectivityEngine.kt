@@ -234,7 +234,15 @@ object ConnectivityEngine {
     ): List<DrcIssue> {
         val issues = mutableListOf<DrcIssue>()
 
-        if (!hasExplicitGround && comps.isNotEmpty()) {
+        val isPureDigitalLogic = comps.isNotEmpty() && comps.all { comp ->
+            val spec = ComponentLibraryRegistry.findByTypeId(comp.typeId)
+            spec != null && (
+                spec.category == ComponentCategory.DIGITAL_ELECTRONICS ||
+                    comp.typeId in setOf("logic_analyzer", "logic_probe", "junction", "net_label", "off_page_conn")
+                ) && spec.pins.none { it.type == PinElectricalType.GROUND || it.id == "gnd" }
+        }
+
+        if (!hasExplicitGround && comps.isNotEmpty() && !isPureDigitalLogic) {
             issues.add(
                 DrcIssue(
                     id = "no_gnd",
@@ -267,7 +275,10 @@ object ConnectivityEngine {
                     connectedPinsCount >= 4 && pin.id == "batp"
                 val isOptionalDcCombinerSpare = comp.typeId == "dc_combiner_box" &&
                     connectedPinsCount >= 3 && pin.id == "pv3"
-                !isOptionalBbtSpare && !isOptionalHybridBat && !isOptionalDcCombinerSpare && n != null && n != 0 && (nodeDegree[n] ?: 0) <= 1
+                val isOptionalInvertedQ = comp.typeId in setOf("flip_flop", "d_latch") &&
+                    connectedPinsCount >= 3 && pin.id == "qn"
+                !isOptionalBbtSpare && !isOptionalHybridBat && !isOptionalDcCombinerSpare && !isOptionalInvertedQ &&
+                    n != null && n != 0 && (nodeDegree[n] ?: 0) <= 1
             }
             if (floatingPins.isNotEmpty() && comp.typeId !in setOf("net_label", "off_page_conn")) {
                 issues.add(
