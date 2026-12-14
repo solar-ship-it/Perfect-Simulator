@@ -1,11 +1,14 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.example.ui.screens.CalculatorsScreen
 import com.example.ui.screens.ConvertersScreen
@@ -108,5 +111,54 @@ class ToolsGridUiRobolectricTest {
         // Switch page to Calculators
         composeRule.onNodeWithTag("switch_to_calculators_btn").performClick()
         assertTrue(switchedToCalculators)
+    }
+
+    @Test
+    fun `sample style phase calculator renders radio buttons hides PF for DC and opens formula dialog`() {
+        composeRule.setContent {
+            PerfectSimulatorTheme {
+                ConvertersScreen()
+            }
+        }
+
+        composeRule.onNodeWithTag("converters_grid")
+            .performScrollToNode(hasTestTag("conv_grid_card_amps_to_kw"))
+        composeRule.onNodeWithTag("conv_grid_card_amps_to_kw").performClick()
+
+        composeRule.onNodeWithText("Direct current").assertIsDisplayed()
+        composeRule.onNodeWithText("Alternating single-phase").assertIsDisplayed()
+        composeRule.onNodeWithText("Alternating three-phase").assertIsDisplayed()
+        composeRule.onNodeWithTag("calc_input_pf").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("calc_action_btn").performScrollTo().assertIsDisplayed()
+
+        // Selecting Direct current should hide Cos phi (pf) input row
+        composeRule.onNodeWithText("Direct current").performClick()
+        assertTrue(
+            "Power factor input should be hidden in Direct current mode",
+            composeRule.onAllNodesWithTag("calc_input_pf").fetchSemanticsNodes().isEmpty()
+        )
+
+        // Tapping f(x) opens Formula & Steps dialog
+        composeRule.onNodeWithTag("tool_formula_btn").performClick()
+        composeRule.onNodeWithText("Formula & Steps").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sample style power unit converter displays underlined input conversion button and framed results`() {
+        composeRule.setContent {
+            PerfectSimulatorTheme {
+                ConvertersScreen()
+            }
+        }
+
+        composeRule.onNodeWithTag("converters_grid")
+            .performScrollToNode(hasTestTag("conv_grid_card_unit_power"))
+        composeRule.onNodeWithTag("conv_grid_card_unit_power").performClick()
+
+        composeRule.onNodeWithTag("unit_value_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("unit_convert_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("unit_converter_result").assertIsDisplayed()
+        composeRule.onNodeWithText("0.1 kW", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("BTU/h", substring = true).performScrollTo().assertIsDisplayed()
     }
 }

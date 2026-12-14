@@ -1,15 +1,14 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -19,9 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.domain.calculators.*
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -279,6 +280,9 @@ fun ConvertersScreen(
                 }
             }
         } else {
+            var showFormulaDialog by remember(selectedItem.id) { mutableStateOf(false) }
+            var showInfoDialog by remember(selectedItem.id) { mutableStateOf(false) }
+
             SingleToolHeaderBar(
                 title = when (selectedItem) {
                     is ConverterGridItem.FormulaConv -> selectedItem.spec.title
@@ -286,7 +290,9 @@ fun ConvertersScreen(
                 },
                 subtitle = selectedItem.group.label,
                 onBack = { selectedId = null },
-                backTestTag = "conv_detail_back_btn"
+                backTestTag = "conv_detail_back_btn",
+                onShowFormula = { showFormulaDialog = true },
+                onShowInfo = { showInfoDialog = true }
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -296,16 +302,32 @@ fun ConvertersScreen(
                     spec = selectedItem.spec,
                     currency = currency,
                     onSetCurrency = onSetCurrency,
+                    showFormulaDialog = showFormulaDialog,
+                    onDismissFormulaDialog = { showFormulaDialog = false },
+                    showInfoDialog = showInfoDialog,
+                    onDismissInfoDialog = { showInfoDialog = false },
                     modifier = Modifier.weight(1f)
                 )
                 is ConverterGridItem.WireGauge -> WireGaugeConverterCard(
+                    showFormulaDialog = showFormulaDialog,
+                    onDismissFormulaDialog = { showFormulaDialog = false },
+                    showInfoDialog = showInfoDialog,
+                    onDismissInfoDialog = { showInfoDialog = false },
                     modifier = Modifier.weight(1f)
                 )
                 is ConverterGridItem.AcWaveform -> AcWaveformConverterCard(
+                    showFormulaDialog = showFormulaDialog,
+                    onDismissFormulaDialog = { showFormulaDialog = false },
+                    showInfoDialog = showInfoDialog,
+                    onDismissInfoDialog = { showInfoDialog = false },
                     modifier = Modifier.weight(1f)
                 )
                 is ConverterGridItem.SiUnitCategory -> SingleUnitCategoryConverterView(
                     category = selectedItem.category,
+                    showFormulaDialog = showFormulaDialog,
+                    onDismissFormulaDialog = { showFormulaDialog = false },
+                    showInfoDialog = showInfoDialog,
+                    onDismissInfoDialog = { showInfoDialog = false },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -316,259 +338,452 @@ fun ConvertersScreen(
 @Composable
 private fun SingleUnitCategoryConverterView(
     category: UnitCategorySpec,
+    showFormulaDialog: Boolean = false,
+    onDismissFormulaDialog: () -> Unit = {},
+    showInfoDialog: Boolean = false,
+    onDismissInfoDialog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val labColors = LocalLabColors.current
-    var inputText by remember(category.id) { mutableStateOf("1") }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var inputText by remember(category.id) { mutableStateOf("100") }
     var fromUnitId by remember(category.id) { mutableStateOf(category.units.first().id) }
-    var toUnitId by remember(category.id) {
-        mutableStateOf(category.units.getOrElse(1) { category.units.first() }.id)
-    }
+    var resultHighlighted by remember(category.id) { mutableStateOf(false) }
 
     val parsedVal = inputText.toDoubleOrNull() ?: 0.0
-    val converted = remember(category.id, parsedVal, fromUnitId, toUnitId) {
-        category.convert(parsedVal, fromUnitId, toUnitId)
-    }
     val allEquivalents = remember(category.id, parsedVal, fromUnitId) {
         category.convertToAll(parsedVal, fromUnitId)
     }
     val fromUnit = category.units.firstOrNull { it.id == fromUnitId } ?: category.units.first()
-    val toUnit = category.units.firstOrNull { it.id == toUnitId } ?: category.units.first()
+    val unitOptions = remember(category.id) {
+        category.units.map { u -> UnitScaleOption(u.symbol, 1.0, "${u.name} (${u.symbol})") }
+    }
+    val otherEquivalents = remember(allEquivalents, fromUnit.id) {
+        allEquivalents.filter { it.first.id != fromUnit.id }.ifEmpty { allEquivalents }
+    }
+    val resultLines = remember(otherEquivalents) {
+        otherEquivalents.map { (unit, value) ->
+            "${ElectricalUnitConverters.formatValue(value)} ${unit.symbol}"
+        }
+    }
 
-    Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            modifier = Modifier.fillMaxWidth().testTag("unit_converter_card")
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(category.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val runConversion: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        resultHighlighted = true
+    }
 
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        label = { Text("Value (${fromUnit.symbol})") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f).testTag("unit_value_input")
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 14.dp)
+            .testTag("unit_converter_card"),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        SampleUnderlineInputRow(
+            label = category.title.substringBefore(" (").trim(),
+            value = inputText,
+            onValueChange = {
+                inputText = it
+                resultHighlighted = false
+            },
+            unitText = fromUnit.symbol,
+            unitOptions = unitOptions,
+            selectedUnitSymbol = fromUnit.symbol,
+            onSelectUnit = { opt ->
+                val chosen = category.units.firstOrNull { it.symbol == opt.symbol }
+                if (chosen != null) {
+                    fromUnitId = chosen.id
+                    resultHighlighted = false
+                }
+            },
+            inputTestTag = "unit_value_input",
+            unitDropdownTestTag = "unit_from_dropdown",
+            onSubmitAction = runConversion
+        )
+
+        SampleActionButton(
+            text = "CONVERSION",
+            onClick = runConversion,
+            modifier = Modifier.testTag("unit_convert_btn")
+        )
+
+        SampleFramedResultBox(
+            lines = resultLines,
+            highlighted = resultHighlighted,
+            resultTestTag = "unit_converter_result",
+            onLineClick = { idx, _ ->
+                otherEquivalents.getOrNull(idx)?.let { (clickedUnit, _) ->
+                    fromUnitId = clickedUnit.id
+                    resultHighlighted = false
+                }
+            }
+        )
+
+        Text(
+            text = "Tap the unit selector or any result line to change base unit",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    if (showFormulaDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissFormulaDialog,
+            title = { Text("${category.title} Factors") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Base SI unit: ${category.baseUnitSymbol}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = LocalLabColors.current.currentFlow
                     )
-                    IconButton(
-                        onClick = {
-                            val tmp = fromUnitId
-                            fromUnitId = toUnitId
-                            toUnitId = tmp
-                        },
-                        modifier = Modifier.minimumInteractiveComponentSize().testTag("swap_units_btn")
-                    ) {
-                        Icon(Icons.Default.SwapHoriz, contentDescription = "Swap From and To Units")
-                    }
-                }
-
-                Text("From Unit:", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                    HorizontalDivider()
                     category.units.forEach { u ->
-                        FilterChip(
-                            selected = fromUnitId == u.id,
-                            onClick = { fromUnitId = u.id },
-                            label = { Text(u.symbol) }
-                        )
-                    }
-                }
-
-                Text("To Unit:", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    category.units.forEach { u ->
-                        FilterChip(
-                            selected = toUnitId == u.id,
-                            onClick = { toUnitId = u.id },
-                            label = { Text(u.symbol) }
-                        )
-                    }
-                }
-
-                HorizontalDivider()
-                Text(
-                    "${ElectricalUnitConverters.formatValue(parsedVal)} ${fromUnit.symbol} = ${ElectricalUnitConverters.formatValue(converted)} ${toUnit.symbol}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = labColors.voltagePositive,
-                    modifier = Modifier.testTag("unit_converter_result")
-                )
-            }
-        }
-
-        Text("All Equivalent ${category.title} Units", style = MaterialTheme.typography.labelLarge)
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(allEquivalents, key = { it.first.id }) { (unit, value) ->
-                Card(
-                    onClick = { toUnitId = unit.id },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (unit.id == toUnitId) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(unit.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(unit.symbol, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        val oneBaseInUnit = category.convert(1.0, fromUnit.id, u.id)
                         Text(
-                            "${ElectricalUnitConverters.formatValue(value)} ${unit.symbol}",
+                            text = "1 ${fromUnit.symbol} = ${ElectricalUnitConverters.formatValue(oneBaseInUnit)} ${u.symbol}",
                             fontFamily = JetBrainsMonoFontFamily,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = labColors.currentFlow
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissFormulaDialog) { Text("Close") }
             }
-        }
+        )
+    }
+
+    if (showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissInfoDialog,
+            title = { Text(category.title) },
+            text = { Text(category.description, style = MaterialTheme.typography.bodyMedium) },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        inputText = "100"
+                        fromUnitId = category.units.first().id
+                        resultHighlighted = false
+                        onDismissInfoDialog()
+                    }
+                ) { Text("Reset") }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismissInfoDialog) { Text("OK") }
+            }
+        )
     }
 }
 
 @Composable
-private fun WireGaugeConverterCard(modifier: Modifier = Modifier) {
+private fun WireGaugeConverterCard(
+    showFormulaDialog: Boolean = false,
+    onDismissFormulaDialog: () -> Unit = {},
+    showInfoDialog: Boolean = false,
+    onDismissInfoDialog: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     val labColors = LocalLabColors.current
-    var areaInput by remember { mutableStateOf("4.0") }
-    val areaMm2 = (areaInput.toDoubleOrNull() ?: 4.0).coerceAtLeast(0.01)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var areaInput by remember { mutableStateOf("4") }
+    var selectedUnitSymbol by remember { mutableStateOf("mm²") }
+    var showAwgTable by remember { mutableStateOf(false) }
+    var resultHighlighted by remember { mutableStateOf(false) }
+
+    val areaUnitOptions = remember {
+        listOf(
+            UnitScaleOption("mm²", 1.0, "Square mm (mm²)"),
+            UnitScaleOption("kcmil", 1.0, "Circular Mil (kcmil)")
+        )
+    }
+
+    val rawInput = (areaInput.toDoubleOrNull() ?: 4.0).coerceAtLeast(0.01)
+    val areaMm2 = if (selectedUnitSymbol == "kcmil") rawInput / 1.973525 else rawInput
     val kcmil = ElectricalUnitConverters.areaMm2ToKcmil(areaMm2)
     val awgEst = ElectricalUnitConverters.areaMm2ToAwgNumeric(areaMm2)
     val cuOhmKm = 17.241 / areaMm2
 
-    Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            modifier = Modifier.fillMaxWidth()
+    val resultLines = listOf(
+        "Est. AWG ${String.format("%.1f", awgEst)}",
+        "${ElectricalUnitConverters.formatValue(areaMm2)} mm²",
+        "${ElectricalUnitConverters.formatValue(kcmil)} kcmil",
+        "${ElectricalUnitConverters.formatValue(cuOhmKm)} Ω/km (Cu @ 20°C)"
+    )
+
+    val runConversion: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        resultHighlighted = true
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        SampleUnderlineInputRow(
+            label = "Cross-Section",
+            value = areaInput,
+            onValueChange = {
+                areaInput = it
+                resultHighlighted = false
+            },
+            unitText = selectedUnitSymbol,
+            unitOptions = areaUnitOptions,
+            selectedUnitSymbol = selectedUnitSymbol,
+            onSelectUnit = { opt ->
+                selectedUnitSymbol = opt.symbol
+                resultHighlighted = false
+            },
+            inputTestTag = "wire_area_input",
+            onSubmitAction = runConversion
+        )
+
+        SampleActionButton(
+            text = "CONVERSION",
+            onClick = runConversion
+        )
+
+        SampleFramedResultBox(
+            lines = resultLines,
+            highlighted = resultHighlighted
+        )
+
+        TextButton(
+            onClick = { showAwgTable = !showAwgTable },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Conductor Cross-Section & AWG Converter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = areaInput,
-                    onValueChange = { areaInput = it },
-                    label = { Text("Cross-Sectional Area (mm²)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth().testTag("wire_area_input")
-                )
-                Text(
-                    "kcmil: ${ElectricalUnitConverters.formatValue(kcmil)} MCM  |  Est. AWG: ${String.format("%.1f", awgEst)}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    color = labColors.voltagePositive,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Copper DC R @ 20°C: ${ElectricalUnitConverters.formatValue(cuOhmKm)} Ω/km",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = labColors.currentFlow
-                )
-            }
+            Text(if (showAwgTable) "Hide Standard AWG Table" else "Show Standard AWG Table")
         }
 
-        Text("Standard AWG Reference Table (Tap to Load mm²)", style = MaterialTheme.typography.labelLarge)
-        LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(ElectricalUnitConverters.wireGaugeTable, key = { it.awgLabel }) { row ->
-                Card(
-                    onClick = { areaInput = row.areaMm2.toString() },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+        if (showAwgTable) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ElectricalUnitConverters.wireGaugeTable.forEach { row ->
+                    Surface(
+                        onClick = {
+                            selectedUnitSymbol = "mm²"
+                            areaInput = row.areaMm2.toString()
+                            resultHighlighted = true
+                        },
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(row.awgLabel, fontWeight = FontWeight.Bold)
-                            Text("${row.areaMm2} mm² • ${row.kcmil} kcmil", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFontFamily)
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("${row.ampacity75C} A (75°C Cu)", color = labColors.voltagePositive, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                            Text("${row.ohmPerKmCu} Ω/km", style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(row.awgLabel, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${row.areaMm2} mm² • ${row.ampacity75C} A",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = labColors.voltagePositive
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showFormulaDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissFormulaDialog,
+            title = { Text("Wire Gauge Equations") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Area(kcmil) = Area(mm²) × 1.9735", fontFamily = JetBrainsMonoFontFamily)
+                    Text("AWG = 36 − 39 · log(Area / 0.012668) / log(92)", fontFamily = JetBrainsMonoFontFamily)
+                    Text("R_Cu (20°C) = 17.241 / Area(mm²) Ω/km", fontFamily = JetBrainsMonoFontFamily)
+                }
+            },
+            confirmButton = { TextButton(onClick = onDismissFormulaDialog) { Text("Close") } }
+        )
+    }
+
+    if (showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissInfoDialog,
+            title = { Text("Wire Gauge (AWG / mm²)") },
+            text = {
+                Text(
+                    "Converts metric conductor cross-section (mm²) and circular mils (kcmil) to equivalent AWG size and copper DC resistance at 20°C.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        areaInput = "4"
+                        selectedUnitSymbol = "mm²"
+                        onDismissInfoDialog()
+                    }
+                ) { Text("Reset") }
+            },
+            confirmButton = { TextButton(onClick = onDismissInfoDialog) { Text("OK") } }
+        )
     }
 }
 
 @Composable
-private fun AcWaveformConverterCard(modifier: Modifier = Modifier) {
-    val labColors = LocalLabColors.current
+private fun AcWaveformConverterCard(
+    showFormulaDialog: Boolean = false,
+    onDismissFormulaDialog: () -> Unit = {},
+    showInfoDialog: Boolean = false,
+    onDismissInfoDialog: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     var waveform by remember { mutableStateOf(AcWaveformType.SINE) }
     var inputIsRms by remember { mutableStateOf(true) }
     var vInput by remember { mutableStateOf("230") }
+    var resultHighlighted by remember { mutableStateOf(false) }
 
-    val num = (vInput.toDoubleOrNull() ?: 230.0)
+    val voltageModeOptions = remember {
+        listOf(
+            UnitScaleOption("Vrms", 1.0, "RMS Voltage (Vrms)"),
+            UnitScaleOption("Vpk", 1.0, "Peak Voltage (Vpk)")
+        )
+    }
+
+    val num = vInput.toDoubleOrNull() ?: 230.0
     val values = remember(num, waveform, inputIsRms) {
         if (inputIsRms) ElectricalUnitConverters.convertAcWaveformFromVrms(num, waveform)
         else ElectricalUnitConverters.convertAcWaveformFromVpeak(num, waveform)
     }
+    val resultLines = listOf(
+        "${ElectricalUnitConverters.formatValue(values.vRms)} Vrms",
+        "${ElectricalUnitConverters.formatValue(values.vPeak)} Vpk",
+        "${ElectricalUnitConverters.formatValue(values.vPp)} Vpp",
+        "${ElectricalUnitConverters.formatValue(values.vAvgDc)} Vavg",
+        "Crest: ${ElectricalUnitConverters.formatValue(values.crestFactor)} | Form: ${ElectricalUnitConverters.formatValue(values.formFactor)}"
+    )
 
-    LazyColumn(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("AC Waveform RMS / Peak / Average Converter", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AcWaveformType.entries.forEach { wf ->
-                            FilterChip(selected = waveform == wf, onClick = { waveform = wf }, label = { Text(wf.label) })
+    val runConversion: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        resultHighlighted = true
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Waveform type:",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            AcWaveformType.entries.forEach { wf ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clickable {
+                            waveform = wf
+                            resultHighlighted = false
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = inputIsRms, onClick = { inputIsRms = true }, label = { Text("Input is Vrms") })
-                        FilterChip(selected = !inputIsRms, onClick = { inputIsRms = false }, label = { Text("Input is Vpeak") })
-                    }
-                    OutlinedTextField(
-                        value = vInput,
-                        onValueChange = { vInput = it },
-                        label = { Text(if (inputIsRms) "RMS Voltage (Vrms)" else "Peak Amplitude (Vpk)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth().testTag("ac_wave_input")
-                    )
-                    HorizontalDivider()
-                    val rows = listOf(
-                        "RMS Voltage (Vrms)" to "${ElectricalUnitConverters.formatValue(values.vRms)} V",
-                        "Peak Amplitude (Vpk)" to "${ElectricalUnitConverters.formatValue(values.vPeak)} V",
-                        "Peak-to-Peak (Vpp)" to "${ElectricalUnitConverters.formatValue(values.vPp)} V",
-                        "Rectified / Half-Cycle Avg" to "${ElectricalUnitConverters.formatValue(values.vAvgDc)} V",
-                        "Crest Factor (Vpk / Vrms)" to ElectricalUnitConverters.formatValue(values.crestFactor),
-                        "Form Factor (Vrms / Vavg)" to ElectricalUnitConverters.formatValue(values.formFactor)
-                    )
-                    rows.forEach { (k, v) ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Text(v, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, color = labColors.voltagePositive)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RadioButton(
+                        selected = waveform == wf,
+                        onClick = {
+                            waveform = wf
+                            resultHighlighted = false
                         }
-                    }
+                    )
+                    Text(wf.label, style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
+
+        SampleUnderlineInputRow(
+            label = "Voltage",
+            value = vInput,
+            onValueChange = {
+                vInput = it
+                resultHighlighted = false
+            },
+            unitText = if (inputIsRms) "Vrms" else "Vpk",
+            unitOptions = voltageModeOptions,
+            selectedUnitSymbol = if (inputIsRms) "Vrms" else "Vpk",
+            onSelectUnit = { opt ->
+                inputIsRms = opt.symbol == "Vrms"
+                resultHighlighted = false
+            },
+            inputTestTag = "ac_wave_input",
+            onSubmitAction = runConversion
+        )
+
+        SampleActionButton(
+            text = "CONVERSION",
+            onClick = runConversion
+        )
+
+        SampleFramedResultBox(
+            lines = resultLines,
+            highlighted = resultHighlighted
+        )
+    }
+
+    if (showFormulaDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissFormulaDialog,
+            title = { Text("Waveform Equations (${waveform.label})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Crest Factor = Vpk / Vrms", fontFamily = JetBrainsMonoFontFamily)
+                    Text("Form Factor = Vrms / Vavg", fontFamily = JetBrainsMonoFontFamily)
+                    Text("Vpp = 2 × Vpk (unipolar rectified = Vpk)", fontFamily = JetBrainsMonoFontFamily)
+                }
+            },
+            confirmButton = { TextButton(onClick = onDismissFormulaDialog) { Text("Close") } }
+        )
+    }
+
+    if (showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = onDismissInfoDialog,
+            title = { Text("AC RMS / Peak / Avg") },
+            text = {
+                Text(
+                    "Select the waveform shape and enter either RMS or Peak voltage using the inline unit dropdown.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        waveform = AcWaveformType.SINE
+                        inputIsRms = true
+                        vInput = "230"
+                        onDismissInfoDialog()
+                    }
+                ) { Text("Reset") }
+            },
+            confirmButton = { TextButton(onClick = onDismissInfoDialog) { Text("OK") } }
+        )
     }
 }

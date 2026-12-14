@@ -354,6 +354,9 @@ fun CalculatorsScreen(
                 }
             }
         } else {
+            var showFormulaDialog by remember(selectedItem.id) { mutableStateOf(false) }
+            var showInfoDialog by remember(selectedItem.id) { mutableStateOf(false) }
+
             SingleToolHeaderBar(
                 title = when (selectedItem) {
                     is CalculatorGridItem.FormulaSpec -> selectedItem.spec.title
@@ -363,7 +366,11 @@ fun CalculatorsScreen(
                 },
                 subtitle = selectedItem.category,
                 onBack = { selectedId = null },
-                backTestTag = "calc_detail_back_btn"
+                backTestTag = "calc_detail_back_btn",
+                onShowFormula = if (selectedItem is CalculatorGridItem.FormulaSpec) {
+                    { showFormulaDialog = true }
+                } else null,
+                onShowInfo = { showInfoDialog = true }
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -454,7 +461,34 @@ fun CalculatorsScreen(
                     spec = selectedItem.spec,
                     currency = currency,
                     onSetCurrency = onSetCurrency,
+                    showFormulaDialog = showFormulaDialog,
+                    onDismissFormulaDialog = { showFormulaDialog = false },
+                    showInfoDialog = showInfoDialog,
+                    onDismissInfoDialog = { showInfoDialog = false },
                     modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (showInfoDialog && selectedItem !is CalculatorGridItem.FormulaSpec) {
+                AlertDialog(
+                    onDismissRequest = { showInfoDialog = false },
+                    title = { Text(selectedItem.title) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Category: ${selectedItem.category}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = selectedItem.subtitle,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showInfoDialog = false }) { Text("OK") }
+                    }
                 )
             }
         }
