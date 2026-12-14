@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.example.BuildConfig
 import com.example.domain.model.*
 import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.simulation.ConnectivityEngine
@@ -273,7 +274,7 @@ object ReportExporter {
                 val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
                 val title = if (continuation) "${project.name} — Engineering Details (Cont.)" else "${project.name} — Full Engineering Specification"
                 p.canvas.drawText(title, margin, 34f, h1Paint)
-                p.canvas.drawText("Perfect Simulator v5.8.3  |  Standard: ${project.symbolStandard.label}  |  $dateStr  |  Page $pageNum", margin, 48f, subPaint)
+                p.canvas.drawText("Perfect Simulator v${BuildConfig.VERSION_NAME}  |  Standard: ${project.symbolStandard.label}  |  $dateStr  |  Page $pageNum", margin, 48f, subPaint)
                 p.canvas.drawLine(margin, 55f, pageW - margin, 55f, rulePaint)
                 pageNum++
                 y = 72f

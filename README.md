@@ -2,7 +2,7 @@
 
 **Electrical & Electronics Engineering Workbench, MNA Circuit Simulator & Power Systems Toolkit for Android**
 
-[![Version](https://img.shields.io/badge/Version-5.8.3-00B4D8.svg)]()
+[![Version](https://img.shields.io/badge/Version-7.8.6.1-00B4D8.svg)]()
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%E2%80%9336)-3DDC84.svg)]()
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF.svg)]()
 [![Architecture](https://img.shields.io/badge/Architecture-MVVM%20%2B%20MNA%20Solver-blue.svg)]()

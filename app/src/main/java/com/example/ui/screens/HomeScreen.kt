@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.domain.calculators.ElectricalConversionCalculators
 import com.example.domain.calculators.ElectricalUnitConverters
@@ -121,7 +122,7 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(6.dp)
                             ) {
                                 Text(
-                                    "v5.8.3",
+                                    "v${BuildConfig.VERSION_NAME}",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = JetBrainsMonoFontFamily,

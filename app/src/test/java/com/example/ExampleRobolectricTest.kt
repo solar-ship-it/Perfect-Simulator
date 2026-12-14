@@ -69,8 +69,8 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `build config reflects version 5 8 3`() {
-        assertEquals(14, BuildConfig.VERSION_CODE)
-        assertEquals("5.8.3", BuildConfig.VERSION_NAME)
+    fun `build config reflects version 7 8 6 1`() {
+        assertEquals(15, BuildConfig.VERSION_CODE)
+        assertEquals("7.8.6.1", BuildConfig.VERSION_NAME)
     }
 }
