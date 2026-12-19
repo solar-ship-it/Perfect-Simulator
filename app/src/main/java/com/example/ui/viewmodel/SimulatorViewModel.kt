@@ -12,6 +12,7 @@ import com.example.data.db.SimHistoryEntity
 import com.example.data.repository.ProjectRepository
 import com.example.data.settings.SettingsStore
 import com.example.data.settings.UserSettings
+import com.example.data.storage.BomExporter
 import com.example.data.storage.DiagramExportStyle
 import com.example.data.storage.ProjectSerialization
 import com.example.data.storage.ReportExporter
@@ -21,6 +22,7 @@ import com.example.domain.registry.CircuitTemplates
 import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.simulation.*
 import com.example.ui.canvas.EditorToolMode
+import com.example.ui.canvas.ManhattanRouter
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -802,6 +804,36 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         )
         ComponentLibraryRegistry.registerPluginComponent(spec)
         _uiState.update { it.copy(statusBanner = "Registered custom component '$name'") }
+    }
+
+    fun autoRouteWiresManhattan(): Int {
+        val st = _uiState.value
+        val result = ManhattanRouter.routeAllWires(st.activeProject, st.activeSheetId)
+        if (result.routedCount > 0) {
+            mutateProject(recordUndo = true) { proj ->
+                proj.copy(wires = result.wires)
+            }
+            _uiState.update {
+                it.copy(statusBanner = "Auto-routed ${result.routedCount} wires (${result.totalBends} bends)")
+            }
+        }
+        return result.routedCount
+    }
+
+    fun exportBomCsv() {
+        val ctx = getApplication<Application>()
+        val st = _uiState.value
+        val items = BomExporter.generateBom(st.activeProject)
+        runCatching { BomExporter.shareBomCsv(ctx, st.activeProject.name, items) }
+            .onFailure { err -> _uiState.update { it.copy(statusBanner = "BOM CSV export failed: ${err.message ?: "error"}") } }
+    }
+
+    fun exportBomPdf() {
+        val ctx = getApplication<Application>()
+        val st = _uiState.value
+        val items = BomExporter.generateBom(st.activeProject)
+        runCatching { BomExporter.shareBomPdf(ctx, st.activeProject.name, items) }
+            .onFailure { err -> _uiState.update { it.copy(statusBanner = "BOM PDF export failed: ${err.message ?: "error"}") } }
     }
 
     fun exportSpiceNetlist() {

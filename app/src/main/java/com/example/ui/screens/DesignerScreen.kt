@@ -14,9 +14,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
@@ -25,19 +29,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import kotlin.math.ln
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import com.example.data.settings.UserSettings
+import com.example.data.storage.BomExporter
 import com.example.data.storage.DiagramExportStyle
 import com.example.data.storage.SpiceNetlistCodec
 import com.example.domain.model.DiagramSwitchHelper
@@ -76,12 +84,58 @@ fun DesignerScreen(
     var showSheetDialog by remember { mutableStateOf(false) }
     var showWireBrushDialog by remember { mutableStateOf(false) }
     var showSpiceImportDialog by remember { mutableStateOf(false) }
+    var showBomDialog by remember { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
     var exportStyle by remember { mutableStateOf(DiagramExportStyle.PRINT_LIGHT) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var lastAutoFittedKey by remember { mutableStateOf("") }
     val customPresets by viewModel.customPresets.collectAsStateWithLifecycle()
     val baseCellPx = with(LocalDensity.current) { 18.dp.toPx() }
+    val haptics = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
+
+    fun showActionToast(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        uiScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val res = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = actionLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (res == SnackbarResult.ActionPerformed) onAction?.invoke()
+        }
+    }
+
+    fun triggerUndoWithToast() {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        viewModel.undo()
+        showActionToast("Undid last change", "Redo") {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            viewModel.redo()
+        }
+    }
+
+    fun triggerRedoWithToast() {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        viewModel.redo()
+        showActionToast("Redid change", "Undo") {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            viewModel.undo()
+        }
+    }
+
+    fun triggerAutoRoute() {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        val count = viewModel.autoRouteWiresManhattan()
+        if (count > 0) {
+            showActionToast("Auto-routed $count wires (Manhattan)", "Undo") {
+                triggerUndoWithToast()
+            }
+        } else {
+            showActionToast("No wires to route on this sheet")
+        }
+    }
 
     LaunchedEffect(uiState.activeProject.id, uiState.activeSheetId, canvasSize) {
         if (canvasSize.width > 0 && canvasSize.height > 0) {
@@ -144,10 +198,10 @@ fun DesignerScreen(
                             tint = if (showLibrarySheet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { viewModel.undo() }, enabled = uiState.canUndo, modifier = Modifier.testTag("toolbar_undo_btn")) {
+                    IconButton(onClick = { triggerUndoWithToast() }, enabled = uiState.canUndo, modifier = Modifier.testTag("toolbar_undo_btn")) {
                         Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
                     }
-                    IconButton(onClick = { viewModel.redo() }, enabled = uiState.canRedo, modifier = Modifier.testTag("toolbar_redo_btn")) {
+                    IconButton(onClick = { triggerRedoWithToast() }, enabled = uiState.canRedo, modifier = Modifier.testTag("toolbar_redo_btn")) {
                         Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
                     }
                     Box {
@@ -233,6 +287,18 @@ fun DesignerScreen(
                                     showMoreMenu = false
                                     viewModel.zoomBy(0.8f, canvasSize.width.toFloat(), canvasSize.height.toFloat())
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Auto-Route Wires (Manhattan)") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.AltRoute, contentDescription = null) },
+                                onClick = { showMoreMenu = false; triggerAutoRoute() },
+                                modifier = Modifier.testTag("menu_auto_route_btn")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Bill of Materials (BOM)") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
+                                onClick = { showMoreMenu = false; showBomDialog = true },
+                                modifier = Modifier.testTag("menu_bom_btn")
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -384,7 +450,11 @@ fun DesignerScreen(
                                 toolMode = uiState.toolMode,
                                 errCount = errCount,
                                 showConsole = showConsoleSheet,
-                                onSetToolMode = { viewModel.setToolMode(it) },
+                                onSetToolMode = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setToolMode(it)
+                                },
+                                onAutoRoute = { triggerAutoRoute() },
                                 onNavigateToScope = onNavigateToScope,
                                 onToggleConsole = { showConsoleSheet = !showConsoleSheet },
                                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp)
@@ -559,7 +629,11 @@ fun DesignerScreen(
                                 toolMode = uiState.toolMode,
                                 errCount = errCount,
                                 showConsole = showConsoleSheet,
-                                onSetToolMode = { viewModel.setToolMode(it) },
+                                onSetToolMode = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.setToolMode(it)
+                                },
+                                onAutoRoute = { triggerAutoRoute() },
                                 onNavigateToScope = onNavigateToScope,
                                 onToggleConsole = { showConsoleSheet = !showConsoleSheet },
                                 modifier = Modifier.weight(1f, fill = false)
@@ -626,19 +700,31 @@ fun DesignerScreen(
                             ) {
                                 QuickComponentPalettePanel(
                                     onPlaceComponent = { typeId ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.addComponentToCanvas(typeId)
                                         showLibrarySheet = false
+                                        showActionToast("Placed component", "Undo") { triggerUndoWithToast() }
                                     },
                                     customPresets = customPresets,
                                     onPlacePreset = { preset ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.addComponentToCanvas(preset.baseTypeId, preset = preset)
                                         showLibrarySheet = false
+                                        showActionToast("Placed ${preset.name}", "Undo") { triggerUndoWithToast() }
                                     },
                                     onClose = { showLibrarySheet = false },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
                         }
+
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(horizontal = 12.dp, vertical = 72.dp)
+                                .testTag("designer_snackbar_host")
+                        )
                     }
 
                     if (showConsoleSheet) {
@@ -679,7 +765,12 @@ fun DesignerScreen(
                 onRotate = { viewModel.rotateSelected(it) },
                 onMirror = { viewModel.mirrorSelected(it) },
                 onDuplicate = { viewModel.duplicateSelected() },
-                onDelete = { viewModel.deleteSelection(); showPropertiesSheet = false },
+                onDelete = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.deleteSelection()
+                    showPropertiesSheet = false
+                    showActionToast("Deleted selection", "Undo") { triggerUndoWithToast() }
+                },
                 onSavePreset = { viewModel.saveCustomPresetFromSelected(it) },
                 onTogglePowerState = { viewModel.toggleComponentPowerState(it) },
                 modifier = Modifier.fillMaxWidth().height(480.dp)
@@ -816,10 +907,97 @@ fun DesignerScreen(
                             Text("Import .cir", maxLines = 1)
                         }
                     }
+                    OutlinedButton(
+                        onClick = { showExportDialog = false; showBomDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("export_bom_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open Bill of Materials (BOM CSV / PDF)", maxLines = 1)
+                    }
                 }
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { showExportDialog = false }) { Text("Close") } }
+        )
+    }
+
+    if (showBomDialog) {
+        val bomItems = remember(uiState.activeProject) {
+            BomExporter.generateBom(uiState.activeProject)
+        }
+        val totalQty = remember(bomItems) { bomItems.sumOf { it.quantity } }
+        AlertDialog(
+            onDismissRequest = { showBomDialog = false },
+            title = {
+                Column {
+                    Text("Bill of Materials (BOM)")
+                    Text(
+                        "$totalQty parts • ${bomItems.size} unique line items",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        color = labColors.voltagePositive
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (bomItems.isEmpty()) {
+                        Text(
+                            "No components on this project yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(bomItems, key = { "${it.typeId}_${it.valueLabel}_${it.refDesList}" }) { item ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(item.refDesList, style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("${item.quantity}x", style = MaterialTheme.typography.labelMedium, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text(item.valueLabel, style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(
+                            onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); viewModel.exportBomCsv() },
+                            enabled = bomItems.isNotEmpty(),
+                            modifier = Modifier.weight(1f).testTag("bom_export_csv_btn")
+                        ) {
+                            Text("Share CSV", maxLines = 1)
+                        }
+                        Button(
+                            onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); viewModel.exportBomPdf() },
+                            enabled = bomItems.isNotEmpty(),
+                            modifier = Modifier.weight(1f).testTag("bom_export_pdf_btn")
+                        ) {
+                            Text("Share PDF", maxLines = 1)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showBomDialog = false }) { Text("Close") } },
+            modifier = Modifier.testTag("bom_dialog")
         )
     }
 
@@ -917,6 +1095,7 @@ private fun FloatingCanvasDock(
     errCount: Int,
     showConsole: Boolean,
     onSetToolMode: (EditorToolMode) -> Unit,
+    onAutoRoute: () -> Unit,
     onNavigateToScope: () -> Unit,
     onToggleConsole: () -> Unit,
     modifier: Modifier = Modifier
@@ -964,6 +1143,16 @@ private fun FloatingCanvasDock(
                     Icons.Default.Colorize,
                     contentDescription = "Voltage Probe",
                     tint = if (toolMode == EditorToolMode.PROBE) labColors.warningColor else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = onAutoRoute,
+                modifier = Modifier.testTag("dock_auto_route_btn")
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.AltRoute,
+                    contentDescription = "Auto-Route Wires (Manhattan)",
+                    tint = labColors.logicHigh
                 )
             }
             IconButton(

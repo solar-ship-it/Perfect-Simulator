@@ -46,6 +46,7 @@ import kotlin.math.abs
 enum class InstrumentTab(val label: String) {
     OSCILLOSCOPE("Scope"),
     FFT_SPECTRUM("FFT / THD"),
+    PARAM_SWEEP("Sweep"),
     BODE_SWEEP("Bode / DC"),
     MONTE_CARLO("Monte Carlo"),
     THERMAL("Thermal"),
@@ -762,6 +763,16 @@ fun InstrumentsScreen(
                         }
                     }
                 }
+            }
+
+            InstrumentTab.PARAM_SWEEP -> {
+                ParametricSweepPanel(
+                    project = project,
+                    nodeLabels = nodeLabels,
+                    availableNodes = availableNodes,
+                    defaultTargetNode = ch1Node,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
             }
         }
     }
