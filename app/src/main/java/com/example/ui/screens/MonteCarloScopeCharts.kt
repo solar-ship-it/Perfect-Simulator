@@ -142,13 +142,20 @@ internal fun HistogramPdfCard(mc: MonteCarloSweepResult) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        val plotBg = MaterialTheme.colorScheme.surfaceContainerLowest
+        val gridLine = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        val passColor = labColors.logicHigh
+        val failColor = labColors.faultColor
+        val pdfColor = labColors.currentFlow
+        val nomColor = labColors.warningColor
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(190.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF040810))
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                .background(plotBg)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                 .testTag("mc_scope_histogram_canvas")
         ) {
             Canvas(Modifier.fillMaxSize().padding(10.dp)) {
@@ -164,7 +171,7 @@ internal fun HistogramPdfCard(mc: MonteCarloSweepResult) {
 
                 for (i in 0..4) {
                     val y = h * i / 4f
-                    drawLine(Color(0xFF17253B), Offset(0f, y), Offset(w, y), 1f)
+                    drawLine(gridLine, Offset(0f, y), Offset(w, y), 1f)
                 }
 
                 val maxCount = (bins.maxOfOrNull { it.count } ?: 1).coerceAtLeast(1)
@@ -173,7 +180,7 @@ internal fun HistogramPdfCard(mc: MonteCarloSweepResult) {
                     val bx1 = xOf(bin.high)
                     val barW = max(2f, bx1 - bx0 - 2f)
                     val barH = ((bin.count.toDouble() / maxCount.toDouble()) * h * 0.85).toFloat()
-                    val barColor = if (bin.withinSpec) Color(0xFF34D399) else Color(0xFFF87171)
+                    val barColor = if (bin.withinSpec) passColor else failColor
                     drawRect(
                         color = barColor.copy(alpha = 0.78f),
                         topLeft = Offset(bx0 + 1f, h - barH),
@@ -195,17 +202,17 @@ internal fun HistogramPdfCard(mc: MonteCarloSweepResult) {
                         val px = xOf(xv)
                         if (s == 0) pdfPath.moveTo(px, py) else pdfPath.lineTo(px, py)
                     }
-                    drawPath(pdfPath, Color(0xFF38BDF8), style = Stroke(width = 3f, cap = StrokeCap.Round))
+                    drawPath(pdfPath, pdfColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
                 }
 
                 val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
                 val lslX = xOf(mc.lowerSpecLimit)
                 val uslX = xOf(mc.upperSpecLimit)
-                drawLine(labColors.faultColor, Offset(lslX, 0f), Offset(lslX, h), 2f, pathEffect = dashEffect)
-                drawLine(labColors.faultColor, Offset(uslX, 0f), Offset(uslX, h), 2f, pathEffect = dashEffect)
+                drawLine(failColor, Offset(lslX, 0f), Offset(lslX, h), 2f, pathEffect = dashEffect)
+                drawLine(failColor, Offset(uslX, 0f), Offset(uslX, h), 2f, pathEffect = dashEffect)
 
                 val nomX = xOf(mc.nominalValue)
-                drawLine(Color(0xFFFBBF24), Offset(nomX, 0f), Offset(nomX, h), 2.5f)
+                drawLine(nomColor, Offset(nomX, 0f), Offset(nomX, h), 2.5f)
             }
         }
     }
@@ -228,13 +235,18 @@ internal fun SpreadEnvelopeCard(mc: MonteCarloSweepResult, accentColor: Color) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        val labColors = LocalLabColors.current
+        val plotBg = MaterialTheme.colorScheme.surfaceContainerLowest
+        val gridLine = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        val nomColor = labColors.warningColor
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(175.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF040810))
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                .background(plotBg)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                 .testTag("mc_scope_envelope_canvas")
         ) {
             Canvas(Modifier.fillMaxSize().padding(10.dp)) {
@@ -259,7 +271,7 @@ internal fun SpreadEnvelopeCard(mc: MonteCarloSweepResult, accentColor: Color) {
 
                 for (j in 0..4) {
                     val y = h * j / 4f
-                    drawLine(Color(0xFF17253B), Offset(0f, y), Offset(w, y), 1f)
+                    drawLine(gridLine, Offset(0f, y), Offset(w, y), 1f)
                 }
 
                 val bandPath = Path()
@@ -291,7 +303,7 @@ internal fun SpreadEnvelopeCard(mc: MonteCarloSweepResult, accentColor: Color) {
                 }
                 drawPath(minPath, accentColor.copy(alpha = 0.6f), style = Stroke(width = 1.5f))
                 drawPath(maxPath, accentColor.copy(alpha = 0.6f), style = Stroke(width = 1.5f))
-                drawPath(nomPath, Color(0xFFFBBF24), style = Stroke(width = 3f, cap = StrokeCap.Round))
+                drawPath(nomPath, nomColor, style = Stroke(width = 3f, cap = StrokeCap.Round))
             }
         }
     }
@@ -384,13 +396,19 @@ internal fun TrialScatterCard(mc: MonteCarloSweepResult) {
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold
         )
+        val labColors = LocalLabColors.current
+        val plotBg = MaterialTheme.colorScheme.surfaceContainerLowest
+        val passColor = labColors.logicHigh
+        val failColor = labColors.faultColor
+        val nomColor = labColors.warningColor
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF040810))
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                .background(plotBg)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                 .testTag("mc_scope_scatter_canvas")
         ) {
             Canvas(Modifier.fillMaxSize().padding(10.dp)) {
@@ -404,19 +422,19 @@ internal fun TrialScatterCard(mc: MonteCarloSweepResult) {
                 val lslY = yOf(mc.lowerSpecLimit)
                 val uslY = yOf(mc.upperSpecLimit)
                 drawRect(
-                    color = Color(0xFF34D399).copy(alpha = 0.12f),
+                    color = passColor.copy(alpha = 0.14f),
                     topLeft = Offset(0f, uslY),
                     size = Size(w, (lslY - uslY).coerceAtLeast(1f))
                 )
                 val nomY = yOf(mc.nominalValue)
-                drawLine(Color(0xFFFBBF24).copy(alpha = 0.7f), Offset(0f, nomY), Offset(w, nomY), 1.5f)
+                drawLine(nomColor.copy(alpha = 0.75f), Offset(0f, nomY), Offset(w, nomY), 1.5f)
 
                 val n = mc.trials.size.coerceAtLeast(2)
                 mc.trials.forEachIndexed { idx, trial ->
                     val cx = (idx.toFloat() / (n - 1).toFloat()) * w
                     val cy = yOf(trial.metricValue)
                     drawCircle(
-                        color = if (trial.passed) Color(0xFF34D399) else Color(0xFFF87171),
+                        color = if (trial.passed) passColor else failColor,
                         radius = if (n > 150) 3f else 4.5f,
                         center = Offset(cx, cy)
                     )

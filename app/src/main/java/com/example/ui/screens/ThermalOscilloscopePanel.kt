@@ -203,13 +203,19 @@ fun ThermalOscilloscopePanel(
             val maxPlotT = max(max(peakPlottedT, hottestMaxLimit) + 8.0, report.ambientTempC + 20.0)
             val maxTime = seriesList.flatMap { it.second }.maxOfOrNull { it.first }?.coerceAtLeast(1e-6) ?: 1.0
 
+            val plotBg = MaterialTheme.colorScheme.surfaceContainerLowest
+            val gridLine = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            val ambColor = labColors.currentFlow
+            val maxColor = labColors.faultColor
+            val titleMuted = MaterialTheme.colorScheme.onSurfaceVariant
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF040810))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                    .background(plotBg)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
                     .testTag("thermal_curve_canvas")
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
@@ -219,11 +225,11 @@ fun ThermalOscilloscopePanel(
                     // Grid lines
                     for (i in 0..8) {
                         val x = w * i / 8f
-                        drawLine(Color(0xFF17253B), Offset(x, 0f), Offset(x, h), 1f)
+                        drawLine(gridLine, Offset(x, 0f), Offset(x, h), 1f)
                     }
                     for (j in 0..5) {
                         val y = h * j / 5f
-                        drawLine(Color(0xFF17253B), Offset(0f, y), Offset(w, y), 1f)
+                        drawLine(gridLine, Offset(0f, y), Offset(w, y), 1f)
                     }
 
                     fun tempToY(tempC: Double): Float {
@@ -234,7 +240,7 @@ fun ThermalOscilloscopePanel(
                     // Ambient baseline
                     val ambY = tempToY(report.ambientTempC)
                     drawLine(
-                        color = Color(0xFF38BDF8).copy(alpha = 0.55f),
+                        color = ambColor.copy(alpha = 0.65f),
                         start = Offset(0f, ambY),
                         end = Offset(w, ambY),
                         strokeWidth = 1.5f,
@@ -244,7 +250,7 @@ fun ThermalOscilloscopePanel(
                     // Rated Tmax dashed line for hottest part
                     val maxY = tempToY(hottestMaxLimit)
                     drawLine(
-                        color = Color(0xFFEF4444).copy(alpha = 0.75f),
+                        color = maxColor.copy(alpha = 0.8f),
                         start = Offset(0f, maxY),
                         end = Offset(w, maxY),
                         strokeWidth = 2f,
@@ -271,21 +277,21 @@ fun ThermalOscilloscopePanel(
                     } else {
                         "Transient ΔT(t) 0..${DomainSimulators.formatEng(maxTime, "s")}"
                     },
-                    color = Color(0xFFCBD5E1),
+                    color = titleMuted,
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
                 )
                 Text(
                     text = "Tmax ${hottestMaxLimit.roundToInt()}°C",
-                    color = Color(0xFFFCA5A5),
+                    color = maxColor,
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
                 )
                 Text(
                     text = "Tamb ${report.ambientTempC.roundToInt()}°C",
-                    color = Color(0xFF7DD3FC),
+                    color = ambColor,
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)

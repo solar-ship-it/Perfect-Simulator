@@ -15,6 +15,7 @@ import com.example.data.settings.UserSettings
 import com.example.data.storage.DiagramExportStyle
 import com.example.data.storage.ProjectSerialization
 import com.example.data.storage.ReportExporter
+import com.example.data.storage.SpiceNetlistCodec
 import com.example.domain.model.*
 import com.example.domain.registry.CircuitTemplates
 import com.example.domain.registry.ComponentLibraryRegistry
@@ -96,6 +97,7 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
     private val redoStack = ArrayDeque<CircuitProject>()
     private var animationJob: Job? = null
     private var autosaveJob: Job? = null
+    private var liveSimJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -520,6 +522,25 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /**
+     * Smooth live slider tuning: updates a numeric parameter without spamming the undo stack,
+     * then re-runs the active simulation with a short debounce so results update instantly.
+     */
+    fun updateComponentParamLive(instanceId: String, paramKey: String, newValue: Double) {
+        mutateProject(recordUndo = false) { proj ->
+            proj.copy(components = proj.components.map { c ->
+                if (c.instanceId == instanceId) {
+                    c.copy(numericParams = c.numericParams + (paramKey to newValue))
+                } else c
+            })
+        }
+        liveSimJob?.cancel()
+        liveSimJob = viewModelScope.launch {
+            delay(120L)
+            runSimulation()
+        }
+    }
+
     fun toggleComponentPowerState(instanceId: String) {
         var updatedComp: PlacedComponent? = null
         mutateProject { proj ->
@@ -781,6 +802,30 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         )
         ComponentLibraryRegistry.registerPluginComponent(spec)
         _uiState.update { it.copy(statusBanner = "Registered custom component '$name'") }
+    }
+
+    fun exportSpiceNetlist() {
+        val ctx = getApplication<Application>()
+        val st = _uiState.value
+        viewModelScope.launch {
+            SpiceNetlistCodec.writeAndShareSpiceFile(ctx, st.activeProject, st.simConfig)
+                .onSuccess { file -> _uiState.update { it.copy(statusBanner = "Ready to share ${file.name}") } }
+                .onFailure { err -> _uiState.update { it.copy(statusBanner = "SPICE export failed: ${err.message ?: "error"}") } }
+        }
+    }
+
+    fun importSpiceNetlist(netlistText: String): Boolean {
+        return SpiceNetlistCodec.importFromSpice(netlistText)
+            .onSuccess { res ->
+                viewModelScope.launch { repository.saveProject(res.project) }
+                loadProject(res.project)
+                val warnSuffix = if (res.warnings.isNotEmpty()) " (${res.warnings.size} skipped)" else ""
+                _uiState.update { it.copy(statusBanner = "Imported SPICE: ${res.importedCount} elements$warnSuffix") }
+            }
+            .onFailure { err ->
+                _uiState.update { it.copy(statusBanner = "SPICE import failed: ${err.message ?: "invalid syntax"}") }
+            }
+            .isSuccess
     }
 
     fun importProjectJson(jsonStr: String) {

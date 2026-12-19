@@ -292,8 +292,8 @@ fun BodeSweepAnalyzerPanel(
                             .fillMaxWidth()
                             .height(210.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF040810))
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                            .background(labColors.canvasBackground)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                             .padding(10.dp)
                             .testTag("scope_dc_sweep_canvas")
                     ) {
@@ -301,7 +301,7 @@ fun BodeSweepAnalyzerPanel(
                             val maxV = dcPts.maxOf { abs(it.nodeVoltages[ch1Node] ?: 0.0) }.coerceAtLeast(1.0)
                             for (g in 1..3) {
                                 val gy = size.height * g / 4f
-                                drawLine(Color(0xFF17253B), Offset(0f, gy), Offset(size.width, gy), 1f)
+                                drawLine(labColors.gridMinor, Offset(0f, gy), Offset(size.width, gy), 1f)
                             }
                             val path = Path()
                             dcPts.forEachIndexed { i, pt ->
@@ -432,6 +432,15 @@ private fun BodeMagnitudePlotCard(
     val dbSpan = (maxDb - minDb).coerceAtLeast(20.0)
     val thresholdDb = (summary?.peakGainDb ?: 0.0) - 3.0103
 
+    val labColors = LocalLabColors.current
+    val plotBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val gridMajor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    val gridMinor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val zeroLine = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val labelMuted = MaterialTheme.colorScheme.onSurfaceVariant
+    val cursorColor = MaterialTheme.colorScheme.onSurface
+    val warnColor = labColors.warningColor
+
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +449,7 @@ private fun BodeMagnitudePlotCard(
                     if (ch2Label != null) "CH1: $ch1Label  |  CH2: $ch2Label" else "CH1: $ch1Label",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = labelMuted
                 )
             }
             Box(
@@ -448,8 +457,8 @@ private fun BodeMagnitudePlotCard(
                     .fillMaxWidth()
                     .height(195.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF040810))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                    .background(plotBg)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Canvas(
@@ -476,12 +485,12 @@ private fun BodeMagnitudePlotCard(
                         val fDec = 10.0.pow(dec.toDouble())
                         val xMain = freqToX(fDec)
                         if (xMain > 1f && xMain < w - 1f) {
-                            drawLine(Color(0xFF213554), Offset(xMain, 0f), Offset(xMain, h), 1.3f)
+                            drawLine(gridMajor, Offset(xMain, 0f), Offset(xMain, h), 1.3f)
                         }
                         for (sub in listOf(2, 3, 5)) {
                             val xSub = freqToX(fDec * sub)
                             if (xSub > 1f && xSub < w - 1f) {
-                                drawLine(Color(0xFF101C30), Offset(xSub, 0f), Offset(xSub, h), 0.8f)
+                                drawLine(gridMinor, Offset(xSub, 0f), Offset(xSub, h), 0.8f)
                             }
                         }
                     }
@@ -493,7 +502,7 @@ private fun BodeMagnitudePlotCard(
                         val y = dbToY(dbTick.toDouble())
                         val isZero = dbTick == 0
                         drawLine(
-                            color = if (isZero) Color(0xFF3B5A8A) else Color(0xFF17253B),
+                            color = if (isZero) zeroLine else gridMinor,
                             start = Offset(0f, y),
                             end = Offset(w, y),
                             strokeWidth = if (isZero) 1.6f else 1f
@@ -505,7 +514,7 @@ private fun BodeMagnitudePlotCard(
                     if (thresholdDb in minDb..maxDb) {
                         val y3 = dbToY(thresholdDb)
                         drawLine(
-                            color = Color(0xFFFBBF24).copy(alpha = 0.65f),
+                            color = warnColor.copy(alpha = 0.7f),
                             start = Offset(0f, y3),
                             end = Offset(w, y3),
                             strokeWidth = 1.4f,
@@ -529,15 +538,15 @@ private fun BodeMagnitudePlotCard(
 
                     // -3 dB cutoff marker dots
                     summary?.cutoffLowHz?.let { fc ->
-                        drawCircle(Color(0xFFFBBF24), radius = 5.5f, center = Offset(freqToX(fc), dbToY(thresholdDb)))
+                        drawCircle(warnColor, radius = 5.5f, center = Offset(freqToX(fc), dbToY(thresholdDb)))
                     }
                     summary?.cutoffHighHz?.let { fc ->
-                        drawCircle(Color(0xFFFBBF24), radius = 5.5f, center = Offset(freqToX(fc), dbToY(thresholdDb)))
+                        drawCircle(warnColor, radius = 5.5f, center = Offset(freqToX(fc), dbToY(thresholdDb)))
                     }
 
                     // Synchronized frequency cursor
                     val cx = w * cursorFrac.coerceIn(0f, 1f)
-                    drawLine(Color.White.copy(alpha = 0.7f), Offset(cx, 0f), Offset(cx, h), 1.5f)
+                    drawLine(cursorColor.copy(alpha = 0.75f), Offset(cx, 0f), Offset(cx, h), 1.5f)
                 }
 
                 // Scale tags
@@ -545,7 +554,7 @@ private fun BodeMagnitudePlotCard(
                     "${maxDb.roundToInt()} dB",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8),
+                    color = labelMuted,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
                 if (thresholdDb in minDb..maxDb) {
@@ -553,7 +562,7 @@ private fun BodeMagnitudePlotCard(
                         "-3dB @ ${String.format("%.1f", summary?.peakGainDb ?: 0.0)}dB",
                         fontFamily = JetBrainsMonoFontFamily,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFBBF24),
+                        color = warnColor,
                         modifier = Modifier.align(Alignment.TopEnd)
                     )
                 }
@@ -561,7 +570,7 @@ private fun BodeMagnitudePlotCard(
                     "${minDb.roundToInt()} dB",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8),
+                    color = labelMuted,
                     modifier = Modifier.align(Alignment.BottomStart)
                 )
             }
@@ -594,6 +603,15 @@ private fun BodePhasePlotCard(
     val minPh = (floor(min(rawMin, -45.0) / 45.0) * 45.0).coerceAtLeast(-360.0).coerceAtMost(maxPh - 90.0)
     val phSpan = (maxPh - minPh).coerceAtLeast(90.0)
 
+    val labColors = LocalLabColors.current
+    val plotBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val gridMajor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    val gridMinor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val zeroLine = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val labelMuted = MaterialTheme.colorScheme.onSurfaceVariant
+    val cursorColor = MaterialTheme.colorScheme.onSurface
+    val ref180Color = labColors.traceChannels[3]
+
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -602,7 +620,7 @@ private fun BodePhasePlotCard(
                     "${minPh.roundToInt()}° .. +${maxPh.roundToInt()}°",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = labelMuted
                 )
             }
             Box(
@@ -610,8 +628,8 @@ private fun BodePhasePlotCard(
                     .fillMaxWidth()
                     .height(175.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF040810))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+                    .background(plotBg)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
             ) {
                 Canvas(
@@ -637,12 +655,12 @@ private fun BodePhasePlotCard(
                         val fDec = 10.0.pow(dec.toDouble())
                         val xMain = freqToX(fDec)
                         if (xMain > 1f && xMain < w - 1f) {
-                            drawLine(Color(0xFF213554), Offset(xMain, 0f), Offset(xMain, h), 1.3f)
+                            drawLine(gridMajor, Offset(xMain, 0f), Offset(xMain, h), 1.3f)
                         }
                         for (sub in listOf(2, 3, 5)) {
                             val xSub = freqToX(fDec * sub)
                             if (xSub > 1f && xSub < w - 1f) {
-                                drawLine(Color(0xFF101C30), Offset(xSub, 0f), Offset(xSub, h), 0.8f)
+                                drawLine(gridMinor, Offset(xSub, 0f), Offset(xSub, h), 0.8f)
                             }
                         }
                     }
@@ -656,9 +674,9 @@ private fun BodePhasePlotCard(
                         val isMinus180 = degTick == -180 || degTick == 180
                         drawLine(
                             color = when {
-                                isZero -> Color(0xFF3B5A8A)
-                                isMinus180 -> Color(0xFFF472B6).copy(alpha = 0.5f)
-                                else -> Color(0xFF17253B)
+                                isZero -> zeroLine
+                                isMinus180 -> ref180Color.copy(alpha = 0.55f)
+                                else -> gridMinor
                             },
                             start = Offset(0f, y),
                             end = Offset(w, y),
@@ -683,21 +701,21 @@ private fun BodePhasePlotCard(
                     plotPhaseTrace(ch1Node, ch1Color)
 
                     val cx = w * cursorFrac.coerceIn(0f, 1f)
-                    drawLine(Color.White.copy(alpha = 0.7f), Offset(cx, 0f), Offset(cx, h), 1.5f)
+                    drawLine(cursorColor.copy(alpha = 0.75f), Offset(cx, 0f), Offset(cx, h), 1.5f)
                 }
 
                 Text(
                     "${maxPh.roundToInt()}°",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8),
+                    color = labelMuted,
                     modifier = Modifier.align(Alignment.TopStart)
                 )
                 Text(
                     "${minPh.roundToInt()}°",
                     fontFamily = JetBrainsMonoFontFamily,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF94A3B8),
+                    color = labelMuted,
                     modifier = Modifier.align(Alignment.BottomStart)
                 )
             }

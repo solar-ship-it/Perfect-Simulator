@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterAltOff
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Search
@@ -70,6 +73,7 @@ import com.example.domain.model.ComponentCategory
 import com.example.domain.model.ComponentSpec
 import com.example.domain.model.CustomComponentPreset
 import com.example.domain.model.SimulationSupportLevel
+import com.example.domain.registry.ComponentFamily
 import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.domain.registry.ComponentSearchFilter
 import com.example.domain.registry.ComponentSortMode
@@ -77,7 +81,14 @@ import com.example.domain.registry.PinCountFilter
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 
-private val PaletteQuickKeywords = listOf("CB", "3ph", "Motor", "Solar", "MOSFET", "OpAmp", "BESS", "Timer")
+private val PaletteQuickKeywords = listOf("Resistor", "Capacitor", "Inductor", "MOSFET", "BJT", "OpAmp", "CB", "Solar")
+private val CoreFamilies = listOf(
+    ComponentFamily.RESISTORS,
+    ComponentFamily.CAPACITORS,
+    ComponentFamily.INDUCTORS,
+    ComponentFamily.TRANSISTORS,
+    ComponentFamily.OPAMPS
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,17 +96,29 @@ fun QuickComponentPalettePanel(
     onPlaceComponent: (String) -> Unit,
     modifier: Modifier = Modifier,
     customPresets: List<CustomComponentPreset> = emptyList(),
-    onPlacePreset: ((CustomComponentPreset) -> Unit)? = null
+    onPlacePreset: ((CustomComponentPreset) -> Unit)? = null,
+    onClose: (() -> Unit)? = null
 ) {
     val labColors = LocalLabColors.current
     var filter by remember { mutableStateOf(ComponentSearchFilter()) }
     var filtersExpanded by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var collapsedFamilies by remember { mutableStateOf<Set<ComponentFamily>>(emptySet()) }
 
     val totalCount = remember { ComponentLibraryRegistry.getAllComponents().size }
     val results = remember(filter) { ComponentLibraryRegistry.advancedSearch(filter) }
+    val familyCounts = remember(
+        filter.query,
+        filter.selectedCategories,
+        filter.supportLevels,
+        filter.switchableOnly,
+        filter.pinCountFilter
+    ) {
+        ComponentLibraryRegistry.familyCounts(filter)
+    }
     val categoryCounts = remember(
         filter.query,
+        filter.selectedFamily,
         filter.supportLevels,
         filter.switchableOnly,
         filter.pinCountFilter
@@ -103,8 +126,21 @@ fun QuickComponentPalettePanel(
         ComponentLibraryRegistry.categoryCounts(filter)
     }
     val allMatchingCount = remember(categoryCounts) { categoryCounts.values.sum() }
+    val useGroupedSections = filter.query.isBlank() &&
+        (filter.sortMode == ComponentSortMode.RELEVANCE || filter.sortMode == ComponentSortMode.CATEGORY)
+    val groupedResults = remember(results, useGroupedSections) {
+        if (!useGroupedSections) emptyMap()
+        else {
+            val map = linkedMapOf<ComponentFamily, MutableList<ComponentSpec>>()
+            ComponentFamily.entries.forEach { map[it] = mutableListOf() }
+            results.forEach { spec ->
+                map[ComponentLibraryRegistry.familyOf(spec)]?.add(spec)
+            }
+            map.filterValues { it.isNotEmpty() }
+        }
+    }
     val filteredPresets = remember(customPresets, filter) {
-        if (filter.switchableOnly || filter.pinCountFilter != PinCountFilter.ALL || filter.supportLevels.isNotEmpty()) {
+        if (filter.switchableOnly || filter.pinCountFilter != PinCountFilter.ALL || filter.supportLevels.isNotEmpty() || filter.selectedFamily != null) {
             emptyList()
         } else {
             val q = filter.query.trim().lowercase()
@@ -116,8 +152,8 @@ fun QuickComponentPalettePanel(
     }
 
     Column(
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Header with result counter & sort control
         Row(
@@ -204,6 +240,19 @@ fun QuickComponentPalettePanel(
                         }
                     }
                 }
+                if (onClose != null) {
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("palette_close_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close component library"
+                        )
+                    }
+                }
             }
         }
 
@@ -269,31 +318,45 @@ fun QuickComponentPalettePanel(
                 .testTag("palette_search_input")
         )
 
-        // Quick Keyword Pills for fast engineering discovery (hidden while advanced drawer is open)
+        // Core Electronics Family Strip: Resistors, Capacitors, Inductors, Transistors, Op-Amps
         if (!filtersExpanded) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("palette_family_bar"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                PaletteQuickKeywords.forEach { kw ->
-                    val active = filter.query.equals(kw, ignoreCase = true)
-                    SuggestionChip(
+                FilterChip(
+                    selected = filter.selectedFamily == null,
+                    onClick = { filter = filter.copy(selectedFamily = null) },
+                    label = {
+                        Text(
+                            text = "All Parts",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    modifier = Modifier.testTag("palette_family_all")
+                )
+                CoreFamilies.forEach { family ->
+                    val count = familyCounts[family] ?: 0
+                    val isSelected = filter.selectedFamily == family
+                    FilterChip(
+                        selected = isSelected,
                         onClick = {
-                            filter = filter.copy(query = if (active) "" else kw)
+                            filter = filter.copy(selectedFamily = if (isSelected) null else family)
                         },
                         label = {
                             Text(
-                                text = kw,
+                                text = "${family.shortCode} · ${family.label} ($count)",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFontFamily,
                                 maxLines = 1,
                                 softWrap = false
                             )
                         },
-                        modifier = Modifier.testTag("palette_quick_kw_${kw.lowercase()}")
+                        modifier = Modifier.testTag("palette_family_${family.name.lowercase()}")
                     )
                 }
             }
@@ -542,14 +605,16 @@ fun QuickComponentPalettePanel(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SearchOff,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(30.dp)
                     )
                     Text(
                         text = "No matching components",
@@ -634,13 +699,104 @@ fun QuickComponentPalettePanel(
                     }
                 }
 
-                items(results, key = { it.typeId }) { spec ->
-                    PaletteComponentCard(
-                        spec = spec,
-                        onClick = { onPlaceComponent(spec.typeId) }
-                    )
+                if (useGroupedSections && groupedResults.isNotEmpty()) {
+                    groupedResults.forEach { (family, specs) ->
+                        val isCollapsed = family in collapsedFamilies
+                        item(key = "header_${family.name}") {
+                            PaletteFamilySectionHeader(
+                                family = family,
+                                count = specs.size,
+                                collapsed = isCollapsed,
+                                onToggle = {
+                                    collapsedFamilies = if (isCollapsed) {
+                                        collapsedFamilies - family
+                                    } else {
+                                        collapsedFamilies + family
+                                    }
+                                }
+                            )
+                        }
+                        if (!isCollapsed) {
+                            items(specs, key = { it.typeId }) { spec ->
+                                PaletteComponentCard(
+                                    spec = spec,
+                                    onClick = { onPlaceComponent(spec.typeId) }
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    items(results, key = { it.typeId }) { spec ->
+                        PaletteComponentCard(
+                            spec = spec,
+                            onClick = { onPlaceComponent(spec.typeId) }
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PaletteFamilySectionHeader(
+    family: ComponentFamily,
+    count: Int,
+    collapsed: Boolean,
+    onToggle: () -> Unit
+) {
+    val labColors = LocalLabColors.current
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onToggle)
+            .testTag("palette_section_header_${family.name}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = family.shortCode,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    text = family.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "($count)",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = labColors.voltagePositive
+                )
+            }
+            Icon(
+                imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                contentDescription = if (collapsed) "Expand ${family.label}" else "Collapse ${family.label}",
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

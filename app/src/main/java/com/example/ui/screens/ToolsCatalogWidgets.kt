@@ -90,12 +90,13 @@ fun SingleToolHeaderBar(
     backTestTag: String,
     onShowFormula: (() -> Unit)? = null,
     onShowInfo: (() -> Unit)? = null,
+    onShareReport: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         IconButton(
             onClick = onBack,
@@ -133,6 +134,17 @@ fun SingleToolHeaderBar(
                     fontStyle = FontStyle.Italic,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        if (onShareReport != null) {
+            IconButton(
+                onClick = onShareReport,
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("tool_share_report_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share PDF lab report"
                 )
             }
         }
@@ -636,6 +648,7 @@ fun SingleFormulaCalculatorView(
     onDismissFormulaDialog: () -> Unit = {},
     showInfoDialog: Boolean = false,
     onDismissInfoDialog: () -> Unit = {},
+    onReportSnapshot: ((List<Pair<String, String>>, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -701,6 +714,21 @@ fun SingleFormulaCalculatorView(
     val output = remember(spec.id, numericMap) { spec.compute(numericMap) }
     val resultLines = remember(output.resultSummary) {
         output.resultSummary.split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    LaunchedEffect(onReportSnapshot, spec.id, output, inputValues.toMap(), selectedScales.toMap()) {
+        if (onReportSnapshot != null) {
+            val rows = mutableListOf<Pair<String, String>>()
+            spec.inputs.forEach { f ->
+                val raw = inputValues[f.key] ?: formatDefaultInput(f.defaultValue)
+                val unit = selectedScales[f.key]?.symbol ?: f.unit
+                rows.add(f.label to if (unit.isNotBlank()) "$raw $unit" else raw)
+            }
+            resultLines.forEachIndexed { idx, line ->
+                rows.add("Result ${idx + 1}" to line)
+            }
+            onReportSnapshot(rows, output.formula)
+        }
     }
 
     val runAction: () -> Unit = {

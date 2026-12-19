@@ -16,8 +16,18 @@ enum class ComponentSortMode(val label: String, val shortLabel: String) {
     PIN_COUNT("Pins", "Pin")
 }
 
+enum class ComponentFamily(val label: String, val shortCode: String) {
+    RESISTORS("Resistors", "R"),
+    CAPACITORS("Capacitors", "C"),
+    INDUCTORS("Inductors", "L"),
+    TRANSISTORS("Transistors", "Q"),
+    OPAMPS("Op-Amps", "U"),
+    OTHER("More Parts", "+")
+}
+
 data class ComponentSearchFilter(
     val query: String = "",
+    val selectedFamily: ComponentFamily? = null,
     val selectedCategories: Set<ComponentCategory> = emptySet(),
     val supportLevels: Set<SimulationSupportLevel> = emptySet(),
     val switchableOnly: Boolean = false,
@@ -25,7 +35,8 @@ data class ComponentSearchFilter(
     val sortMode: ComponentSortMode = ComponentSortMode.RELEVANCE
 ) {
     val activeFacetCount: Int
-        get() = selectedCategories.size +
+        get() = (if (selectedFamily != null) 1 else 0) +
+            selectedCategories.size +
             supportLevels.size +
             (if (switchableOnly) 1 else 0) +
             (if (pinCountFilter != PinCountFilter.ALL) 1 else 0)
@@ -79,11 +90,41 @@ object ComponentLibraryRegistry {
         return sortResults(matched, tokens, filter.sortMode)
     }
 
+    fun familyOf(spec: ComponentSpec): ComponentFamily = when (spec.typeId) {
+        "resistor", "var_resistor", "potentiometer", "thermistor", "ldr", "mov" -> ComponentFamily.RESISTORS
+        "capacitor", "var_capacitor", "polarized_capacitor" -> ComponentFamily.CAPACITORS
+        "inductor", "var_inductor", "mutual_inductor" -> ComponentFamily.INDUCTORS
+        "bjt_npn", "bjt_pnp", "mosfet_n", "mosfet_p", "igbt", "jfet", "ujt", "optocoupler" -> ComponentFamily.TRANSISTORS
+        "opamp", "comparator", "instrumentation_amp", "diff_amp" -> ComponentFamily.OPAMPS
+        else -> when (spec.symbolShape) {
+            SymbolShape.RESISTOR, SymbolShape.VAR_RESISTOR, SymbolShape.POTENTIOMETER,
+            SymbolShape.THERMISTOR_LDR, SymbolShape.MOV -> ComponentFamily.RESISTORS
+            SymbolShape.CAPACITOR, SymbolShape.POLARIZED_CAP -> ComponentFamily.CAPACITORS
+            SymbolShape.INDUCTOR -> ComponentFamily.INDUCTORS
+            SymbolShape.BJT_NPN, SymbolShape.BJT_PNP, SymbolShape.MOSFET_N,
+            SymbolShape.MOSFET_P, SymbolShape.IGBT, SymbolShape.JFET -> ComponentFamily.TRANSISTORS
+            SymbolShape.OPAMP, SymbolShape.COMPARATOR -> ComponentFamily.OPAMPS
+            else -> ComponentFamily.OTHER
+        }
+    }
+
+    fun familyCounts(filter: ComponentSearchFilter): Map<ComponentFamily, Int> {
+        val tokens = tokenizeQuery(filter.query)
+        val counts = ComponentFamily.entries.associateWith { 0 }.toMutableMap()
+        getAllComponents().forEach { spec ->
+            if (matchesFacets(spec, filter, includeCategories = true, includeFamily = false) && matchesTokens(spec, tokens)) {
+                val fam = familyOf(spec)
+                counts[fam] = (counts[fam] ?: 0) + 1
+            }
+        }
+        return counts
+    }
+
     fun categoryCounts(filter: ComponentSearchFilter): Map<ComponentCategory, Int> {
         val tokens = tokenizeQuery(filter.query)
         val counts = ComponentCategory.entries.associateWith { 0 }.toMutableMap()
         getAllComponents().forEach { spec ->
-            if (matchesFacets(spec, filter, includeCategories = false) && matchesTokens(spec, tokens)) {
+            if (matchesFacets(spec, filter, includeCategories = false, includeFamily = true) && matchesTokens(spec, tokens)) {
                 counts[spec.category] = (counts[spec.category] ?: 0) + 1
             }
         }
@@ -99,8 +140,12 @@ object ComponentLibraryRegistry {
     private fun matchesFacets(
         spec: ComponentSpec,
         filter: ComponentSearchFilter,
-        includeCategories: Boolean
+        includeCategories: Boolean,
+        includeFamily: Boolean = true
     ): Boolean {
+        if (includeFamily && filter.selectedFamily != null && familyOf(spec) != filter.selectedFamily) {
+            return false
+        }
         if (includeCategories && filter.selectedCategories.isNotEmpty() && spec.category !in filter.selectedCategories) {
             return false
         }
@@ -125,6 +170,11 @@ object ComponentLibraryRegistry {
         "sw" -> listOf("sw", "switch", "isolator", "contactor")
         "tx" -> listOf("tx", "transformer", "xfmr")
         "pv" -> listOf("pv", "solar", "mppt")
+        "res" -> listOf("res", "resistor", "potentiometer", "rheostat", "thermistor", "ldr")
+        "cap" -> listOf("cap", "capacitor", "electrolytic")
+        "ind" -> listOf("ind", "inductor", "coil")
+        "opamp", "op-amp", "opamps" -> listOf("opamp", "op-amp", "operational", "comparator", "instrumentation", "diff_amp")
+        "transistor", "bjt", "fet" -> listOf("transistor", "bjt", "mosfet", "igbt", "jfet", "ujt")
         "on/off", "toggle", "switchable" -> listOf(token, "switchable", "on/off")
         else -> listOf(token)
     }

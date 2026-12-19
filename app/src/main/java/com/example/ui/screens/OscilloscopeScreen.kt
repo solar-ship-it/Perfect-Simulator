@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,13 +23,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.CircuitProject
 import com.example.simulation.DomainSimulators
+import com.example.simulation.FftDistortionAnalyzer
+import com.example.simulation.FftWindowType
 import com.example.simulation.LinearAlgebra
 import com.example.simulation.SimulationConfig
 import com.example.simulation.SimulationMode
@@ -38,11 +45,19 @@ import kotlin.math.abs
 
 enum class InstrumentTab(val label: String) {
     OSCILLOSCOPE("Scope"),
-    FFT_SPECTRUM("FFT"),
+    FFT_SPECTRUM("FFT / THD"),
     BODE_SWEEP("Bode / DC"),
     MONTE_CARLO("Monte Carlo"),
     THERMAL("Thermal"),
     METERS("Meters")
+}
+
+private enum class ScopeMathMode(val shortLabel: String, val unit: String) {
+    OFF("OFF", ""),
+    DIFF("CH1−CH2", "V"),
+    SUM("CH1+CH2", "V"),
+    POWER("V×I", "W"),
+    ABS_CH1("|CH1|", "V")
 }
 
 @Composable
@@ -86,6 +101,7 @@ fun InstrumentsScreen(
     var triggerLevelV by remember { mutableFloatStateOf(0f) }
     var cursorAPos by remember { mutableFloatStateOf(0.25f) }
     var cursorBPos by remember { mutableFloatStateOf(0.75f) }
+    var mathMode by remember { mutableStateOf(ScopeMathMode.OFF) }
 
     val availableNodes = remember(simulationResult) {
         val count = simulationResult?.netlist?.nodeCount ?: 0
@@ -253,10 +269,67 @@ fun InstrumentsScreen(
                     modifier = Modifier.testTag("scope_ch2_chip")
                 )
                 if (activeTab == InstrumentTab.OSCILLOSCOPE) {
+                    AssistChip(
+                        onClick = {
+                            val entries = ScopeMathMode.entries
+                            mathMode = entries[(entries.indexOf(mathMode) + 1) % entries.size]
+                        },
+                        label = {
+                            Text(
+                                "MATH: ${mathMode.shortLabel}",
+                                color = if (mathMode != ScopeMathMode.OFF) labColors.warningColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        modifier = Modifier.testTag("scope_math_chip")
+                    )
+                    if (mathMode == ScopeMathMode.POWER && project.components.isNotEmpty()) {
+                        val compLabel = project.components.firstOrNull { it.instanceId == ch3CompId }?.refDes ?: "Comp"
+                        AssistChip(
+                            onClick = {
+                                val list = project.components
+                                val idx = list.indexOfFirst { it.instanceId == ch3CompId }
+                                ch3CompId = list[(idx + 1) % list.size].instanceId
+                            },
+                            label = { Text("I: $compLabel") },
+                            modifier = Modifier.testTag("scope_power_comp_chip")
+                        )
+                    }
                     FilterChip(
                         selected = acCoupling,
                         onClick = { acCoupling = !acCoupling },
                         label = { Text(if (acCoupling) "AC Coupled" else "DC Coupled") }
+                    )
+                    val liveThdPct = remember(simulationResult?.timeSeries, ch1Node) {
+                        val pts = simulationResult?.timeSeries ?: emptyList()
+                        if (pts.size < 8) null
+                        else {
+                            val dt = (pts.last().timeSec - pts.first().timeSec) / (pts.size - 1).coerceAtLeast(1)
+                            if (dt <= 1e-12) null
+                            else FftDistortionAnalyzer.analyze(
+                                samples = pts.map { it.nodeVoltages[ch1Node] ?: 0.0 },
+                                sampleRateHz = 1.0 / dt,
+                                windowType = FftWindowType.HANN
+                            )?.thdFPercent
+                        }
+                    }
+                    AssistChip(
+                        onClick = { activeTab = InstrumentTab.FFT_SPECTRUM },
+                        label = {
+                            Text(
+                                if (liveThdPct != null) "FFT • THD ${String.format("%.1f", liveThdPct)}%"
+                                else "FFT / THD",
+                                color = labColors.traceChannels[0]
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.GraphicEq,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = labColors.traceChannels[0]
+                            )
+                        },
+                        modifier = Modifier.testTag("scope_open_fft_chip")
                     )
                     FilterChip(
                         selected = freezeWave,
@@ -287,6 +360,23 @@ fun InstrumentsScreen(
                     if (ch3CompId.isBlank()) emptyList()
                     else samples.map { (it.branchCurrents[ch3CompId] ?: 0.0) * 10.0 } // scaled x10 for visibility
                 }
+                val mathSeries = remember(samples, ch1Series, ch2Series, ch3CompId, mathMode, freezeWave) {
+                    when (mathMode) {
+                        ScopeMathMode.OFF -> emptyList()
+                        ScopeMathMode.DIFF -> samples.indices.map { i ->
+                            ch1Series.getOrElse(i) { 0.0 } - ch2Series.getOrElse(i) { 0.0 }
+                        }
+                        ScopeMathMode.SUM -> samples.indices.map { i ->
+                            ch1Series.getOrElse(i) { 0.0 } + ch2Series.getOrElse(i) { 0.0 }
+                        }
+                        ScopeMathMode.ABS_CH1 -> ch1Series.map { abs(it) }
+                        ScopeMathMode.POWER -> samples.mapIndexed { i, s ->
+                            val v = ch1Series.getOrElse(i) { 0.0 } - (if (ch2Node != 0) ch2Series.getOrElse(i) { 0.0 } else 0.0)
+                            val curr = s.branchCurrents[ch3CompId] ?: 0.0
+                            v * curr
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -295,119 +385,259 @@ fun InstrumentsScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Oscilloscope Graticule Canvas
+                    // Theme-matched Oscilloscope Graticule Canvas with touch-drag cursors
+                    val scopeBg = MaterialTheme.colorScheme.surfaceContainerLowest
+                    val graticuleColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    val axisColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+                    val cursorAColor = MaterialTheme.colorScheme.onSurface
+                    val cursorBColor = labColors.traceChannels[3]
+                    val triggerColor = labColors.warningColor
+                    val latestCursorA by rememberUpdatedState(cursorAPos)
+                    val latestCursorB by rememberUpdatedState(cursorBPos)
+
                     Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(250.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF040810))
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-                        .testTag("oscilloscope_display")
-                ) {
-                    if (samples.isEmpty()) {
-                        Text(
-                            "No transient waveform captured yet.\nTap 'Capture' above to run Time-Domain MNA.",
-                            color = Color(0xFF94A3B8),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    } else {
-                        Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                            val w = size.width
-                            val h = size.height
-                            val midY = h / 2f
-                            // Graticule 10x8
-                            for (i in 0..10) {
-                                val x = w * i / 10f
-                                drawLine(Color(0xFF17253B), Offset(x, 0f), Offset(x, h), 1f)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(scopeBg)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                            .testTag("oscilloscope_display")
+                            .pointerInput(samples.isNotEmpty()) {
+                                if (samples.isEmpty()) return@pointerInput
+                                detectTapGestures { offset ->
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val norm = (offset.x / w).coerceIn(0f, 1f)
+                                    if (abs(norm - latestCursorA) <= abs(norm - latestCursorB)) {
+                                        cursorAPos = norm.coerceAtMost(latestCursorB - 0.02f).coerceAtLeast(0f)
+                                    } else {
+                                        cursorBPos = norm.coerceAtLeast(latestCursorA + 0.02f).coerceAtMost(1f)
+                                    }
+                                }
                             }
-                            for (j in 0..8) {
-                                val y = h * j / 8f
-                                drawLine(
-                                    if (j == 4) Color(0xFF2B4166) else Color(0xFF17253B),
-                                    Offset(0f, y), Offset(w, y), if (j == 4) 1.5f else 1f
+                            .pointerInput(samples.isNotEmpty()) {
+                                if (samples.isEmpty()) return@pointerInput
+                                var activeCursor = 0 // 0 = none, 1 = A, 2 = B
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val norm = (start.x / w).coerceIn(0f, 1f)
+                                        activeCursor = if (abs(norm - latestCursorA) <= abs(norm - latestCursorB)) 1 else 2
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val norm = (change.position.x / w).coerceIn(0f, 1f)
+                                        if (activeCursor == 1) {
+                                            cursorAPos = norm.coerceAtMost(latestCursorB - 0.02f).coerceAtLeast(0f)
+                                        } else if (activeCursor == 2) {
+                                            cursorBPos = norm.coerceAtLeast(latestCursorA + 0.02f).coerceAtMost(1f)
+                                        }
+                                    },
+                                    onDragEnd = { activeCursor = 0 },
+                                    onDragCancel = { activeCursor = 0 }
                                 )
                             }
-
-                            val totalRangeV = voltsPerDiv * 8f
-                            fun vToY(v: Double): Float = (midY - (v / totalRangeV) * h).toFloat().coerceIn(0f, h)
-
-                            // Trigger line
-                            val trigY = vToY(triggerLevelV.toDouble())
-                            drawLine(Color(0xFFFBBF24).copy(alpha = 0.5f), Offset(0f, trigY), Offset(w, trigY), 1.5f)
-
-                            // Plot traces
-                            fun plotTrace(series: List<Double>, color: Color) {
-                                if (series.size < 2) return
-                                val visibleCount = (series.size / timeZoom).toInt().coerceIn(2, series.size)
-                                val path = Path()
-                                for (i in 0 until visibleCount) {
-                                    val x = w * i / (visibleCount - 1).toFloat()
-                                    val y = vToY(series[i])
-                                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    ) {
+                        if (samples.isEmpty()) {
+                            Text(
+                                "No transient waveform captured yet.\nTap 'Capture' above to run Time-Domain MNA.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        } else {
+                            Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val midY = h / 2f
+                                // Graticule 10x8
+                                for (i in 0..10) {
+                                    val x = w * i / 10f
+                                    drawLine(graticuleColor, Offset(x, 0f), Offset(x, h), 1f)
                                 }
-                                drawPath(path, color, style = Stroke(width = 3f, cap = StrokeCap.Round))
+                                for (j in 0..8) {
+                                    val y = h * j / 8f
+                                    drawLine(
+                                        if (j == 4) axisColor else graticuleColor,
+                                        Offset(0f, y), Offset(w, y), if (j == 4) 1.5f else 1f
+                                    )
+                                }
+
+                                val totalRangeV = voltsPerDiv * 8f
+                                fun vToY(v: Double): Float = (midY - (v / totalRangeV) * h).toFloat().coerceIn(0f, h)
+
+                                // Trigger line
+                                val trigY = vToY(triggerLevelV.toDouble())
+                                drawLine(
+                                    triggerColor.copy(alpha = 0.55f),
+                                    Offset(0f, trigY),
+                                    Offset(w, trigY),
+                                    1.5f,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+                                )
+
+                                // Plot traces
+                                fun plotTrace(series: List<Double>, color: Color) {
+                                    if (series.size < 2) return
+                                    val visibleCount = (series.size / timeZoom).toInt().coerceIn(2, series.size)
+                                    val path = Path()
+                                    for (i in 0 until visibleCount) {
+                                        val x = w * i / (visibleCount - 1).toFloat()
+                                        val y = vToY(series[i])
+                                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                    }
+                                    drawPath(path, color, style = Stroke(width = 3f, cap = StrokeCap.Round))
+                                }
+
+                                plotTrace(ch1Series, labColors.traceChannels[0])
+                                plotTrace(ch2Series, labColors.traceChannels[1])
+                                plotTrace(ch3Series, labColors.traceChannels[2])
+                                if (mathSeries.size >= 2) {
+                                    if (mathMode == ScopeMathMode.POWER) {
+                                        val maxAbsP = (mathSeries.maxOfOrNull { abs(it) } ?: 1.0).coerceAtLeast(1e-9)
+                                        val visibleCount = (mathSeries.size / timeZoom).toInt().coerceIn(2, mathSeries.size)
+                                        val path = Path()
+                                        for (i in 0 until visibleCount) {
+                                            val x = w * i / (visibleCount - 1).toFloat()
+                                            val y = (midY - (mathSeries[i] / (maxAbsP * 1.15)) * (h * 0.45)).toFloat().coerceIn(0f, h)
+                                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                        }
+                                        drawPath(path, triggerColor, style = Stroke(width = 3.2f, cap = StrokeCap.Round))
+                                    } else {
+                                        plotTrace(mathSeries, triggerColor)
+                                    }
+                                }
+
+                                // Interactive Cursors A and B with handle markers
+                                val ax = w * cursorAPos
+                                val bx = w * cursorBPos
+                                val cursorDash = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                                drawLine(cursorAColor.copy(alpha = 0.85f), Offset(ax, 0f), Offset(ax, h), 2f, pathEffect = cursorDash)
+                                drawLine(cursorBColor.copy(alpha = 0.90f), Offset(bx, 0f), Offset(bx, h), 2f, pathEffect = cursorDash)
+                                drawCircle(cursorAColor, radius = 6f, center = Offset(ax, 8f))
+                                drawCircle(cursorBColor, radius = 6f, center = Offset(bx, 8f))
                             }
-
-                            plotTrace(ch1Series, labColors.traceChannels[0])
-                            plotTrace(ch2Series, labColors.traceChannels[1])
-                            plotTrace(ch3Series, labColors.traceChannels[2])
-
-                            // Cursors A and B
-                            val ax = w * cursorAPos
-                            val bx = w * cursorBPos
-                            drawLine(Color.White.copy(alpha = 0.7f), Offset(ax, 0f), Offset(ax, h), 1.5f)
-                            drawLine(Color(0xFFF472B6).copy(alpha = 0.7f), Offset(bx, 0f), Offset(bx, h), 1.5f)
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                            ) {
+                                Text(
+                                    "Drag A / B cursors",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
-                }
 
-                // Scale & Cursor Controls + Readout Card
-                if (samples.isNotEmpty()) {
-                    val idxA = (cursorAPos * (samples.size - 1)).toInt().coerceIn(0, samples.lastIndex)
-                    val idxB = (cursorBPos * (samples.size - 1)).toInt().coerceIn(0, samples.lastIndex)
-                    val tA = samples[idxA].timeSec
-                    val tB = samples[idxB].timeSec
-                    val dtCursor = abs(tB - tA)
-                    val freqCursor = if (dtCursor > 1e-9) 1.0 / dtCursor else 0.0
-                    val vA = ch1Series.getOrElse(idxA) { 0.0 }
-                    val vB = ch1Series.getOrElse(idxB) { 0.0 }
-                    val vMax = ch1Series.maxOrNull() ?: 0.0
-                    val vMin = ch1Series.minOrNull() ?: 0.0
+                    // Scale & Cursor Controls + Dual-Channel Delta Readout Card
+                    if (samples.isNotEmpty()) {
+                        val visibleCount = (samples.size / timeZoom).toInt().coerceIn(2, samples.size)
+                        val idxA = (cursorAPos * (visibleCount - 1)).toInt().coerceIn(0, visibleCount - 1)
+                        val idxB = (cursorBPos * (visibleCount - 1)).toInt().coerceIn(0, visibleCount - 1)
+                        val tA = samples[idxA].timeSec
+                        val tB = samples[idxB].timeSec
+                        val dtCursor = abs(tB - tA)
+                        val freqCursor = if (dtCursor > 1e-12) 1.0 / dtCursor else 0.0
+                        val v1A = ch1Series.getOrElse(idxA) { 0.0 }
+                        val v1B = ch1Series.getOrElse(idxB) { 0.0 }
+                        val dv1 = v1B - v1A
+                        val slew1 = if (dtCursor > 1e-12) abs(dv1) / dtCursor else 0.0
+                        val vMax = ch1Series.take(visibleCount).maxOrNull() ?: 0.0
+                        val vMin = ch1Series.take(visibleCount).minOrNull() ?: 0.0
+                        val v2A = ch2Series.getOrElse(idxA) { 0.0 }
+                        val v2B = ch2Series.getOrElse(idxB) { 0.0 }
 
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Vpp: ${String.format("%.2f", vMax - vMin)} V", fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelMedium)
-                                Text("ΔT: ${DomainSimulators.formatEng(dtCursor, "s")}", fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelMedium)
-                                Text("1/ΔT: ${String.format("%.1f", freqCursor)} Hz", fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelMedium)
-                                Text("ΔV: ${String.format("%.2f", vB - vA)} V", fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelMedium)
-                            }
-                            Text("V/Div: ${String.format("%.1f", voltsPerDiv)} V   |   Time Zoom: ${String.format("%.1f", timeZoom)}x", style = MaterialTheme.typography.labelSmall)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("V/Div", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = voltsPerDiv, onValueChange = { voltsPerDiv = it }, valueRange = 0.5f..50f)
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // Time & Frequency Delta Strip
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ScopeMetricPill("ΔT", DomainSimulators.formatEng(dtCursor, "s"), MaterialTheme.colorScheme.primary)
+                                    ScopeMetricPill("1/ΔT", DomainSimulators.formatEng(freqCursor, "Hz"), MaterialTheme.colorScheme.primary)
+                                    ScopeMetricPill("Vpp", "${String.format("%.2f", vMax - vMin)} V", labColors.traceChannels[0])
+                                    ScopeMetricPill("dV/dt", "${DomainSimulators.formatEng(slew1, "V/s")}", labColors.warningColor)
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text("Time Zoom", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = timeZoom, onValueChange = { timeZoom = it }, valueRange = 1f..8f)
+                                // CH1 Cursor A/B/Delta Row
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "CH1  A=${String.format("%.2f", v1A)}V  B=${String.format("%.2f", v1B)}V  ΔV1=${String.format("%+.2f", dv1)}V",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = labColors.traceChannels[0],
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("scope_ch1_delta_readout")
+                                    )
                                 }
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Cursor A", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = cursorAPos, onValueChange = { cursorAPos = it.coerceAtMost(cursorBPos - 0.02f) }, valueRange = 0f..0.95f)
+                                if (ch2Node != 0 && ch2Series.isNotEmpty()) {
+                                    Text(
+                                        "CH2  A=${String.format("%.2f", v2A)}V  B=${String.format("%.2f", v2B)}V  ΔV2=${String.format("%+.2f", v2B - v2A)}V",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = labColors.traceChannels[1],
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("scope_ch2_delta_readout")
+                                    )
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text("Cursor B", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = cursorBPos, onValueChange = { cursorBPos = it.coerceAtLeast(cursorAPos + 0.02f) }, valueRange = 0.05f..1f)
+                                if (mathMode != ScopeMathMode.OFF && mathSeries.isNotEmpty()) {
+                                    val mA = mathSeries.getOrElse(idxA) { 0.0 }
+                                    val mB = mathSeries.getOrElse(idxB) { 0.0 }
+                                    val avgM = mathSeries.take(visibleCount).average()
+                                    val pkM = mathSeries.take(visibleCount).maxOfOrNull { abs(it) } ?: 0.0
+                                    val extra = if (mathMode == ScopeMathMode.POWER) {
+                                        "  Avg=${DomainSimulators.formatEng(avgM, "W")}  Pk=${DomainSimulators.formatEng(pkM, "W")}"
+                                    } else {
+                                        "  ΔM=${DomainSimulators.formatEng(mB - mA, mathMode.unit)}"
+                                    }
+                                    Text(
+                                        "MATH(${mathMode.shortLabel})  A=${DomainSimulators.formatEng(mA, mathMode.unit)}  B=${DomainSimulators.formatEng(mB, mathMode.unit)}$extra",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = labColors.warningColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("scope_math_readout")
+                                    )
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Text(
+                                    "V/Div: ${String.format("%.1f", voltsPerDiv)} V   |   Time Zoom: ${String.format("%.1f", timeZoom)}x   |   Trig: ${String.format("%.1f", triggerLevelV)} V",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("V/Div", style = MaterialTheme.typography.labelSmall)
+                                        Slider(value = voltsPerDiv, onValueChange = { voltsPerDiv = it }, valueRange = 0.5f..50f)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Time Zoom", style = MaterialTheme.typography.labelSmall)
+                                        Slider(value = timeZoom, onValueChange = { timeZoom = it }, valueRange = 1f..8f)
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Cursor A (${String.format("%.0f%%", cursorAPos * 100f)})", style = MaterialTheme.typography.labelSmall)
+                                        Slider(value = cursorAPos, onValueChange = { cursorAPos = it.coerceAtMost(cursorBPos - 0.02f) }, valueRange = 0f..0.95f)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Cursor B (${String.format("%.0f%%", cursorBPos * 100f)})", style = MaterialTheme.typography.labelSmall)
+                                        Slider(value = cursorBPos, onValueChange = { cursorBPos = it.coerceAtLeast(cursorAPos + 0.02f) }, valueRange = 0.05f..1f)
+                                    }
                                 }
                             }
                         }
                     }
-                }
                 }
             }
 
@@ -533,6 +763,30 @@ fun InstrumentsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScopeMetricPill(label: String, value: String, accentColor: Color) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                value,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
         }
     }
 }

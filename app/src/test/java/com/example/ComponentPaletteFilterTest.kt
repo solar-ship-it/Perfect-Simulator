@@ -172,4 +172,63 @@ class ComponentPaletteFilterTest {
 
         composeRule.onNodeWithTag("palette_result_count_text").assertTextContains("$total of $total", substring = true)
     }
+
+    @Test
+    fun `component family categorization covers resistors capacitors inductors transistors and opamps`() {
+        val counts = ComponentLibraryRegistry.familyCounts(ComponentSearchFilter())
+        assertTrue((counts[com.example.domain.registry.ComponentFamily.RESISTORS] ?: 0) >= 3)
+        assertTrue((counts[com.example.domain.registry.ComponentFamily.CAPACITORS] ?: 0) >= 3)
+        assertTrue((counts[com.example.domain.registry.ComponentFamily.INDUCTORS] ?: 0) >= 2)
+        assertTrue((counts[com.example.domain.registry.ComponentFamily.TRANSISTORS] ?: 0) >= 5)
+        assertTrue((counts[com.example.domain.registry.ComponentFamily.OPAMPS] ?: 0) >= 3)
+
+        val opampHits = ComponentLibraryRegistry.advancedSearch(ComponentSearchFilter(query = "op-amp"))
+        assertTrue(opampHits.any { it.typeId == "opamp" })
+        val capHits = ComponentLibraryRegistry.advancedSearch(ComponentSearchFilter(query = "cap"))
+        assertTrue(capHits.any { it.typeId == "capacitor" })
+        val indHits = ComponentLibraryRegistry.advancedSearch(ComponentSearchFilter(query = "ind"))
+        assertTrue(indHits.any { it.typeId == "inductor" })
+    }
+
+    @Test
+    fun `sidebar family chips filter core categories and toggle collapsible section headers`() {
+        var placedTypeId: String? = null
+        var closed = false
+
+        composeRule.setContent {
+            PerfectSimulatorTheme {
+                QuickComponentPalettePanel(
+                    onPlaceComponent = { placedTypeId = it },
+                    onClose = { closed = true },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Filter to Op-Amps family
+        composeRule.onNodeWithTag("palette_family_opamps").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palette_section_header_OPAMPS").assertIsDisplayed()
+        composeRule.onNodeWithTag("palette_place_opamp").assertIsDisplayed()
+
+        // Collapse and re-expand section header
+        composeRule.onNodeWithTag("palette_section_header_OPAMPS").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palette_section_header_OPAMPS").performClick()
+        composeRule.waitForIdle()
+
+        // Switch to Transistors and place MOSFET
+        composeRule.onNodeWithTag("palette_family_transistors").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palette_section_header_TRANSISTORS").assertIsDisplayed()
+        composeRule.onNodeWithTag("palette_component_list")
+            .performScrollToNode(hasTestTag("palette_place_mosfet_n"))
+        composeRule.onNodeWithTag("palette_place_mosfet_n").performClick()
+        assertEquals("mosfet_n", placedTypeId)
+
+        // Close button works
+        composeRule.onNodeWithTag("palette_close_btn").performClick()
+        assertTrue(closed)
+    }
 }

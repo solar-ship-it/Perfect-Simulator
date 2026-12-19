@@ -583,6 +583,7 @@ private fun BodeMagnitudeCanvas(
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val cursorColor = MaterialTheme.colorScheme.onSurface
     val textMeasurer = rememberTextMeasurer()
 
     Canvas(
@@ -692,8 +693,8 @@ private fun BodeMagnitudeCanvas(
         if (probePoint != null) {
             val px = xForFreq(probePoint.frequencyHz)
             val py = yForDb(probePoint.magnitudeDb)
-            drawLine(Color.White.copy(alpha = 0.35f), Offset(px, padTop), Offset(px, padTop + plotH), 1.2f)
-            drawCircle(color = Color.White, radius = 6.5f, center = Offset(px, py))
+            drawLine(cursorColor.copy(alpha = 0.45f), Offset(px, padTop), Offset(px, padTop + plotH), 1.2f)
+            drawCircle(color = cursorColor, radius = 6.5f, center = Offset(px, py))
             drawCircle(color = labColors.traceChannels[0], radius = 4f, center = Offset(px, py))
         }
     }
@@ -708,6 +709,7 @@ private fun BodePhaseCanvas(
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val cursorColor = MaterialTheme.colorScheme.onSurface
     val textMeasurer = rememberTextMeasurer()
 
     Canvas(
@@ -818,8 +820,8 @@ private fun BodePhaseCanvas(
         if (probePoint != null) {
             val px = xForFreq(probePoint.frequencyHz)
             val py = yForDeg(probePoint.phaseDeg)
-            drawLine(Color.White.copy(alpha = 0.35f), Offset(px, padTop), Offset(px, padTop + plotH), 1.2f)
-            drawCircle(color = Color.White, radius = 6.5f, center = Offset(px, py))
+            drawLine(cursorColor.copy(alpha = 0.45f), Offset(px, padTop), Offset(px, padTop + plotH), 1.2f)
+            drawCircle(color = cursorColor, radius = 6.5f, center = Offset(px, py))
             drawCircle(color = labColors.traceChannels[1], radius = 4f, center = Offset(px, py))
         }
     }

@@ -44,6 +44,7 @@ import kotlin.math.roundToInt
 enum class EditorToolMode {
     SELECT_MOVE,
     WIRE,
+    PROBE,
     PAN_ZOOM,
     MULTI_SELECT
 }
@@ -143,13 +144,25 @@ fun SchematicCanvas(
                     val wy = (offset.y - latestPan.y) / gPx
 
                     // 0. Direct tap on ON/OFF / changeover badge on diagram
-                    if (latestMode != EditorToolMode.WIRE && latestPendingPin == null) {
+                    if (latestMode != EditorToolMode.WIRE && latestMode != EditorToolMode.PROBE && latestPendingPin == null) {
                         val hitBadge = toggleBadgeScreenRects.entries.lastOrNull { (_, r) ->
                             offset.x in (r.left - 14f)..(r.right + 14f) &&
                                 offset.y in (r.top - 14f)..(r.bottom + 14f)
                         }
                         if (hitBadge != null) {
                             latestOnTogglePower(hitBadge.key)
+                            return@detectTapGestures
+                        }
+                    }
+
+                    // 0b. In PROBE mode, prioritize wire hits immediately for instant voltage readout
+                    if (latestMode == EditorToolMode.PROBE) {
+                        val probedWire = latestWires.firstOrNull { w ->
+                            val poly = WireCrossoverHelper.buildWirePolyline(w, latestComps)
+                            isNearPolyline(GridPoint(wx, wy), poly, 0.75f)
+                        }
+                        if (probedWire != null) {
+                            onSelectWire(probedWire.id)
                             return@detectTapGestures
                         }
                     }
@@ -217,7 +230,7 @@ fun SchematicCanvas(
                         val hit = latestComps.lastOrNull { comp ->
                             abs(wx - comp.x) < 1.6f && abs(wy - comp.y) < 1.5f
                         }
-                        if (hit != null && latestMode != EditorToolMode.PAN_ZOOM) {
+                        if (hit != null && latestMode != EditorToolMode.PAN_ZOOM && latestMode != EditorToolMode.PROBE) {
                             draggingId = hit.instanceId
                             startCompX = hit.x
                             startCompY = hit.y

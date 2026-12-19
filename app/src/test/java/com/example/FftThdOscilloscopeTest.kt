@@ -145,9 +145,10 @@ class FftThdOscilloscopeTest {
         composeRule.onNodeWithTag("fft_run_capture_btn").performClick()
         composeRule.waitForIdle()
 
-        // Verify FFT & THD KPIs render cleanly
+        // Verify FFT & THD KPIs and PDF share action render cleanly
         composeRule.onNodeWithTag("fft_thd_summary_card").assertIsDisplayed()
         composeRule.onNodeWithTag("fft_purity_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("fft_share_pdf_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("fft_fundamental_text").assertTextContains("f₀=", substring = true)
         composeRule.onNodeWithTag("fft_thd_text").assertTextContains("THD-F:", substring = true)
         composeRule.onNodeWithTag("fft_purity_metrics_text").assertTextContains("SINAD:", substring = true)
@@ -160,6 +161,8 @@ class FftThdOscilloscopeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("fft_span_chip").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("fft_log_axis_chip").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("fft_dc_chip").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("fft_compare_ch2_chip").performClick()
@@ -171,5 +174,31 @@ class FftThdOscilloscopeTest {
         composeRule.onNodeWithTag("fft_cursor_readout").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("fft_cursor_slider").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("fft_harmonics_card").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `scope view shows live THD shortcut chip that opens FFT spectrum analyzer directly`() {
+        val project = CircuitTemplates.fullWaveBridgeRectifier()
+        val simRes = CircuitSimulationEngine.simulate(
+            project,
+            SimulationConfig(mode = SimulationMode.TRANSIENT, durationSec = 0.04, timeStepSec = 0.0002)
+        )
+
+        composeRule.setContent {
+            PerfectSimulatorTheme {
+                InstrumentsScreen(
+                    project = project,
+                    simulationResult = simRes,
+                    onRunMode = {},
+                    onExportWaveformCsv = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("scope_open_fft_chip").assertIsDisplayed().assertTextContains("THD", substring = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("fft_thd_summary_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("fft_spectrum_canvas").performScrollTo().assertIsDisplayed()
     }
 }

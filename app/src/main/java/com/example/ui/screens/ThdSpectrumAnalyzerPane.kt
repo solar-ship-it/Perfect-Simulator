@@ -532,6 +532,7 @@ private fun SpectrumAnalyzerCanvas(
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val valueLabelColor = MaterialTheme.colorScheme.onSurface
     val textMeasurer = rememberTextMeasurer()
 
     Canvas(
@@ -650,7 +651,7 @@ private fun SpectrumAnalyzerCanvas(
                 }
                 val valLayout = textMeasurer.measure(
                     valText,
-                    TextStyle(color = Color.White, fontSize = 8.sp, fontFamily = JetBrainsMonoFontFamily),
+                    TextStyle(color = valueLabelColor, fontSize = 8.sp, fontFamily = JetBrainsMonoFontFamily),
                     maxLines = 1
                 )
                 drawText(

@@ -17,9 +17,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.storage.LabChartSeries
+import com.example.data.storage.LabReportExporter
+import com.example.data.storage.LabReportPayload
 import com.example.domain.calculators.EngineeringCalculatorSpec
 import com.example.domain.calculators.EngineeringCalculators
 import com.example.domain.model.AppCurrency
@@ -130,6 +134,14 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object TransmissionLineLab : CalculatorGridItem(
+        id = "tx_line_match_lab",
+        title = "Tx Line & Z-Matching",
+        category = "System Labs",
+        subtitle = "Smith Chart, VSWR, L-Net & Stubs",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -164,6 +176,7 @@ private fun calculatorIconAndColor(
     id == "analog_filter_lab" -> Icons.Default.Tune to primary
     id == "resistor_code_lab" -> Icons.Default.ColorLens to warning
     id == "bjt_bias_lab" -> Icons.Default.Memory to current
+    id == "tx_line_match_lab" -> Icons.Default.SettingsInputAntenna to logicHigh
     id == "bess_lab" || id.startsWith("bess") -> Icons.Default.BatteryChargingFull to voltage
     id == "solar_roi_lab" || id.contains("solar") || id == "mppt_sizing" -> Icons.Default.WbSunny to warning
     id == "load_lab" || category == "Cost & Efficiency" -> Icons.AutoMirrored.Filled.ReceiptLong to current
@@ -207,6 +220,7 @@ fun CalculatorsScreen(
             CalculatorGridItem.AnalogFilterLab,
             CalculatorGridItem.ResistorCodeLab,
             CalculatorGridItem.BjtBiasLab,
+            CalculatorGridItem.TransmissionLineLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -354,23 +368,87 @@ fun CalculatorsScreen(
                 }
             }
         } else {
+            val context = LocalContext.current
             var showFormulaDialog by remember(selectedItem.id) { mutableStateOf(false) }
             var showInfoDialog by remember(selectedItem.id) { mutableStateOf(false) }
+            var liveRows by remember(selectedItem.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+            var liveFormula by remember(selectedItem.id) { mutableStateOf("") }
+            var liveChartTitle by remember(selectedItem.id) { mutableStateOf("") }
+            var liveChartSeries by remember(selectedItem.id) { mutableStateOf<List<LabChartSeries>>(emptyList()) }
+
+            val activeTitle = when (selectedItem) {
+                is CalculatorGridItem.FormulaSpec -> selectedItem.spec.title
+                is CalculatorGridItem.SolarRoiLab -> "Solar PV ROI (${currency.code})"
+                is CalculatorGridItem.LoadLab -> "Load & Bill Calc (${currency.code})"
+                else -> selectedItem.title
+            }
 
             SingleToolHeaderBar(
-                title = when (selectedItem) {
-                    is CalculatorGridItem.FormulaSpec -> selectedItem.spec.title
-                    is CalculatorGridItem.SolarRoiLab -> "Solar PV ROI (${currency.code})"
-                    is CalculatorGridItem.LoadLab -> "Load & Bill Calc (${currency.code})"
-                    else -> selectedItem.title
-                },
+                title = activeTitle,
                 subtitle = selectedItem.category,
                 onBack = { selectedId = null },
                 backTestTag = "calc_detail_back_btn",
                 onShowFormula = if (selectedItem is CalculatorGridItem.FormulaSpec) {
                     { showFormulaDialog = true }
                 } else null,
-                onShowInfo = { showInfoDialog = true }
+                onShowInfo = { showInfoDialog = true },
+                onShareReport = {
+                    val keyValues = mutableListOf<Pair<String, String>>()
+                    if (liveRows.isNotEmpty()) {
+                        keyValues.addAll(liveRows)
+                    } else {
+                        keyValues.add("Category" to selectedItem.category)
+                        keyValues.add("Currency" to currency.code)
+                    }
+                    if (activeSimResult != null) {
+                        keyValues.add("Active Simulation" to activeSimResult.mode.displayName)
+                        keyValues.add("Converged" to if (activeSimResult.converged) "Yes" else "No")
+                    }
+                    val formulaText = liveFormula.ifBlank {
+                        when (selectedItem) {
+                            is CalculatorGridItem.FormulaSpec -> {
+                                val defaults = selectedItem.spec.inputs.associate { it.key to it.defaultValue }
+                                selectedItem.spec.compute(defaults).formula
+                            }
+                            is CalculatorGridItem.TransmissionLineLab ->
+                                "Γ = (ZL - Z0)/(ZL + Z0) | VSWR = (1+|Γ|)/(1-|Γ|) | RL = -20·log10(|Γ|)"
+                            else -> ""
+                        }
+                    }
+                    val fallbackChart = if (liveChartSeries.isEmpty() && activeSimResult != null && activeSimResult.timeSeries.size >= 2) {
+                        val ts = activeSimResult.timeSeries
+                        val step = (ts.size / 60).coerceAtLeast(1)
+                        val sampled = ts.filterIndexed { i, _ -> i % step == 0 || i == ts.lastIndex }
+                        listOf(
+                            LabChartSeries(
+                                "Node 1 (V)",
+                                android.graphics.Color.rgb(37, 99, 235),
+                                sampled.map { (it.timeSec * 1000.0) to (it.nodeVoltages[1] ?: 0.0) }
+                            )
+                        )
+                    } else emptyList()
+                    val finalSeries = liveChartSeries.ifEmpty { fallbackChart }
+                    val finalChartTitle = if (liveChartSeries.isNotEmpty()) liveChartTitle else "Active Transient Waveform"
+                    val finalXLabel = if (selectedItem is CalculatorGridItem.TransmissionLineLab) "Freq (MHz)" else "Time (ms)"
+                    val finalYUnit = if (selectedItem is CalculatorGridItem.TransmissionLineLab) " dB" else " V"
+
+                    LabReportExporter.shareLabPdf(
+                        context = context,
+                        payload = LabReportPayload(
+                            id = selectedItem.id,
+                            title = activeTitle,
+                            category = selectedItem.category,
+                            subtitle = selectedItem.subtitle,
+                            formula = formulaText,
+                            notes = "Active project: ${activeProject.name} (${activeProject.components.size} components, ${activeProject.wires.size} wires).",
+                            keyValues = keyValues,
+                            chartTitle = if (finalSeries.isNotEmpty()) finalChartTitle else "",
+                            chartXLabel = finalXLabel,
+                            chartYUnit = finalYUnit,
+                            chartSeries = finalSeries
+                        )
+                    )
+                }
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -442,6 +520,19 @@ fun CalculatorsScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                is CalculatorGridItem.TransmissionLineLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    TransmissionLinePane(
+                        onReportSnapshot = { rows, formula, cTitle, cSeries ->
+                            liveRows = rows
+                            liveFormula = formula
+                            liveChartTitle = cTitle
+                            liveChartSeries = cSeries
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 is CalculatorGridItem.BessLab -> BessCalculatorPane(
                     onOpenBessTemplate = onOpenBessTemplate,
                     modifier = Modifier.weight(1f)
@@ -465,6 +556,10 @@ fun CalculatorsScreen(
                     onDismissFormulaDialog = { showFormulaDialog = false },
                     showInfoDialog = showInfoDialog,
                     onDismissInfoDialog = { showInfoDialog = false },
+                    onReportSnapshot = { rows, formula ->
+                        liveRows = rows
+                        liveFormula = formula
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }

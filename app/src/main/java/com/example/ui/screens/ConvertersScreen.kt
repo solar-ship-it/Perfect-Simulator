@@ -18,12 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.storage.LabReportExporter
+import com.example.data.storage.LabReportPayload
 import com.example.domain.calculators.*
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
@@ -280,19 +283,56 @@ fun ConvertersScreen(
                 }
             }
         } else {
+            val context = LocalContext.current
             var showFormulaDialog by remember(selectedItem.id) { mutableStateOf(false) }
             var showInfoDialog by remember(selectedItem.id) { mutableStateOf(false) }
+            var liveRows by remember(selectedItem.id) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+            var liveFormula by remember(selectedItem.id) { mutableStateOf("") }
+            val activeTitle = when (selectedItem) {
+                is ConverterGridItem.FormulaConv -> selectedItem.spec.title
+                else -> selectedItem.title
+            }
 
             SingleToolHeaderBar(
-                title = when (selectedItem) {
-                    is ConverterGridItem.FormulaConv -> selectedItem.spec.title
-                    else -> selectedItem.title
-                },
+                title = activeTitle,
                 subtitle = selectedItem.group.label,
                 onBack = { selectedId = null },
                 backTestTag = "conv_detail_back_btn",
                 onShowFormula = { showFormulaDialog = true },
-                onShowInfo = { showInfoDialog = true }
+                onShowInfo = { showInfoDialog = true },
+                onShareReport = {
+                    val formulaText = liveFormula.ifBlank {
+                        when (selectedItem) {
+                            is ConverterGridItem.FormulaConv -> {
+                                val defaults = selectedItem.spec.inputs.associate { it.key to it.defaultValue }
+                                selectedItem.spec.compute(defaults).formula
+                            }
+                            is ConverterGridItem.SiUnitCategory ->
+                                "Units: ${selectedItem.category.units.joinToString(", ") { it.symbol }}"
+                            is ConverterGridItem.WireGauge ->
+                                "d(mm) = 0.127 · 92^((36 - AWG) / 39)"
+                            is ConverterGridItem.AcWaveform ->
+                                "Vrms = Vp / √2  |  Vavg = 2·Vp / π  |  Vpp = 2·Vp"
+                        }
+                    }
+                    LabReportExporter.shareLabPdf(
+                        context = context,
+                        payload = LabReportPayload(
+                            id = selectedItem.id,
+                            title = activeTitle,
+                            category = selectedItem.group.label,
+                            subtitle = selectedItem.subtitle,
+                            formula = formulaText,
+                            notes = "Reference conversion sheet exported from Perfect Simulator Converters.",
+                            keyValues = liveRows.ifEmpty {
+                                listOf(
+                                    "Group" to selectedItem.group.label,
+                                    "Tool ID" to selectedItem.id
+                                )
+                            }
+                        )
+                    )
+                }
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -306,6 +346,10 @@ fun ConvertersScreen(
                     onDismissFormulaDialog = { showFormulaDialog = false },
                     showInfoDialog = showInfoDialog,
                     onDismissInfoDialog = { showInfoDialog = false },
+                    onReportSnapshot = { rows, formula ->
+                        liveRows = rows
+                        liveFormula = formula
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 is ConverterGridItem.WireGauge -> WireGaugeConverterCard(
@@ -328,6 +372,7 @@ fun ConvertersScreen(
                     onDismissFormulaDialog = { showFormulaDialog = false },
                     showInfoDialog = showInfoDialog,
                     onDismissInfoDialog = { showInfoDialog = false },
+                    onReportSnapshot = { rows -> liveRows = rows },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -342,6 +387,7 @@ private fun SingleUnitCategoryConverterView(
     onDismissFormulaDialog: () -> Unit = {},
     showInfoDialog: Boolean = false,
     onDismissInfoDialog: () -> Unit = {},
+    onReportSnapshot: ((List<Pair<String, String>>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -365,6 +411,16 @@ private fun SingleUnitCategoryConverterView(
     val resultLines = remember(otherEquivalents) {
         otherEquivalents.map { (unit, value) ->
             "${ElectricalUnitConverters.formatValue(value)} ${unit.symbol}"
+        }
+    }
+
+    LaunchedEffect(onReportSnapshot, inputText, fromUnit, resultLines) {
+        if (onReportSnapshot != null) {
+            val rows = mutableListOf("Input (${fromUnit.name})" to "$inputText ${fromUnit.symbol}")
+            otherEquivalents.forEach { (unit, value) ->
+                rows.add(unit.name to "${ElectricalUnitConverters.formatValue(value)} ${unit.symbol}")
+            }
+            onReportSnapshot(rows)
         }
     }
 

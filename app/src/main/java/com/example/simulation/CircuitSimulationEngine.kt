@@ -1060,18 +1060,27 @@ object CircuitSimulationEngine {
                     "bjt_npn" -> {
                         val base = pins["b_g"] ?: 0; val col = pins["c_d"] ?: 0; val emit = pins["e_s"] ?: 0
                         val vbe = vNode(base) - vNode(emit)
+                        val vce = vNode(col) - vNode(emit)
                         val vbeOn = c.getParam("vbeOn", 0.7)
-                        val beta = c.getParam("beta", 150.0)
+                        val beta = c.getParam("beta", 150.0).coerceIn(5.0, 1500.0)
+                        val vEarly = c.getParam("va", 100.0).coerceAtLeast(10.0)
+                        val vt = 0.02585
+                        val rBe = (c.getParam("rbb", 20.0) + (beta * vt / 0.005).coerceIn(15.0, 250.0)).coerceIn(25.0, 250.0)
                         if (vbe >= vbeOn) {
-                            stampConductance(a, base, emit, 1.0 / 50.0)
-                            stampCurrentSource(b, emit, base, vbeOn / 50.0)
-                            val ib = ((vbe - vbeOn) / 50.0).coerceAtLeast(0.0)
-                            val vce = vNode(col) - vNode(emit)
-                            if (vce > 0.2) {
-                                val ic = (beta * ib).coerceAtMost(20.0)
-                                stampCurrentSource(b, col, emit, ic)
+                            stampConductance(a, base, emit, 1.0 / rBe)
+                            stampCurrentSource(b, emit, base, vbeOn / rBe)
+                            val ib = ((vbe - vbeOn) / rBe).coerceAtLeast(0.0)
+                            val earlyFactor = 1.0 + (vce.coerceAtLeast(0.0) / vEarly)
+                            // Smooth saturation factor between VCE=0 and VCE=0.35V
+                            val satBlend = tanh((vce / 0.14).coerceIn(-6.0, 6.0)).coerceAtLeast(0.0)
+                            if (vce > 0.25) {
+                                val ic = (beta * ib * earlyFactor * satBlend).coerceAtMost(20.0)
+                                val gOut = (ic / vEarly).coerceIn(1e-7, 1e-2)
+                                stampConductance(a, col, emit, gOut)
+                                stampCurrentSource(b, col, emit, (ic - gOut * vce).coerceAtLeast(0.0))
                             } else {
-                                stampConductance(a, col, emit, 1.0 / 0.5)
+                                val rCeSat = c.getParam("rceSat", 0.35).coerceAtLeast(0.05)
+                                stampConductance(a, col, emit, 1.0 / rCeSat)
                             }
                         } else {
                             stampConductance(a, base, emit, 1e-7)
@@ -1081,13 +1090,27 @@ object CircuitSimulationEngine {
                     "bjt_pnp" -> {
                         val base = pins["b_g"] ?: 0; val col = pins["c_d"] ?: 0; val emit = pins["e_s"] ?: 0
                         val veb = vNode(emit) - vNode(base)
+                        val vec = vNode(emit) - vNode(col)
                         val vebOn = c.getParam("vbeOn", 0.7)
-                        val beta = c.getParam("beta", 150.0)
+                        val beta = c.getParam("beta", 150.0).coerceIn(5.0, 1500.0)
+                        val vEarly = c.getParam("va", 100.0).coerceAtLeast(10.0)
+                        val vt = 0.02585
+                        val rEb = (c.getParam("rbb", 20.0) + (beta * vt / 0.005).coerceIn(15.0, 250.0)).coerceIn(25.0, 250.0)
                         if (veb >= vebOn) {
-                            stampConductance(a, emit, base, 1.0 / 50.0)
-                            stampCurrentSource(b, base, emit, vebOn / 50.0)
-                            val ib = ((veb - vebOn) / 50.0).coerceAtLeast(0.0)
-                            stampCurrentSource(b, emit, col, (beta * ib).coerceAtMost(20.0))
+                            stampConductance(a, emit, base, 1.0 / rEb)
+                            stampCurrentSource(b, base, emit, vebOn / rEb)
+                            val ib = ((veb - vebOn) / rEb).coerceAtLeast(0.0)
+                            val earlyFactor = 1.0 + (vec.coerceAtLeast(0.0) / vEarly)
+                            val satBlend = tanh((vec / 0.14).coerceIn(-6.0, 6.0)).coerceAtLeast(0.0)
+                            if (vec > 0.25) {
+                                val ic = (beta * ib * earlyFactor * satBlend).coerceAtMost(20.0)
+                                val gOut = (ic / vEarly).coerceIn(1e-7, 1e-2)
+                                stampConductance(a, emit, col, gOut)
+                                stampCurrentSource(b, emit, col, (ic - gOut * vec).coerceAtLeast(0.0))
+                            } else {
+                                val rEcSat = c.getParam("rceSat", 0.35).coerceAtLeast(0.05)
+                                stampConductance(a, emit, col, 1.0 / rEcSat)
+                            }
                         } else {
                             stampConductance(a, emit, base, 1e-7)
                             stampConductance(a, emit, col, 1e-7)
@@ -1096,34 +1119,74 @@ object CircuitSimulationEngine {
                     "mosfet_n", "igbt" -> {
                         val gate = pins["b_g"] ?: 0; val drain = pins["c_d"] ?: 0; val src = pins["e_s"] ?: 0
                         val vgs = vNode(gate) - vNode(src)
+                        val vds = (vNode(drain) - vNode(src)).coerceAtLeast(0.0)
                         val vth = c.getParam("vth", 3.0)
                         val rdsOn = c.getParam("rdsOn", c.getParam("vceSat", 0.05)).coerceAtLeast(0.005)
+                        val lambda = c.getParam("lambda", 0.02).coerceIn(0.0, 0.2)
                         stampConductance(a, gate, src, 1e-9)
-                        if (vgs >= vth) {
-                            val overdrive = (vgs - vth).coerceAtLeast(0.1)
-                            val gCh = (1.0 / rdsOn) * (overdrive / 5.0).coerceIn(0.2, 1.0)
-                            stampConductance(a, drain, src, gCh)
+                        if (vgs > vth) {
+                            val vov = (vgs - vth).coerceAtLeast(0.01)
+                            // Calibrate Shichman-Hodges transconductance kn from Rds(on) at 5V overdrive
+                            val kn = (1.0 / (rdsOn * 5.0)).coerceIn(0.01, 200.0)
+                            if (vds < vov) {
+                                // Triode / linear region
+                                val id = kn * (vov * vds - 0.5 * vds * vds) * (1.0 + lambda * vds)
+                                val gds = (kn * (vov - vds)).coerceIn(1e-6, 1.0 / rdsOn)
+                                stampConductance(a, drain, src, gds)
+                                stampCurrentSource(b, drain, src, (id - gds * vds).coerceAtLeast(0.0))
+                            } else {
+                                // Saturation region with channel-length modulation
+                                val idSat = 0.5 * kn * vov * vov * (1.0 + lambda * vds)
+                                val gds = (0.5 * kn * vov * vov * lambda).coerceIn(1e-6, 0.5)
+                                stampConductance(a, drain, src, gds)
+                                stampCurrentSource(b, drain, src, (idSat - gds * vds).coerceAtLeast(0.0))
+                            }
                         } else {
+                            // Weak subthreshold leakage
                             stampConductance(a, drain, src, 1e-7)
                         }
                     }
                     "mosfet_p" -> {
                         val gate = pins["b_g"] ?: 0; val drain = pins["c_d"] ?: 0; val src = pins["e_s"] ?: 0
                         val vsg = vNode(src) - vNode(gate)
+                        val vsd = (vNode(src) - vNode(drain)).coerceAtLeast(0.0)
                         val vth = c.getParam("vth", 3.5)
                         val rdsOn = c.getParam("rdsOn", 0.1).coerceAtLeast(0.005)
+                        val lambda = c.getParam("lambda", 0.02).coerceIn(0.0, 0.2)
                         stampConductance(a, gate, src, 1e-9)
-                        stampConductance(a, src, drain, if (vsg >= vth) 1.0 / rdsOn else 1e-7)
+                        if (vsg > vth) {
+                            val vov = (vsg - vth).coerceAtLeast(0.01)
+                            val kp = (1.0 / (rdsOn * 5.0)).coerceIn(0.01, 200.0)
+                            if (vsd < vov) {
+                                val id = kp * (vov * vsd - 0.5 * vsd * vsd) * (1.0 + lambda * vsd)
+                                val gsd = (kp * (vov - vsd)).coerceIn(1e-6, 1.0 / rdsOn)
+                                stampConductance(a, src, drain, gsd)
+                                stampCurrentSource(b, src, drain, (id - gsd * vsd).coerceAtLeast(0.0))
+                            } else {
+                                val idSat = 0.5 * kp * vov * vov * (1.0 + lambda * vsd)
+                                val gsd = (0.5 * kp * vov * vov * lambda).coerceIn(1e-6, 0.5)
+                                stampConductance(a, src, drain, gsd)
+                                stampCurrentSource(b, src, drain, (idSat - gsd * vsd).coerceAtLeast(0.0))
+                            }
+                        } else {
+                            stampConductance(a, src, drain, 1e-7)
+                        }
                     }
                     "opamp", "comparator", "instrumentation_amp", "diff_amp" -> {
                         val vp = pins["vp"] ?: 0; val vn = pins["vn"] ?: 0; val out = pins["out"] ?: 0
-                        stampConductance(a, vp, vn, 1e-8)
-                        val gain = if (c.typeId == "opamp") 1000.0 else c.getParam("gain", 100.0)
+                        // Realistic differential input impedance (10 MΩ)
+                        stampConductance(a, vp, vn, 1e-7)
+                        val gain = if (c.typeId == "opamp") {
+                            c.getParam("aol", 1e5).coerceIn(100.0, 1e6)
+                        } else {
+                            c.getParam("gain", if (c.typeId == "diff_amp") 10.0 else 100.0)
+                        }
                         val vMax = c.getParam("vRailPos", c.getParam("vHigh", 15.0))
                         val vMin = c.getParam("vRailNeg", c.getParam("vLow", -15.0))
-                        val rOut = 10.0
+                        val rOut = c.getParam("rOut", 10.0).coerceIn(1.0, 500.0)
                         val gOut = 1.0 / rOut
-                        val rawOut = gain * (vNode(vp) - vNode(vn))
+                        val vDiff = vNode(vp) - vNode(vn)
+                        val rawOut = gain * vDiff
                         val useLinear = c.typeId != "comparator" && (iter == 1 || (rawOut >= vMin - 0.01 && rawOut <= vMax + 0.01))
                         if (useLinear) {
                             if (out > 0) {
@@ -1132,7 +1195,13 @@ object CircuitSimulationEngine {
                                 if (vn > 0) a[out - 1][vn - 1] += gain * gOut
                             }
                         } else {
-                            val targetV = rawOut.coerceIn(vMin, vMax)
+                            val midRail = 0.5 * (vMax + vMin)
+                            val halfSpan = (0.5 * (vMax - vMin)).coerceAtLeast(0.1)
+                            val targetV = if (c.typeId == "comparator") {
+                                if (vDiff >= 0.0) vMax else vMin
+                            } else {
+                                midRail + halfSpan * tanh((rawOut - midRail) / halfSpan)
+                            }
                             stampConductance(a, out, 0, gOut)
                             stampCurrentSource(b, 0, out, targetV * gOut)
                         }
