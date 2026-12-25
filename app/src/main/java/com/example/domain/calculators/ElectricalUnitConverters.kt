@@ -312,6 +312,97 @@ object ElectricalUnitConverters {
                 UnitDef("f", "°F", "Fahrenheit", { (it - 32.0) * 5.0 / 9.0 }, { it * 9.0 / 5.0 + 32.0 }),
                 UnitDef("k", "K", "Kelvin", { it - 273.15 }, { it + 273.15 })
             )
+        ),
+        UnitCategorySpec(
+            id = "data_storage_dec",
+            title = "Data Storage (SI Decimal)",
+            baseUnitSymbol = "B",
+            description = "Bits, bytes & decimal storage sizes (base 1000)",
+            units = listOf(
+                UnitDef.linear("bit", "b", "Bit", 0.125),
+                UnitDef.linear("byte", "B", "Byte", 1.0),
+                UnitDef.linear("kb", "KB", "Kilobyte (10³)", 1e3),
+                UnitDef.linear("mb", "MB", "Megabyte (10⁶)", 1e6),
+                UnitDef.linear("gb", "GB", "Gigabyte (10⁹)", 1e9),
+                UnitDef.linear("tb", "TB", "Terabyte (10¹²)", 1e12),
+                UnitDef.linear("pb", "PB", "Petabyte (10¹⁵)", 1e15),
+                UnitDef.linear("eb", "EB", "Exabyte (10¹⁸)", 1e18)
+            )
+        ),
+        UnitCategorySpec(
+            id = "data_storage_bin",
+            title = "Data Storage (IEC Binary)",
+            baseUnitSymbol = "B",
+            description = "Binary memory & OS file sizes (base 1024)",
+            units = listOf(
+                UnitDef.linear("bit", "b", "Bit", 0.125),
+                UnitDef.linear("byte", "B", "Byte", 1.0),
+                UnitDef.linear("kib", "KiB", "Kibibyte (2¹⁰)", 1024.0),
+                UnitDef.linear("mib", "MiB", "Mebibyte (2²⁰)", 1048576.0),
+                UnitDef.linear("gib", "GiB", "Gibibyte (2³⁰)", 1073741824.0),
+                UnitDef.linear("tib", "TiB", "Tebibyte (2⁴⁰)", 1099511627776.0),
+                UnitDef.linear("pib", "PiB", "Pebibyte (2⁵⁰)", 1125899906842624.0),
+                UnitDef.linear("eib", "EiB", "Exbibyte (2⁶⁰)", 1152921504606846976.0)
+            )
+        ),
+        UnitCategorySpec(
+            id = "network_bandwidth",
+            title = "Network Bandwidth & Bitrate",
+            baseUnitSymbol = "bps",
+            description = "Throughput across bits/sec and bytes/sec",
+            units = listOf(
+                UnitDef.linear("bps", "bps", "Bits per second", 1.0),
+                UnitDef.linear("kbps", "kbps", "Kilobits/sec", 1e3),
+                UnitDef.linear("mbps", "Mbps", "Megabits/sec", 1e6),
+                UnitDef.linear("gbps", "Gbps", "Gigabits/sec", 1e9),
+                UnitDef.linear("tbps", "Tbps", "Terabits/sec", 1e12),
+                UnitDef.linear("b_s", "B/s", "Bytes/sec", 8.0),
+                UnitDef.linear("kb_s", "KB/s", "Kilobytes/sec", 8e3),
+                UnitDef.linear("mb_s", "MB/s", "Megabytes/sec", 8e6),
+                UnitDef.linear("gb_s", "GB/s", "Gigabytes/sec", 8e9)
+            )
+        ),
+        UnitCategorySpec(
+            id = "compute_time",
+            title = "Latency & Compute Time",
+            baseUnitSymbol = "s",
+            description = "Gate delay, RTT, frame time & execution duration",
+            units = listOf(
+                UnitDef.linear("ps", "ps", "Picosecond", 1e-12),
+                UnitDef.linear("ns", "ns", "Nanosecond", 1e-9),
+                UnitDef.linear("us", "µs", "Microsecond", 1e-6),
+                UnitDef.linear("ms", "ms", "Millisecond", 1e-3),
+                UnitDef.linear("s", "s", "Second", 1.0),
+                UnitDef.linear("min", "min", "Minute", 60.0),
+                UnitDef.linear("hr", "hr", "Hour", 3600.0)
+            )
+        ),
+        UnitCategorySpec(
+            id = "clock_rate",
+            title = "CPU Clock & Bus Rate",
+            baseUnitSymbol = "Hz",
+            description = "Processor clock, DRAM & serial bus frequencies",
+            units = listOf(
+                UnitDef.linear("hz", "Hz", "Hertz", 1.0),
+                UnitDef.linear("khz", "kHz", "Kilohertz", 1e3),
+                UnitDef.linear("mhz", "MHz", "Megahertz", 1e6),
+                UnitDef.linear("ghz", "GHz", "Gigahertz", 1e9),
+                UnitDef.linear("thz", "THz", "Terahertz", 1e12)
+            )
+        ),
+        UnitCategorySpec(
+            id = "data_rate_packets",
+            title = "Packet & Request Rate",
+            baseUnitSymbol = "ops/s",
+            description = "Router PPS, API RPS, database QPS & TPS",
+            units = listOf(
+                UnitDef.linear("pps", "pps", "Packets / sec", 1.0),
+                UnitDef.linear("kpps", "kpps", "Kilopackets / sec", 1e3),
+                UnitDef.linear("mpps", "Mpps", "Megapackets / sec", 1e6),
+                UnitDef.linear("rps", "RPS", "Requests / sec", 1.0),
+                UnitDef.linear("qps", "QPS", "Queries / sec", 1.0),
+                UnitDef.linear("tps", "TPS", "Transactions / sec", 1.0)
+            )
         )
     )
 

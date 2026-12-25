@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,10 +25,15 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,6 +89,85 @@ fun ToolsPageSwitcher(
 }
 
 @Composable
+fun CopyIconButton(
+    textToCopy: String,
+    contentDescription: String = "Copy value",
+    testTag: String? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onCopied: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val clipboard = LocalClipboardManager.current
+    val haptics = LocalHapticFeedback.current
+    val labColors = LocalLabColors.current
+    var copied by remember(textToCopy) { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1400L)
+            copied = false
+        }
+    }
+
+    IconButton(
+        onClick = {
+            clipboard.setText(AnnotatedString(textToCopy))
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            copied = true
+            onCopied?.invoke()
+        },
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .let { if (testTag != null) it.testTag(testTag) else it }
+    ) {
+        Icon(
+            imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+            contentDescription = if (copied) "Copied" else contentDescription,
+            tint = if (copied) labColors.logicHigh else tint,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+fun CopyableMonoRow(
+    label: String,
+    value: String,
+    copyTestTag: String? = null,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.Medium,
+                color = valueColor
+            )
+        }
+        CopyIconButton(
+            textToCopy = value,
+            contentDescription = "Copy $label",
+            testTag = copyTestTag
+        )
+    }
+}
+
+@Composable
 fun SingleToolHeaderBar(
     title: String,
     subtitle: String,
@@ -91,12 +176,15 @@ fun SingleToolHeaderBar(
     onShowFormula: (() -> Unit)? = null,
     onShowInfo: (() -> Unit)? = null,
     onShareReport: (() -> Unit)? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val labColors = LocalLabColors.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         IconButton(
             onClick = onBack,
@@ -122,6 +210,18 @@ fun SingleToolHeaderBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        if (onToggleFavorite != null) {
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("tool_favorite_btn")
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (isFavorite) "Unpin tool from Home" else "Pin tool to Home",
+                    tint = if (isFavorite) labColors.warningColor else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         if (onShowFormula != null) {
             IconButton(
@@ -170,9 +270,11 @@ fun EngineeringGridCard(
     icon: ImageVector,
     accentColor: Color,
     isFeatured: Boolean = false,
+    isFavorite: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val labColors = LocalLabColors.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
@@ -206,18 +308,32 @@ fun EngineeringGridCard(
                         )
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
+                    if (isFavorite) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "Pinned tool",
+                            tint = labColors.warningColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
 
@@ -593,46 +709,56 @@ internal fun SampleFramedResultBox(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
     ) {
         HorizontalDivider(thickness = 1.dp, color = borderColor)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (lines.size <= 1) {
-                Text(
-                    text = lines.firstOrNull().orEmpty(),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = labColors.voltagePositive,
-                    textAlign = TextAlign.Center,
-                    modifier = if (resultTestTag != null) Modifier.testTag(resultTestTag) else Modifier
-                )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = if (resultTestTag != null) Modifier.testTag(resultTestTag) else Modifier
-                ) {
-                    lines.forEachIndexed { idx, line ->
-                        Text(
-                            text = line,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            style = if (idx == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                            fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
-                            color = if (idx == 0) labColors.voltagePositive else MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .let { m ->
-                                    if (onLineClick != null) m.clickable { onLineClick(idx, line) }.padding(vertical = 2.dp)
-                                    else m
-                                }
-                        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 48.dp, top = 18.dp, bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (lines.size <= 1) {
+                    Text(
+                        text = lines.firstOrNull().orEmpty(),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = labColors.voltagePositive,
+                        textAlign = TextAlign.Center,
+                        modifier = if (resultTestTag != null) Modifier.testTag(resultTestTag) else Modifier
+                    )
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = if (resultTestTag != null) Modifier.testTag(resultTestTag) else Modifier
+                    ) {
+                        lines.forEachIndexed { idx, line ->
+                            Text(
+                                text = line,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                style = if (idx == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                                fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
+                                color = if (idx == 0) labColors.voltagePositive else MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .let { m ->
+                                        if (onLineClick != null) m.clickable { onLineClick(idx, line) }.padding(vertical = 2.dp)
+                                        else m
+                                    }
+                            )
+                        }
                     }
                 }
+            }
+            if (lines.isNotEmpty()) {
+                CopyIconButton(
+                    textToCopy = lines.joinToString("\n"),
+                    contentDescription = "Copy result",
+                    testTag = "copy_result_btn",
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
             }
         }
         HorizontalDivider(thickness = 1.dp, color = borderColor)

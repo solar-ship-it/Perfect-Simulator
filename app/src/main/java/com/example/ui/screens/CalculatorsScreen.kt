@@ -142,6 +142,62 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object CseSubnetVlsmLab : CalculatorGridItem(
+        id = "cse_subnet_vlsm_lab",
+        title = "Subnet, CIDR & VLSM",
+        category = "Networking & Systems",
+        subtitle = "IPv4 binary, masks & VLSM planner",
+        isFeatured = true
+    )
+
+    data object CseBaseBitwiseLab : CalculatorGridItem(
+        id = "cse_base_bitwise_lab",
+        title = "Base, Bitwise & IEEE 754",
+        category = "CSE & Algorithms",
+        subtitle = "BIN/OCT/DEC/HEX, ALU & Float32",
+        isFeatured = true
+    )
+
+    data object CseNetworkLinkLab : CalculatorGridItem(
+        id = "cse_network_link_lab",
+        title = "Bandwidth, BDP & RF Link",
+        category = "Networking & Systems",
+        subtitle = "Transfer time, TCP window & FSPL",
+        isFeatured = true
+    )
+
+    data object CseIpv6PortsLab : CalculatorGridItem(
+        id = "cse_ipv6_ports_lab",
+        title = "IPv6, CIDR & Ports",
+        category = "Networking & Systems",
+        subtitle = "IPv6 planner, CIDR table & 48 ports",
+        isFeatured = true
+    )
+
+    data object BooleanKmapLab : CalculatorGridItem(
+        id = "boolean_kmap_lab",
+        title = "Boolean, Table & K-Map",
+        category = "CSE & Algorithms",
+        subtitle = "SOP/POS simplifier & Gray K-Map",
+        isFeatured = true
+    )
+
+    data object CseDevUtilsLab : CalculatorGridItem(
+        id = "cse_dev_utils_lab",
+        title = "Regex, JSON & Cron",
+        category = "CSE & Algorithms",
+        subtitle = "Pattern tester, JSON & cron runs",
+        isFeatured = true
+    )
+
+    data object IcPinoutLab : CalculatorGridItem(
+        id = "ic_pinout_lab",
+        title = "IC Pinout Viewer",
+        category = "System Labs",
+        subtitle = "NE555, Op-Amps, 74HC595 & ESP32",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -187,6 +243,15 @@ private fun calculatorIconAndColor(
     category == "Energy & Renewables" -> Icons.Default.SolarPower to voltage
     category == "Power Electronics" -> Icons.Default.Transform to current
     category == "Machines & Power" -> Icons.Default.PrecisionManufacturing to primary
+    id == "cse_subnet_vlsm_lab" -> Icons.Default.Hub to primary
+    id == "cse_base_bitwise_lab" -> Icons.Default.DataObject to logicHigh
+    id == "cse_network_link_lab" -> Icons.Default.Router to current
+    id == "cse_ipv6_ports_lab" -> Icons.Default.Dns to primary
+    id == "boolean_kmap_lab" -> Icons.Default.GridOn to logicHigh
+    id == "cse_dev_utils_lab" -> Icons.Default.Code to primary
+    id == "ic_pinout_lab" -> Icons.Default.DeveloperBoard to warning
+    category == "CSE & Algorithms" -> Icons.Default.Terminal to logicHigh
+    category == "Networking & Systems" -> Icons.Default.Lan to primary
     category == "RF & Signals" -> Icons.Default.GraphicEq to logicHigh
     else -> Icons.Default.Calculate to primary
 }
@@ -199,6 +264,11 @@ fun CalculatorsScreen(
     activeProject: CircuitProject = CircuitTemplates.rcLowPassFilter(),
     currency: AppCurrency = AppCurrency.BDT,
     onSetCurrency: (AppCurrency) -> Unit = {},
+    favoriteToolKeys: List<String> = emptyList(),
+    onToggleFavoriteTool: (String) -> Unit = {},
+    onRecordRecentTool: (String, String) -> Unit = { _, _ -> },
+    initialToolId: String? = null,
+    onInitialToolConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -207,6 +277,13 @@ fun CalculatorsScreen(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
+
+    LaunchedEffect(initialToolId) {
+        if (!initialToolId.isNullOrBlank()) {
+            selectedId = initialToolId
+            onInitialToolConsumed()
+        }
+    }
 
     val allItems = remember {
         val labs = listOf(
@@ -221,6 +298,13 @@ fun CalculatorsScreen(
             CalculatorGridItem.ResistorCodeLab,
             CalculatorGridItem.BjtBiasLab,
             CalculatorGridItem.TransmissionLineLab,
+            CalculatorGridItem.CseSubnetVlsmLab,
+            CalculatorGridItem.CseBaseBitwiseLab,
+            CalculatorGridItem.CseNetworkLinkLab,
+            CalculatorGridItem.CseIpv6PortsLab,
+            CalculatorGridItem.BooleanKmapLab,
+            CalculatorGridItem.CseDevUtilsLab,
+            CalculatorGridItem.IcPinoutLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -230,13 +314,20 @@ fun CalculatorsScreen(
         labs + formulaItems
     }
 
-    val categories = remember(allItems) {
-        listOf("All") + allItems.map { it.category }.distinct()
+    val categories = remember(allItems, favoriteToolKeys) {
+        val base = allItems.map { it.category }.distinct()
+        val hasFavs = favoriteToolKeys.any { it.startsWith("calc:") }
+        if (hasFavs) listOf("All", "Pinned") + base else listOf("All") + base
     }
 
-    val filtered = remember(allItems, search, selectedCategory) {
+    val filtered = remember(allItems, search, selectedCategory, favoriteToolKeys) {
         allItems.filter { item ->
-            (selectedCategory == "All" || item.category == selectedCategory) &&
+            val catMatch = when (selectedCategory) {
+                "All" -> true
+                "Pinned" -> "calc:${item.id}" in favoriteToolKeys
+                else -> item.category == selectedCategory
+            }
+            catMatch &&
                 (search.isBlank() ||
                     item.title.contains(search, ignoreCase = true) ||
                     item.category.contains(search, ignoreCase = true) ||
@@ -246,6 +337,17 @@ fun CalculatorsScreen(
 
     val selectedItem = remember(allItems, selectedId) {
         selectedId?.let { id -> allItems.firstOrNull { it.id == id } }
+    }
+
+    LaunchedEffect(selectedItem?.id) {
+        selectedItem?.let { item ->
+            val recTitle = when (item) {
+                is CalculatorGridItem.SolarRoiLab -> "Solar PV ROI (${currency.code})"
+                is CalculatorGridItem.LoadLab -> "Load & Bill Calc (${currency.code})"
+                else -> item.title
+            }
+            onRecordRecentTool("calc:${item.id}", recTitle)
+        }
     }
 
     if (selectedItem != null) {
@@ -287,7 +389,7 @@ fun CalculatorsScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search BESS, Solar ROI, Ohm's Law, Buck, Motor...") },
+                placeholder = { Text("Search IC, 555, ESP32, Regex, K-Map, IPv6, Ohm...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -360,6 +462,7 @@ fun CalculatorsScreen(
                             icon = icon,
                             accentColor = accent,
                             isFeatured = item.isFeatured,
+                            isFavorite = "calc:${item.id}" in favoriteToolKeys,
                             onClick = { selectedId = item.id },
                             modifier = Modifier.testTag("calc_grid_card_${item.id}")
                         )
@@ -383,11 +486,14 @@ fun CalculatorsScreen(
                 else -> selectedItem.title
             }
 
+            val toolKey = "calc:${selectedItem.id}"
             SingleToolHeaderBar(
                 title = activeTitle,
                 subtitle = selectedItem.category,
                 onBack = { selectedId = null },
                 backTestTag = "calc_detail_back_btn",
+                isFavorite = toolKey in favoriteToolKeys,
+                onToggleFavorite = { onToggleFavoriteTool(toolKey) },
                 onShowFormula = if (selectedItem is CalculatorGridItem.FormulaSpec) {
                     { showFormulaDialog = true }
                 } else null,
@@ -429,8 +535,16 @@ fun CalculatorsScreen(
                     } else emptyList()
                     val finalSeries = liveChartSeries.ifEmpty { fallbackChart }
                     val finalChartTitle = if (liveChartSeries.isNotEmpty()) liveChartTitle else "Active Transient Waveform"
-                    val finalXLabel = if (selectedItem is CalculatorGridItem.TransmissionLineLab) "Freq (MHz)" else "Time (ms)"
-                    val finalYUnit = if (selectedItem is CalculatorGridItem.TransmissionLineLab) " dB" else " V"
+                    val finalXLabel = when (selectedItem) {
+                        is CalculatorGridItem.TransmissionLineLab -> "Freq (MHz)"
+                        is CalculatorGridItem.CseNetworkLinkLab -> "Distance (km)"
+                        else -> "Time (ms)"
+                    }
+                    val finalYUnit = when (selectedItem) {
+                        is CalculatorGridItem.TransmissionLineLab -> " dB"
+                        is CalculatorGridItem.CseNetworkLinkLab -> " dBm"
+                        else -> " V"
+                    }
 
                     LabReportExporter.shareLabPdf(
                         context = context,
@@ -529,6 +643,85 @@ fun CalculatorsScreen(
                             liveFormula = formula
                             liveChartTitle = cTitle
                             liveChartSeries = cSeries
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.CseSubnetVlsmLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    CseSubnetVlsmPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.CseBaseBitwiseLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    CseBaseBitwisePane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.CseNetworkLinkLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    CseNetworkLinkPane(
+                        onReportSnapshot = { rows, formula, cTitle, cSeries ->
+                            liveRows = rows
+                            liveFormula = formula
+                            liveChartTitle = cTitle
+                            liveChartSeries = cSeries
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.CseIpv6PortsLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    CseIpv6PortsCheatPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BooleanKmapLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BooleanKmapLabPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.CseDevUtilsLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    CseDevUtilsPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.IcPinoutLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    IcPinoutLabPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
                         },
                         modifier = Modifier.fillMaxSize()
                     )

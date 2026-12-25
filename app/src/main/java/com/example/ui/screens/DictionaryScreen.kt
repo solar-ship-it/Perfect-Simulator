@@ -39,6 +39,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun DictionaryScreen(
     onBack: () -> Unit,
+    initialQuery: String? = null,
+    onInitialQueryConsumed: () -> Unit = {},
+    bookmarkedIds: Set<String>? = null,
+    onToggleBookmark: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -83,12 +87,22 @@ fun DictionaryScreen(
             }
         }
 
-        DictionaryPane(modifier = Modifier.weight(1f))
+        DictionaryPane(
+            initialQuery = initialQuery,
+            onInitialQueryConsumed = onInitialQueryConsumed,
+            bookmarkedIds = bookmarkedIds,
+            onToggleBookmark = onToggleBookmark,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 @Composable
 fun DictionaryPane(
+    initialQuery: String? = null,
+    onInitialQueryConsumed: () -> Unit = {},
+    bookmarkedIds: Set<String>? = null,
+    onToggleBookmark: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -96,10 +110,17 @@ fun DictionaryPane(
     val scope = rememberCoroutineScope()
 
     var searchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(initialQuery) {
+        if (!initialQuery.isNullOrBlank()) {
+            searchQuery = initialQuery
+            onInitialQueryConsumed()
+        }
+    }
     var selectedCategory by remember { mutableStateOf<DictionaryCategory?>(null) }
     var selectedLetter by remember { mutableStateOf<Char?>(null) }
     var savedOnly by remember { mutableStateOf(false) }
-    val bookmarkedIds = remember { mutableStateMapOf<String, Boolean>() }
+    val localBookmarks = remember { mutableStateMapOf<String, Boolean>() }
+    val activeBookmarks: Set<String> = bookmarkedIds ?: localBookmarks.keys
     var expandedId by remember { mutableStateOf<String?>(ElectricalDictionary.entries.firstOrNull()?.id) }
 
     val availableLetters = remember(selectedCategory) {
@@ -112,19 +133,19 @@ fun DictionaryPane(
         }
     }
 
-    LaunchedEffect(bookmarkedIds.size) {
-        if (bookmarkedIds.isEmpty() && savedOnly) {
+    LaunchedEffect(activeBookmarks.size) {
+        if (activeBookmarks.isEmpty() && savedOnly) {
             savedOnly = false
         }
     }
 
-    val filteredEntries = remember(searchQuery, selectedCategory, selectedLetter, savedOnly, bookmarkedIds.size) {
+    val filteredEntries = remember(searchQuery, selectedCategory, selectedLetter, savedOnly, activeBookmarks) {
         val base = ElectricalDictionary.search(
             query = searchQuery,
             category = selectedCategory,
             startsWithLetter = selectedLetter
         )
-        if (savedOnly) base.filter { bookmarkedIds[it.id] == true } else base
+        if (savedOnly) base.filter { it.id in activeBookmarks } else base
     }
 
     Column(
@@ -167,7 +188,7 @@ fun DictionaryPane(
                 label = { Text("All (${ElectricalDictionary.entries.size})") },
                 modifier = Modifier.testTag("dict_cat_all")
             )
-            if (bookmarkedIds.isNotEmpty()) {
+            if (activeBookmarks.isNotEmpty()) {
                 FilterChip(
                     selected = savedOnly,
                     onClick = { savedOnly = !savedOnly },
@@ -178,7 +199,7 @@ fun DictionaryPane(
                             modifier = Modifier.size(16.dp)
                         )
                     },
-                    label = { Text("Saved (${bookmarkedIds.size})") },
+                    label = { Text("Saved (${activeBookmarks.size})") },
                     modifier = Modifier.testTag("dict_cat_saved")
                 )
             }
@@ -310,15 +331,17 @@ fun DictionaryPane(
                     DictionaryEntryCard(
                         entry = entry,
                         isExpanded = expandedId == entry.id,
-                        isBookmarked = bookmarkedIds[entry.id] == true,
+                        isBookmarked = entry.id in activeBookmarks,
                         onToggleExpand = {
                             expandedId = if (expandedId == entry.id) null else entry.id
                         },
                         onToggleBookmark = {
-                            if (bookmarkedIds[entry.id] == true) {
-                                bookmarkedIds.remove(entry.id)
+                            if (onToggleBookmark != null) {
+                                onToggleBookmark(entry.id)
+                            } else if (localBookmarks[entry.id] == true) {
+                                localBookmarks.remove(entry.id)
                             } else {
-                                bookmarkedIds[entry.id] = true
+                                localBookmarks[entry.id] = true
                             }
                         },
                         onJumpToRelated = { relatedLabel ->

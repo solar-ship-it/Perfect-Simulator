@@ -32,10 +32,18 @@ fun ComponentLibraryScreen(
     customPresets: List<CustomComponentPreset>,
     onPlaceComponent: (String, CustomComponentPreset?) -> Unit,
     onCreateCustomPlugin: (String, String, ComponentCategory, Int, Double) -> Unit,
+    initialQuery: String? = null,
+    onInitialQueryConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
     var query by remember { mutableStateOf("") }
+    LaunchedEffect(initialQuery) {
+        if (!initialQuery.isNullOrBlank()) {
+            query = initialQuery
+            onInitialQueryConsumed()
+        }
+    }
     var selectedCategory by remember { mutableStateOf<ComponentCategory?>(null) }
     var showCustomCreator by remember { mutableStateOf(false) }
 

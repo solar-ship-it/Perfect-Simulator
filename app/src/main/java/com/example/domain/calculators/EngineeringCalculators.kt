@@ -695,7 +695,7 @@ object EngineeringCalculators {
                 )
             }
         )
-    ) + ElectricalConversionCalculators.all
+    ) + ElectricalConversionCalculators.all + CseNetworkingCalculators.all
 
     private fun fmt(v: Double): String = String.format("%.3f", v).trimEnd('0').trimEnd('.')
 }

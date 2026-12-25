@@ -72,6 +72,10 @@ fun SchematicCanvas(
     onMoveComponent: (String, Float, Float) -> Unit,
     onCanvasTapEmpty: (Float, Float) -> Unit,
     onToggleComponentPower: (String) -> Unit = {},
+    onSelectComponentsInRect: (Float, Float, Float, Float, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onMoveSelectedBy: (Float, Float) -> Unit = { _, _ -> },
+    onBeginMoveGesture: () -> Unit = {},
+    showLiveNodeLabels: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -110,7 +114,13 @@ fun SchematicCanvas(
     val latestMode by rememberUpdatedState(toolMode)
     val latestPendingPin by rememberUpdatedState(pendingWireStart)
     val latestOnTogglePower by rememberUpdatedState(onToggleComponentPower)
+    val latestOnSelectRect by rememberUpdatedState(onSelectComponentsInRect)
+    val latestOnMoveSelectedBy by rememberUpdatedState(onMoveSelectedBy)
+    val latestOnBeginMove by rememberUpdatedState(onBeginMoveGesture)
+    val latestSnapToGrid by rememberUpdatedState(snapToGrid)
     val toggleBadgeScreenRects = remember { mutableMapOf<String, Rect>() }
+    var marqueeStartWorld by remember { mutableStateOf<Offset?>(null) }
+    var marqueeCurrentWorld by remember { mutableStateOf<Offset?>(null) }
 
     val netlist = simulationResult?.netlist
     val wireNodes = remember(wires, comps, activeSheetId, netlist) {
@@ -217,8 +227,12 @@ fun SchematicCanvas(
             }
             .pointerInput(Unit) {
                 var draggingId: String? = null
+                var draggingGroup = false
+                var isMarqueeDragging = false
                 var dragAccumX = 0f
                 var dragAccumY = 0f
+                var appliedDeltaX = 0f
+                var appliedDeltaY = 0f
                 var startCompX = 0f
                 var startCompY = 0f
 
@@ -231,36 +245,86 @@ fun SchematicCanvas(
                             abs(wx - comp.x) < 1.6f && abs(wy - comp.y) < 1.5f
                         }
                         if (hit != null && latestMode != EditorToolMode.PAN_ZOOM && latestMode != EditorToolMode.PROBE) {
+                            isMarqueeDragging = false
+                            marqueeStartWorld = null
+                            marqueeCurrentWorld = null
                             draggingId = hit.instanceId
+                            draggingGroup = hit.instanceId in latestSelected && latestSelected.size > 1
                             startCompX = hit.x
                             startCompY = hit.y
                             dragAccumX = 0f
                             dragAccumY = 0f
+                            appliedDeltaX = 0f
+                            appliedDeltaY = 0f
+                            latestOnBeginMove()
                             if (hit.instanceId !in latestSelected) {
                                 onSelectComponent(hit.instanceId, false)
                             }
+                        } else if (latestMode == EditorToolMode.MULTI_SELECT) {
+                            draggingId = null
+                            draggingGroup = false
+                            isMarqueeDragging = true
+                            val startPt = Offset(wx, wy)
+                            marqueeStartWorld = startPt
+                            marqueeCurrentWorld = startPt
                         } else {
                             draggingId = null
+                            draggingGroup = false
+                            isMarqueeDragging = false
                         }
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         val gPx = latestCellPx * latestZoom
                         val id = draggingId
-                        if (id != null) {
+                        if (isMarqueeDragging) {
+                            val cur = marqueeCurrentWorld ?: return@detectDragGestures
+                            marqueeCurrentWorld = Offset(cur.x + dragAmount.x / gPx, cur.y + dragAmount.y / gPx)
+                        } else if (id != null) {
                             dragAccumX += dragAmount.x / gPx
                             dragAccumY += dragAmount.y / gPx
-                            val rawX = startCompX + dragAccumX
-                            val rawY = startCompY + dragAccumY
-                            val finalX = if (snapToGrid) rawX.roundToInt().toFloat() else rawX
-                            val finalY = if (snapToGrid) rawY.roundToInt().toFloat() else rawY
-                            onMoveComponent(id, finalX, finalY)
+                            if (draggingGroup) {
+                                val targetDx = if (latestSnapToGrid) dragAccumX.roundToInt().toFloat() else dragAccumX
+                                val targetDy = if (latestSnapToGrid) dragAccumY.roundToInt().toFloat() else dragAccumY
+                                val stepDx = targetDx - appliedDeltaX
+                                val stepDy = targetDy - appliedDeltaY
+                                if (stepDx != 0f || stepDy != 0f) {
+                                    latestOnMoveSelectedBy(stepDx, stepDy)
+                                    appliedDeltaX = targetDx
+                                    appliedDeltaY = targetDy
+                                }
+                            } else {
+                                val rawX = startCompX + dragAccumX
+                                val rawY = startCompY + dragAccumY
+                                val finalX = if (latestSnapToGrid) rawX.roundToInt().toFloat() else rawX
+                                val finalY = if (latestSnapToGrid) rawY.roundToInt().toFloat() else rawY
+                                onMoveComponent(id, finalX, finalY)
+                            }
                         } else {
                             onZoomPanChange(latestZoom, latestPan + dragAmount)
                         }
                     },
-                    onDragEnd = { draggingId = null },
-                    onDragCancel = { draggingId = null }
+                    onDragEnd = {
+                        if (isMarqueeDragging) {
+                            val start = marqueeStartWorld
+                            val end = marqueeCurrentWorld
+                            if (start != null && end != null) {
+                                latestOnSelectRect(start.x, start.y, end.x, end.y, false)
+                            }
+                        }
+                        draggingId = null
+                        draggingGroup = false
+                        isMarqueeDragging = false
+                        marqueeStartWorld = null
+                        marqueeCurrentWorld = null
+                    },
+                    onDragCancel = {
+                        draggingId = null
+                        draggingGroup = false
+                        isMarqueeDragging = false
+                        marqueeStartWorld = null
+                        marqueeCurrentWorld = null
+                    }
                 )
             }
     ) {
@@ -808,8 +872,8 @@ fun SchematicCanvas(
                 drawText(labelLayout, topLeft = labelPos)
                 occupiedRects += labelRect
 
-                // Live Simulation Telemetry Readout
-                if (tel != null && simulationResult?.converged == true && (baseGridPx >= 20f || tel.faultMessage != null)) {
+                // Live Simulation Telemetry Readout (V drop | I branch | Temp)
+                if (showLiveNodeLabels && tel != null && simulationResult?.converged == true && (baseGridPx >= 20f || tel.faultMessage != null)) {
                     val tempSuffix = if (tel.steadyStateTempC >= 55.0) " • ${tel.steadyStateTempC.roundToInt()}°C" else ""
                     val liveText = when {
                         tel.faultMessage != null -> "FAULT!"
@@ -931,6 +995,93 @@ fun SchematicCanvas(
                 )
                 drawText(layout, topLeft = clearPos)
                 occupiedRects += r
+            }
+
+            // 7. Live DC Node Voltage Pill Badges (one concise pill per active electrical node)
+            if (showLiveNodeLabels && simulationResult?.converged == true && baseGridPx >= 16f && activeNodeVoltages.isNotEmpty()) {
+                val labeledNodeIds = mutableSetOf<Int>()
+                wires.forEach { wire ->
+                    val nodeId = wireNodes[wire.id] ?: return@forEach
+                    if (nodeId == 0 || !labeledNodeIds.add(nodeId)) return@forEach
+                    val vVal = activeNodeVoltages[nodeId] ?: return@forEach
+                    if (!vVal.isFinite()) return@forEach
+                    val poly = WireCrossoverHelper.buildWirePolyline(wire, comps)
+                    if (poly.size < 2) return@forEach
+                    val midGrid = WireStyleRegistry.longestSegmentMidpoint(poly) ?: poly[poly.size / 2]
+                    val mid = toScreen(midGrid, baseGridPx, panOffset)
+                    val nodeColor = when {
+                        vVal > 0.05 -> labColors.voltagePositive
+                        vVal < -0.05 -> labColors.voltageNegative
+                        else -> labColors.groundColor
+                    }
+                    val nodeText = "N$nodeId ${DomainSimulators.formatEng(vVal, "V")}"
+                    val layout = textMeasurer.measure(
+                        text = nodeText,
+                        style = TextStyle(
+                            color = nodeColor,
+                            fontSize = netFontSp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = JetBrainsMonoFontFamily
+                        ),
+                        maxLines = 1
+                    )
+                    val nw = layout.size.width.toFloat()
+                    val nh = layout.size.height.toFloat()
+                    val candidates = listOf(
+                        Offset(mid.x - nw / 2f, mid.y - nh - 8f),
+                        Offset(mid.x - nw / 2f, mid.y + 8f),
+                        Offset(mid.x + 10f, mid.y - nh / 2f),
+                        Offset(mid.x - nw - 10f, mid.y - nh / 2f)
+                    )
+                    val clearPos = candidates.firstOrNull { cand ->
+                        val r = Rect(cand.x - labelPadX, cand.y - labelPadY, cand.x + nw + labelPadX, cand.y + nh + labelPadY)
+                        occupiedRects.none { it.overlapsWithMargin(r, 3f) }
+                    } ?: return@forEach
+                    val r = Rect(clearPos.x - labelPadX, clearPos.y - labelPadY, clearPos.x + nw + labelPadX, clearPos.y + nh + labelPadY)
+                    drawRoundRect(
+                        color = pillBg,
+                        topLeft = Offset(r.left, r.top),
+                        size = Size(r.width, r.height),
+                        cornerRadius = CornerRadius(6f, 6f)
+                    )
+                    drawRoundRect(
+                        color = nodeColor.copy(alpha = 0.72f),
+                        topLeft = Offset(r.left, r.top),
+                        size = Size(r.width, r.height),
+                        cornerRadius = CornerRadius(6f, 6f),
+                        style = Stroke(width = 1.15f)
+                    )
+                    drawText(layout, topLeft = clearPos)
+                    occupiedRects += r
+                }
+            }
+
+            // 8. Marquee Multi-Select Box Overlay
+            val mqStart = marqueeStartWorld
+            val mqEnd = marqueeCurrentWorld
+            if (mqStart != null && mqEnd != null) {
+                val p1 = Offset(mqStart.x * baseGridPx + panOffset.x, mqStart.y * baseGridPx + panOffset.y)
+                val p2 = Offset(mqEnd.x * baseGridPx + panOffset.x, mqEnd.y * baseGridPx + panOffset.y)
+                val left = min(p1.x, p2.x)
+                val top = min(p1.y, p2.y)
+                val width = abs(p2.x - p1.x)
+                val height = abs(p2.y - p1.y)
+                drawRoundRect(
+                    color = labColors.voltagePositive.copy(alpha = 0.14f),
+                    topLeft = Offset(left, top),
+                    size = Size(width, height),
+                    cornerRadius = CornerRadius(6f, 6f)
+                )
+                drawRoundRect(
+                    color = labColors.voltagePositive.copy(alpha = 0.90f),
+                    topLeft = Offset(left, top),
+                    size = Size(width, height),
+                    cornerRadius = CornerRadius(6f, 6f),
+                    style = Stroke(
+                        width = 2.2f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 7f), 0f)
+                    )
+                )
             }
         }
     }

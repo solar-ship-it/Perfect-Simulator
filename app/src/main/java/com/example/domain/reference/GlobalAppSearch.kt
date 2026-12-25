@@ -1,0 +1,173 @@
+package com.example.domain.reference
+
+import com.example.domain.calculators.ElectricalConversionCalculators
+import com.example.domain.calculators.ElectricalUnitConverters
+import com.example.domain.calculators.EngineeringCalculators
+import com.example.domain.registry.CircuitTemplates
+import com.example.domain.registry.ComponentLibraryRegistry
+
+enum class GlobalSearchKind(val label: String) {
+    CALCULATOR("Calculator"),
+    CONVERTER("Converter"),
+    TEMPLATE("Template"),
+    DICTIONARY("Dictionary"),
+    COMPONENT("Part")
+}
+
+data class GlobalSearchHit(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val kind: GlobalSearchKind,
+    val payloadId: String
+)
+
+object GlobalAppSearch {
+
+    private val featuredCalculators = listOf(
+        Triple("ic_pinout_lab", "IC Pinout Viewer", "NE555, LM358, LM741, TL072, LM7805, 74HC595, L293D, ESP32 & Arduino"),
+        Triple("boolean_kmap_lab", "Boolean, Table & K-Map", "SOP/POS simplifier, truth table & Gray K-Map"),
+        Triple("cse_dev_utils_lab", "Regex, JSON & Cron", "Pattern tester, JSON formatter & cron schedule"),
+        Triple("cse_ipv6_ports_lab", "IPv6, CIDR & Ports", "IPv6 planner, CIDR cheat sheet & 48 TCP/UDP ports"),
+        Triple("cse_subnet_vlsm_lab", "Subnet, CIDR & VLSM", "IPv4 binary, masks & VLSM planner"),
+        Triple("cse_base_bitwise_lab", "Base, Bitwise & IEEE 754", "BIN/OCT/DEC/HEX, ALU & Float32"),
+        Triple("cse_network_link_lab", "Bandwidth, BDP & RF Link", "Transfer time, TCP window & FSPL"),
+        Triple("thd_spectrum_lab", "THD & Spectrum Analyzer", "Harmonics H2-H11, FFT & IEEE 519"),
+        Triple("bode_plot_lab", "Bode Frequency Response", "Gain (dB), phase & -3 dB cutoff"),
+        Triple("pcb_gerber_lab", "PCB Netlist & Gerber", "RS-274X, Drill, KiCad & SPICE fab"),
+        Triple("monte_carlo_lab", "Monte Carlo Tolerance", "Yield %, Cpk & sensitivity"),
+        Triple("transformer_design_lab", "Transformer & Coupled Lab", "Turns ratio, M, k & Z-match"),
+        Triple("ipc_2221_trace_lab", "PCB Trace Width (IPC-2221)", "Ampacity, ΔT, R & voltage drop"),
+        Triple("analog_filter_lab", "Analog Filter Design", "Butterworth, Chebyshev & Sallen-Key"),
+        Triple("resistor_code_lab", "Resistor Color & SMD", "4-band, 5-band & EIA-96 SMD"),
+        Triple("bjt_bias_lab", "BJT Bias & DC Load Line", "Q-point, divider & saturation"),
+        Triple("tx_line_match_lab", "Tx Line & Z-Matching", "Smith Chart, VSWR, L-Net & Stubs"),
+        Triple("bess_lab", "BESS Sizing & PCS", "Container, cabinet, xfmr & PV"),
+        Triple("solar_roi_lab", "Solar PV ROI", "Net metering, payback & CO2"),
+        Triple("load_lab", "Load & Bill Calc", "Home, factory load & tariff")
+    )
+
+    private val featuredConverters = listOf(
+        Triple("special_ip_cidr", "IPv4 / CIDR & Binary Mask", "IPv4 ↔ binary, hex & uint32"),
+        Triple("special_number_base", "Number Base & IEEE 754", "BIN, OCT, DEC, HEX & Float32"),
+        Triple("special_ascii_text", "ASCII / Hex / Binary / Base64", "Bidirectional text & byte codec"),
+        Triple("special_wire_gauge", "Wire Gauge (AWG / mm²)", "AWG, kcmil, Ω/km & ampacity"),
+        Triple("special_ac_wave", "AC RMS / Peak / Avg", "Sine, Square, Triangle & Rectified")
+    )
+
+    fun search(rawQuery: String, limitPerKind: Int = 4): List<GlobalSearchHit> {
+        val q = rawQuery.trim()
+        if (q.isEmpty()) return emptyList()
+        val hits = mutableListOf<GlobalSearchHit>()
+
+        // 1. Calculators (featured + formulas)
+        val calcHits = buildList {
+            featuredCalculators.forEach { (id, title, sub) ->
+                if (title.contains(q, true) || sub.contains(q, true) || id.contains(q, true)) {
+                    add(GlobalSearchHit("calc:$id", title, sub, GlobalSearchKind.CALCULATOR, id))
+                }
+            }
+            EngineeringCalculators.all
+                .filter { it.category != "Electrical Conversions" }
+                .forEach { spec ->
+                    if (spec.title.contains(q, true) || spec.category.contains(q, true)) {
+                        add(
+                            GlobalSearchHit(
+                                key = "calc:${spec.id}",
+                                title = spec.title.removeSuffix(" Calculator"),
+                                subtitle = spec.category,
+                                kind = GlobalSearchKind.CALCULATOR,
+                                payloadId = spec.id
+                            )
+                        )
+                    }
+                }
+        }.distinctBy { it.key }.take(limitPerKind)
+        hits.addAll(calcHits)
+
+        // 2. Converters (special + electrical + SI categories)
+        val convHits = buildList {
+            featuredConverters.forEach { (id, title, sub) ->
+                if (title.contains(q, true) || sub.contains(q, true)) {
+                    add(GlobalSearchHit("conv:$id", title, sub, GlobalSearchKind.CONVERTER, id))
+                }
+            }
+            ElectricalConversionCalculators.all
+                .filter { it.category == "Electrical Conversions" }
+                .forEach { spec ->
+                    if (spec.title.contains(q, true)) {
+                        add(
+                            GlobalSearchHit(
+                                key = "conv:${spec.id}",
+                                title = spec.title.removeSuffix(" Calculator"),
+                                subtitle = "Electrical conversion",
+                                kind = GlobalSearchKind.CONVERTER,
+                                payloadId = spec.id
+                            )
+                        )
+                    }
+                }
+            ElectricalUnitConverters.categories.forEach { cat ->
+                if (cat.title.contains(q, true) || cat.description.contains(q, true) ||
+                    cat.units.any { it.symbol.equals(q, true) || it.name.contains(q, true) }
+                ) {
+                    add(
+                        GlobalSearchHit(
+                            key = "conv:unit_${cat.id}",
+                            title = cat.title,
+                            subtitle = "${cat.units.size} units • ${cat.description}",
+                            kind = GlobalSearchKind.CONVERTER,
+                            payloadId = "unit_${cat.id}"
+                        )
+                    )
+                }
+            }
+        }.distinctBy { it.key }.take(limitPerKind)
+        hits.addAll(convHits)
+
+        // 3. Circuit Templates
+        val tplHits = CircuitTemplates.getAllTemplates()
+            .filter { it.name.contains(q, true) || it.folder.contains(q, true) || it.description.contains(q, true) }
+            .take(limitPerKind)
+            .map { tpl ->
+                GlobalSearchHit(
+                    key = "tpl:${tpl.id}",
+                    title = tpl.name,
+                    subtitle = "${tpl.folder} • ${tpl.components.size} parts",
+                    kind = GlobalSearchKind.TEMPLATE,
+                    payloadId = tpl.id
+                )
+            }
+        hits.addAll(tplHits)
+
+        // 4. Dictionary Terms
+        val dictHits = ElectricalDictionary.search(q)
+            .take(limitPerKind)
+            .map { entry ->
+                GlobalSearchHit(
+                    key = "dict:${entry.id}",
+                    title = entry.term,
+                    subtitle = "${entry.symbolOrAbbr} • ${entry.category.label}",
+                    kind = GlobalSearchKind.DICTIONARY,
+                    payloadId = entry.term
+                )
+            }
+        hits.addAll(dictHits)
+
+        // 5. Component Library Parts
+        val partHits = ComponentLibraryRegistry.search(q)
+            .take(limitPerKind)
+            .map { spec ->
+                GlobalSearchHit(
+                    key = "part:${spec.typeId}",
+                    title = spec.name,
+                    subtitle = "${spec.refPrefix} • ${spec.category.displayName}",
+                    kind = GlobalSearchKind.COMPONENT,
+                    payloadId = spec.name
+                )
+            }
+        hits.addAll(partHits)
+
+        return hits
+    }
+}

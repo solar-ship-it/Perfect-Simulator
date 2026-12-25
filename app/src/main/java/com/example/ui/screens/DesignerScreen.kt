@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.*
@@ -407,6 +408,13 @@ fun DesignerScreen(
                                 onMoveComponent = { id, x, y -> viewModel.moveComponent(id, x, y) },
                                 onCanvasTapEmpty = { _, _ -> viewModel.selectComponent(null, false) },
                                 onToggleComponentPower = { id -> viewModel.toggleComponentPowerState(id) },
+                                onSelectComponentsInRect = { x1, y1, x2, y2, add ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.selectComponentsInRect(x1, y1, x2, y2, add)
+                                },
+                                onMoveSelectedBy = { dx, dy -> viewModel.moveSelectedBy(dx, dy) },
+                                onBeginMoveGesture = { viewModel.recordUndoSnapshot() },
+                                showLiveNodeLabels = uiState.showLiveNodeLabels,
                                 modifier = Modifier.fillMaxSize()
                             )
                             CanvasTopOverlayRow(
@@ -414,9 +422,10 @@ fun DesignerScreen(
                                     uiState.pendingWireStart != null -> "Tap target pin to connect"
                                     uiState.toolMode == EditorToolMode.WIRE -> "Wire mode: tap two pins"
                                     uiState.toolMode == EditorToolMode.PROBE -> "Probe mode: tap any wire"
+                                    uiState.toolMode == EditorToolMode.MULTI_SELECT -> "Marquee: drag box to select group"
                                     else -> uiState.activeProject.name
                                 },
-                                isWireHint = uiState.toolMode == EditorToolMode.WIRE || uiState.toolMode == EditorToolMode.PROBE,
+                                isWireHint = uiState.toolMode == EditorToolMode.WIRE || uiState.toolMode == EditorToolMode.PROBE || uiState.toolMode == EditorToolMode.MULTI_SELECT,
                                 zoomScale = uiState.zoomScale,
                                 onZoomIn = { viewModel.zoomBy(1.25f, canvasSize.width.toFloat(), canvasSize.height.toFloat()) },
                                 onZoomOut = { viewModel.zoomBy(0.8f, canvasSize.width.toFloat(), canvasSize.height.toFloat()) },
@@ -446,13 +455,51 @@ fun DesignerScreen(
                                         .padding(start = 10.dp, top = 58.dp)
                                 )
                             }
+                            if (uiState.selectedComponentIds.isNotEmpty() || (uiState.toolMode == EditorToolMode.MULTI_SELECT && uiState.clipboardComponents.isNotEmpty())) {
+                                SelectionActionBar(
+                                    selectedCount = uiState.selectedComponentIds.size,
+                                    canPaste = uiState.clipboardComponents.isNotEmpty(),
+                                    onCopy = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.copySelected()
+                                        showActionToast("Copied ${uiState.selectedComponentIds.size} part(s)")
+                                    },
+                                    onPaste = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.pasteClipboard()
+                                        showActionToast("Pasted selection", "Undo") { triggerUndoWithToast() }
+                                    },
+                                    onDuplicate = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.duplicateSelected()
+                                        showActionToast("Duplicated selection", "Undo") { triggerUndoWithToast() }
+                                    },
+                                    onRotate = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.rotateSelected()
+                                    },
+                                    onDelete = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.deleteSelection()
+                                        showActionToast("Deleted selection", "Undo") { triggerUndoWithToast() }
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(end = 10.dp, top = 58.dp)
+                                )
+                            }
                             FloatingCanvasDock(
                                 toolMode = uiState.toolMode,
                                 errCount = errCount,
                                 showConsole = showConsoleSheet,
+                                showLiveNodeLabels = uiState.showLiveNodeLabels,
                                 onSetToolMode = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.setToolMode(it)
+                                },
+                                onToggleLiveNodeLabels = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleLiveNodeLabels()
                                 },
                                 onAutoRoute = { triggerAutoRoute() },
                                 onNavigateToScope = onNavigateToScope,
@@ -549,6 +596,13 @@ fun DesignerScreen(
                             onMoveComponent = { id, x, y -> viewModel.moveComponent(id, x, y) },
                             onCanvasTapEmpty = { _, _ -> viewModel.selectComponent(null, false) },
                             onToggleComponentPower = { id -> viewModel.toggleComponentPowerState(id) },
+                            onSelectComponentsInRect = { x1, y1, x2, y2, add ->
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectComponentsInRect(x1, y1, x2, y2, add)
+                            },
+                            onMoveSelectedBy = { dx, dy -> viewModel.moveSelectedBy(dx, dy) },
+                            onBeginMoveGesture = { viewModel.recordUndoSnapshot() },
+                            showLiveNodeLabels = uiState.showLiveNodeLabels,
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -558,9 +612,10 @@ fun DesignerScreen(
                                 uiState.pendingWireStart != null -> "Tap target pin to connect"
                                 uiState.toolMode == EditorToolMode.WIRE -> "Wire mode: tap two pins"
                                 uiState.toolMode == EditorToolMode.PROBE -> "Probe mode: tap any wire"
+                                uiState.toolMode == EditorToolMode.MULTI_SELECT -> "Marquee: drag box to select group"
                                 else -> uiState.activeProject.name
                             },
-                            isWireHint = uiState.toolMode == EditorToolMode.WIRE || uiState.toolMode == EditorToolMode.PROBE,
+                            isWireHint = uiState.toolMode == EditorToolMode.WIRE || uiState.toolMode == EditorToolMode.PROBE || uiState.toolMode == EditorToolMode.MULTI_SELECT,
                             zoomScale = uiState.zoomScale,
                             onZoomIn = { viewModel.zoomBy(1.25f, canvasSize.width.toFloat(), canvasSize.height.toFloat()) },
                             onZoomOut = { viewModel.zoomBy(0.8f, canvasSize.width.toFloat(), canvasSize.height.toFloat()) },
@@ -616,6 +671,40 @@ fun DesignerScreen(
                             )
                         }
 
+                        if (uiState.selectedComponentIds.isNotEmpty() || (uiState.toolMode == EditorToolMode.MULTI_SELECT && uiState.clipboardComponents.isNotEmpty())) {
+                            SelectionActionBar(
+                                selectedCount = uiState.selectedComponentIds.size,
+                                canPaste = uiState.clipboardComponents.isNotEmpty(),
+                                onCopy = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.copySelected()
+                                    showActionToast("Copied ${uiState.selectedComponentIds.size} part(s)")
+                                },
+                                onPaste = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.pasteClipboard()
+                                    showActionToast("Pasted selection", "Undo") { triggerUndoWithToast() }
+                                },
+                                onDuplicate = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.duplicateSelected()
+                                    showActionToast("Duplicated selection", "Undo") { triggerUndoWithToast() }
+                                },
+                                onRotate = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.rotateSelected()
+                                },
+                                onDelete = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.deleteSelection()
+                                    showActionToast("Deleted selection", "Undo") { triggerUndoWithToast() }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = 10.dp, top = 58.dp)
+                            )
+                        }
+
                         // Compact Floating Bottom Dock (Left) + Contextual Add/Edit (Right)
                         Row(
                             modifier = Modifier
@@ -629,9 +718,14 @@ fun DesignerScreen(
                                 toolMode = uiState.toolMode,
                                 errCount = errCount,
                                 showConsole = showConsoleSheet,
+                                showLiveNodeLabels = uiState.showLiveNodeLabels,
                                 onSetToolMode = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     viewModel.setToolMode(it)
+                                },
+                                onToggleLiveNodeLabels = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    viewModel.toggleLiveNodeLabels()
                                 },
                                 onAutoRoute = { triggerAutoRoute() },
                                 onNavigateToScope = onNavigateToScope,
@@ -1090,11 +1184,75 @@ fun DesignerScreen(
 }
 
 @Composable
+private fun SelectionActionBar(
+    selectedCount: Int,
+    canPaste: Boolean,
+    onCopy: () -> Unit,
+    onPaste: () -> Unit,
+    onDuplicate: () -> Unit,
+    onRotate: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        tonalElevation = 4.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.testTag("selection_action_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (selectedCount > 0) {
+                Text(
+                    text = "$selectedCount sel",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                IconButton(onClick = onCopy, modifier = Modifier.testTag("sel_copy_btn")) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy Selection", modifier = Modifier.size(18.dp))
+                }
+            }
+            if (canPaste) {
+                IconButton(onClick = onPaste, modifier = Modifier.testTag("sel_paste_btn")) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste Clipboard", modifier = Modifier.size(18.dp))
+                }
+            }
+            if (selectedCount > 0) {
+                IconButton(onClick = onDuplicate, modifier = Modifier.testTag("sel_dup_btn")) {
+                    Icon(Icons.Default.ControlPointDuplicate, contentDescription = "Duplicate Selection", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onRotate, modifier = Modifier.testTag("sel_rotate_btn")) {
+                    Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate Selection", modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.testTag("sel_delete_btn")) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = "Delete Selection",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FloatingCanvasDock(
     toolMode: EditorToolMode,
     errCount: Int,
     showConsole: Boolean,
+    showLiveNodeLabels: Boolean,
     onSetToolMode: (EditorToolMode) -> Unit,
+    onToggleLiveNodeLabels: () -> Unit,
     onAutoRoute: () -> Unit,
     onNavigateToScope: () -> Unit,
     onToggleConsole: () -> Unit,
@@ -1126,6 +1284,16 @@ private fun FloatingCanvasDock(
                 )
             }
             IconButton(
+                onClick = { onSetToolMode(EditorToolMode.MULTI_SELECT) },
+                modifier = Modifier.testTag("tool_marquee_btn")
+            ) {
+                Icon(
+                    Icons.Default.SelectAll,
+                    contentDescription = "Marquee Multi-Select",
+                    tint = if (toolMode == EditorToolMode.MULTI_SELECT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
                 onClick = { onSetToolMode(EditorToolMode.WIRE) },
                 modifier = Modifier.testTag("tool_wire_chip")
             ) {
@@ -1143,6 +1311,16 @@ private fun FloatingCanvasDock(
                     Icons.Default.Colorize,
                     contentDescription = "Voltage Probe",
                     tint = if (toolMode == EditorToolMode.PROBE) labColors.warningColor else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = onToggleLiveNodeLabels,
+                modifier = Modifier.testTag("toggle_node_labels_btn")
+            ) {
+                Icon(
+                    imageVector = if (showLiveNodeLabels) Icons.Default.Bolt else Icons.Default.FlashOff,
+                    contentDescription = if (showLiveNodeLabels) "Hide Live Node Labels" else "Show Live Node Labels",
+                    tint = if (showLiveNodeLabels) labColors.voltagePositive else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(

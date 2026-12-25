@@ -60,6 +60,10 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
     val currentRoute = backStackEntry?.destination?.route ?: "home"
     val snackbarHostState = remember { SnackbarHostState() }
     var projectsInitialTab by remember { mutableIntStateOf(0) }
+    var pendingCalcToolId by remember { mutableStateOf<String?>(null) }
+    var pendingConvToolId by remember { mutableStateOf<String?>(null) }
+    var pendingDictQuery by remember { mutableStateOf<String?>(null) }
+    var pendingPartQuery by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiState.statusBanner) {
         val msg = uiState.statusBanner
@@ -156,6 +160,46 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                             HomeScreen(
                                 activeProject = uiState.activeProject,
                                 recentProjects = savedProjects,
+                                favoriteToolKeys = settings.favoriteToolKeys,
+                                recentTools = settings.recentTools,
+                                onOpenToolKey = { key ->
+                                    if (key.startsWith("conv:")) {
+                                        pendingConvToolId = key.removePrefix("conv:")
+                                        navigateTo("converters")
+                                    } else {
+                                        pendingCalcToolId = key.removePrefix("calc:")
+                                        navigateTo("calculators")
+                                    }
+                                },
+                                onOpenSearchHit = { hit ->
+                                    when (hit.kind) {
+                                        com.example.domain.reference.GlobalSearchKind.CALCULATOR -> {
+                                            pendingCalcToolId = hit.payloadId
+                                            navigateTo("calculators")
+                                        }
+                                        com.example.domain.reference.GlobalSearchKind.CONVERTER -> {
+                                            pendingConvToolId = hit.payloadId
+                                            navigateTo("converters")
+                                        }
+                                        com.example.domain.reference.GlobalSearchKind.TEMPLATE -> {
+                                            val tpl = com.example.domain.registry.CircuitTemplates.getAllTemplates()
+                                                .firstOrNull { it.id == hit.payloadId }
+                                            if (tpl != null) {
+                                                viewModel.loadTemplate(tpl)
+                                                navigateTo("designer")
+                                            }
+                                        }
+                                        com.example.domain.reference.GlobalSearchKind.DICTIONARY -> {
+                                            pendingDictQuery = hit.payloadId
+                                            navigateTo("dictionary")
+                                        }
+                                        com.example.domain.reference.GlobalSearchKind.COMPONENT -> {
+                                            pendingPartQuery = hit.payloadId
+                                            navigateTo("library")
+                                        }
+                                    }
+                                },
+                                onClearRecentTools = { viewModel.clearRecentTools() },
                                 onNewBlankProject = { name ->
                                     viewModel.createNewBlankProject(name)
                                     navigateTo("designer")
@@ -197,7 +241,9 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 },
                                 onCreateCustomPlugin = { name, prefix, cat, pins, res ->
                                     viewModel.registerCustomPlugin(name, prefix, cat, pins, res)
-                                }
+                                },
+                                initialQuery = pendingPartQuery,
+                                onInitialQueryConsumed = { pendingPartQuery = null }
                             )
                         }
 
@@ -226,7 +272,12 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 activeSimResult = uiState.simulationResult,
                                 activeProject = uiState.activeProject,
                                 currency = settings.currency,
-                                onSetCurrency = { viewModel.setCurrency(it) }
+                                onSetCurrency = { viewModel.setCurrency(it) },
+                                favoriteToolKeys = settings.favoriteToolKeys,
+                                onToggleFavoriteTool = { viewModel.toggleFavoriteTool(it) },
+                                onRecordRecentTool = { key, title -> viewModel.recordRecentTool(key, title) },
+                                initialToolId = pendingCalcToolId,
+                                onInitialToolConsumed = { pendingCalcToolId = null }
                             )
                         }
 
@@ -234,7 +285,12 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                             ConvertersScreen(
                                 onSwitchToCalculators = { navigateTo("calculators") },
                                 currency = settings.currency,
-                                onSetCurrency = { viewModel.setCurrency(it) }
+                                onSetCurrency = { viewModel.setCurrency(it) },
+                                favoriteToolKeys = settings.favoriteToolKeys,
+                                onToggleFavoriteTool = { viewModel.toggleFavoriteTool(it) },
+                                onRecordRecentTool = { key, title -> viewModel.recordRecentTool(key, title) },
+                                initialToolId = pendingConvToolId,
+                                onInitialToolConsumed = { pendingConvToolId = null }
                             )
                         }
 
@@ -242,7 +298,11 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                             DictionaryScreen(
                                 onBack = {
                                     if (!navController.popBackStack()) navigateTo("home")
-                                }
+                                },
+                                initialQuery = pendingDictQuery,
+                                onInitialQueryConsumed = { pendingDictQuery = null },
+                                bookmarkedIds = settings.bookmarkedDictionaryIds,
+                                onToggleBookmark = { viewModel.toggleDictionaryBookmark(it) }
                             )
                         }
 
@@ -273,6 +333,7 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                     navigateTo("designer")
                                 },
                                 onRenameActive = { name, folder -> viewModel.renameActiveProject(name, folder) },
+                                onMoveProjectToFolder = { proj, folder -> viewModel.moveProjectToFolder(proj, folder) },
                                 onOpenSettings = { navigateTo("settings") }
                             )
                         }

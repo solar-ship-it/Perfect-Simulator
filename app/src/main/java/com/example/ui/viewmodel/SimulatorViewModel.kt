@@ -54,6 +54,8 @@ data class SimulatorUiState(
     val activeWireLabel: String = "",
     val activeWireColorArgb: Long? = null,
     val clipboardComponents: List<PlacedComponent> = emptyList(),
+    val clipboardWires: List<WireSegment> = emptyList(),
+    val showLiveNodeLabels: Boolean = true,
     val zoomScale: Float = 1.0f,
     val panOffset: Offset = Offset(40f, 40f),
     val canUndo: Boolean = false,
@@ -302,6 +304,39 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(selectedWireId = wireId, selectedComponentIds = emptySet()) }
     }
 
+    fun selectComponentsInRect(
+        minX: Float,
+        minY: Float,
+        maxX: Float,
+        maxY: Float,
+        additive: Boolean = false
+    ) {
+        val loX = minOf(minX, maxX)
+        val hiX = maxOf(minX, maxX)
+        val loY = minOf(minY, maxY)
+        val hiY = maxOf(minY, maxY)
+        _uiState.update { st ->
+            val enclosed = st.activeProject.components
+                .filter { it.sheetId == st.activeSheetId && it.x in loX..hiX && it.y in loY..hiY }
+                .map { it.instanceId }
+                .toSet()
+            val next = if (additive) st.selectedComponentIds + enclosed else enclosed
+            st.copy(
+                selectedComponentIds = next,
+                selectedWireId = null,
+                statusBanner = if (next.isNotEmpty()) "Selected ${next.size} component(s)" else null
+            )
+        }
+    }
+
+    fun toggleLiveNodeLabels() {
+        _uiState.update { it.copy(showLiveNodeLabels = !it.showLiveNodeLabels) }
+    }
+
+    fun setShowLiveNodeLabels(enabled: Boolean) {
+        _uiState.update { it.copy(showLiveNodeLabels = enabled) }
+    }
+
     fun addComponentToCanvas(typeId: String, gridX: Float = 10f, gridY: Float = 8f, preset: CustomComponentPreset? = null) {
         val sheetId = _uiState.value.activeSheetId
         var createdId = ""
@@ -321,11 +356,38 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(selectedComponentIds = setOf(createdId), statusBanner = "Placed component") }
     }
 
+    fun recordUndoSnapshot() {
+        val cur = _uiState.value.activeProject
+        if (undoStack.lastOrNull() != cur) {
+            undoStack.addLast(cur)
+            if (undoStack.size > 60) undoStack.removeFirst()
+            redoStack.clear()
+            _uiState.update { it.copy(canUndo = undoStack.isNotEmpty(), canRedo = false) }
+        }
+    }
+
     fun moveComponent(instanceId: String, newX: Float, newY: Float) {
         mutateProject(recordUndo = false) { proj ->
             proj.copy(components = proj.components.map {
                 if (it.instanceId == instanceId) it.copy(x = newX, y = newY) else it
             })
+        }
+    }
+
+    fun moveSelectedBy(dx: Float, dy: Float, recordUndo: Boolean = false) {
+        val sel = _uiState.value.selectedComponentIds
+        if (sel.isEmpty() || (dx == 0f && dy == 0f)) return
+        mutateProject(recordUndo = recordUndo) { proj ->
+            proj.copy(
+                components = proj.components.map { c ->
+                    if (c.instanceId in sel) c.copy(x = c.x + dx, y = c.y + dy) else c
+                },
+                wires = proj.wires.map { w ->
+                    if (w.startComponentId in sel && w.endComponentId in sel && w.waypoints.isNotEmpty()) {
+                        w.copy(waypoints = w.waypoints.map { pt -> GridPoint(pt.x + dx, pt.y + dy) })
+                    } else w
+                }
+            )
         }
     }
 
@@ -356,9 +418,11 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         if (sel.isEmpty()) return
         val newIds = mutableSetOf<String>()
         mutateProject { proj ->
+            val idMap = mutableMapOf<String, String>()
+            val existingSoFar = proj.components.toMutableList()
             val copies = proj.components.filter { it.instanceId in sel }.map { orig ->
                 val inst = ComponentLibraryRegistry.instantiateComponent(
-                    orig.typeId, orig.x + 2f, orig.y + 2f, proj.components
+                    orig.typeId, orig.x + 2f, orig.y + 2f, existingSoFar
                 ).copy(
                     rotationDeg = orig.rotationDeg,
                     mirrorX = orig.mirrorX,
@@ -368,40 +432,99 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
                     customLabel = orig.customLabel,
                     sheetId = orig.sheetId
                 )
+                idMap[orig.instanceId] = inst.instanceId
                 newIds.add(inst.instanceId)
+                existingSoFar.add(inst)
                 inst
             }
-            proj.copy(components = proj.components + copies)
+            val copiedWires = proj.wires.filter {
+                it.startComponentId in idMap && it.endComponentId in idMap
+            }.map { w ->
+                w.copy(
+                    id = "w_${UUID.randomUUID().toString().take(8)}",
+                    startComponentId = idMap.getValue(w.startComponentId),
+                    endComponentId = idMap.getValue(w.endComponentId),
+                    waypoints = w.waypoints.map { pt -> GridPoint(pt.x + 2f, pt.y + 2f) }
+                )
+            }
+            proj.copy(components = proj.components + copies, wires = proj.wires + copiedWires)
         }
-        _uiState.update { it.copy(selectedComponentIds = newIds) }
+        _uiState.update { it.copy(selectedComponentIds = newIds, statusBanner = "Duplicated ${newIds.size} component(s)") }
     }
 
     fun copySelected() {
         val st = _uiState.value
-        val copied = st.activeProject.components.filter { it.instanceId in st.selectedComponentIds }
-        _uiState.update { it.copy(clipboardComponents = copied, statusBanner = "Copied ${copied.size} component(s)") }
+        val sel = st.selectedComponentIds
+        if (sel.isEmpty()) return
+        val copied = st.activeProject.components.filter { it.instanceId in sel }
+        val copiedWires = st.activeProject.wires.filter {
+            it.startComponentId in sel && it.endComponentId in sel
+        }
+        _uiState.update {
+            it.copy(
+                clipboardComponents = copied,
+                clipboardWires = copiedWires,
+                statusBanner = if (copiedWires.isNotEmpty()) {
+                    "Copied ${copied.size} part(s) & ${copiedWires.size} wire(s)"
+                } else {
+                    "Copied ${copied.size} component(s)"
+                }
+            )
+        }
     }
 
-    fun pasteClipboard() {
-        val clip = _uiState.value.clipboardComponents
+    fun pasteClipboard(offsetX: Float = 3f, offsetY: Float = 3f) {
+        val st = _uiState.value
+        val clip = st.clipboardComponents
+        val clipWires = st.clipboardWires
         if (clip.isEmpty()) return
         val newIds = mutableSetOf<String>()
+        var pastedWireCount = 0
         mutateProject { proj ->
+            val idMap = mutableMapOf<String, String>()
+            val existingSoFar = proj.components.toMutableList()
             val pasted = clip.map { orig ->
-                val inst = ComponentLibraryRegistry.instantiateComponent(orig.typeId, orig.x + 3f, orig.y + 3f, proj.components).copy(
+                val inst = ComponentLibraryRegistry.instantiateComponent(
+                    orig.typeId, orig.x + offsetX, orig.y + offsetY, existingSoFar
+                ).copy(
                     rotationDeg = orig.rotationDeg,
                     mirrorX = orig.mirrorX,
                     mirrorY = orig.mirrorY,
                     numericParams = orig.numericParams,
                     stringParams = orig.stringParams,
-                    sheetId = _uiState.value.activeSheetId
+                    customLabel = orig.customLabel,
+                    sheetId = st.activeSheetId
                 )
+                idMap[orig.instanceId] = inst.instanceId
                 newIds.add(inst.instanceId)
+                existingSoFar.add(inst)
                 inst
             }
-            proj.copy(components = proj.components + pasted)
+            val pastedWires = clipWires.filter {
+                it.startComponentId in idMap && it.endComponentId in idMap
+            }.map { w ->
+                w.copy(
+                    id = "w_${UUID.randomUUID().toString().take(8)}",
+                    startComponentId = idMap.getValue(w.startComponentId),
+                    endComponentId = idMap.getValue(w.endComponentId),
+                    waypoints = w.waypoints.map { pt -> GridPoint(pt.x + offsetX, pt.y + offsetY) },
+                    sheetId = st.activeSheetId
+                )
+            }
+            pastedWireCount = pastedWires.size
+            proj.copy(components = proj.components + pasted, wires = proj.wires + pastedWires)
         }
-        _uiState.update { it.copy(selectedComponentIds = newIds) }
+        _uiState.update {
+            it.copy(
+                selectedComponentIds = newIds,
+                selectedWireId = null,
+                statusBanner = if (pastedWireCount > 0) {
+                    "Pasted ${newIds.size} part(s) & $pastedWireCount wire(s)"
+                } else {
+                    "Pasted ${newIds.size} component(s)"
+                }
+            )
+        }
     }
 
     fun groupSelected() {
@@ -762,6 +885,24 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         mutateProject { proj -> proj.copy(name = newName.trim(), folder = newFolder.trim().ifBlank { "General" }) }
     }
 
+    fun moveProjectToFolder(project: CircuitProject, newFolder: String) {
+        val cleanFolder = newFolder.trim().ifBlank { "General" }
+        val updated = project.copy(folder = cleanFolder, updatedAt = System.currentTimeMillis())
+        viewModelScope.launch {
+            repository.saveProject(updated)
+            if (_uiState.value.activeProject.id == project.id) {
+                _uiState.update {
+                    it.copy(
+                        activeProject = it.activeProject.copy(folder = cleanFolder, updatedAt = updated.updatedAt),
+                        statusBanner = "Moved '${project.name}' to $cleanFolder"
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(statusBanner = "Moved '${project.name}' to $cleanFolder") }
+            }
+        }
+    }
+
     fun saveCustomPresetFromSelected(presetName: String) {
         val st = _uiState.value
         val compId = st.selectedComponentIds.firstOrNull() ?: return
@@ -989,5 +1130,9 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
     fun setShowGrid(show: Boolean) { viewModelScope.launch { settingsStore.setShowGrid(show) } }
     fun setSnapToGrid(snap: Boolean) { viewModelScope.launch { settingsStore.setSnapToGrid(snap) } }
     fun setAutosave(enabled: Boolean) { viewModelScope.launch { settingsStore.setAutosave(enabled) } }
+    fun toggleFavoriteTool(key: String) { viewModelScope.launch { settingsStore.toggleFavoriteTool(key) } }
+    fun recordRecentTool(key: String, title: String) { viewModelScope.launch { settingsStore.recordRecentTool(key, title) } }
+    fun clearRecentTools() { viewModelScope.launch { settingsStore.clearRecentTools() } }
+    fun toggleDictionaryBookmark(termId: String) { viewModelScope.launch { settingsStore.toggleDictionaryBookmark(termId) } }
     fun dismissBanner() { _uiState.update { it.copy(statusBanner = null) } }
 }

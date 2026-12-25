@@ -67,6 +67,7 @@ fun ProjectsScreen(
     onSaveProjectExport: (ExportFormat) -> Unit = {},
     onImportJson: (String) -> Unit,
     onRenameActive: (String, String) -> Unit,
+    onMoveProjectToFolder: (CircuitProject, String) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -76,7 +77,11 @@ fun ProjectsScreen(
     var selectedFolder by remember { mutableStateOf("All") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var folderTargetProject by remember { mutableStateOf<CircuitProject?>(null) }
     var showQuickExportMenu by remember { mutableStateOf(false) }
+    val presetFolders = remember(projects) {
+        (listOf("General", "Analog", "Power Lab", "Digital", "RF", "Filters") + projects.map { it.folder }).distinct()
+    }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -213,58 +218,123 @@ fun ProjectsScreen(
                         FilterChip(selected = selectedFolder == f, onClick = { selectedFolder = f }, label = { Text(f) })
                     }
                 }
-                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(filteredProjects, key = { it.id }) { proj ->
-                        Surface(
-                            onClick = { onOpenProject(proj) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
+                if (filteredProjects.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("projects_empty_state"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(24.dp)
                         ) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            proj.name,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        if (proj.id in cloudProjectIds) {
-                                            Icon(
-                                                imageVector = Icons.Default.CloudDone,
-                                                contentDescription = "Synced to cloud",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
+                            Icon(
+                                imageVector = Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text(
+                                text = if (searchQuery.isNotBlank() || selectedFolder != "All") {
+                                    "No matching circuits in this folder"
+                                } else {
+                                    "No saved circuits yet"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (searchQuery.isNotBlank() || selectedFolder != "All") {
+                                TextButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        selectedFolder = "All"
+                                    },
+                                    modifier = Modifier.testTag("projects_clear_filter_btn")
+                                ) {
+                                    Text("Clear Filter")
+                                }
+                            } else {
+                                FilledTonalButton(onClick = { showCreateDialog = true }) {
+                                    Text("Create New Project")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filteredProjects, key = { it.id }) { proj ->
+                            Surface(
+                                onClick = { onOpenProject(proj) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("project_card_${proj.id}")
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                proj.name,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
+                                            if (proj.id in cloudProjectIds) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CloudDone,
+                                                    contentDescription = "Synced to cloud",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            "${proj.folder} • ${proj.components.size} parts • ${proj.wires.size} wires",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { folderTargetProject = proj },
+                                        modifier = Modifier.testTag("project_folder_btn_${proj.id}")
+                                    ) {
+                                        Icon(Icons.Default.FolderOpen, contentDescription = "Move to Folder")
+                                    }
+                                    IconButton(
+                                        onClick = { onDuplicate(proj) },
+                                        modifier = Modifier.testTag("project_duplicate_btn_${proj.id}")
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate Project")
+                                    }
+                                    var showCardExport by remember(proj.id) { mutableStateOf(false) }
+                                    Box {
+                                        IconButton(onClick = { showCardExport = true }) {
+                                            Icon(Icons.Default.Share, contentDescription = "Export / Share Project")
+                                        }
+                                        DropdownMenu(expanded = showCardExport, onDismissRequest = { showCardExport = false }) {
+                                            DropdownMenuItem(text = { Text("Save PNG Diagram") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PNG) })
+                                            DropdownMenuItem(text = { Text("Share PNG Diagram") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PNG) })
+                                            DropdownMenuItem(text = { Text("Save PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PDF) })
+                                            DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PDF) })
+                                            DropdownMenuItem(text = { Text("Share .psim.json") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PROJECT_JSON) })
                                         }
                                     }
-                                    Text(
-                                        "${proj.folder} • ${proj.components.size} parts • ${proj.wires.size} wires",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = { onDuplicate(proj) }) { Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate") }
-                                var showCardExport by remember(proj.id) { mutableStateOf(false) }
-                                Box {
-                                    IconButton(onClick = { showCardExport = true }) {
-                                        Icon(Icons.Default.Share, contentDescription = "Export / Share Project")
-                                    }
-                                    DropdownMenu(expanded = showCardExport, onDismissRequest = { showCardExport = false }) {
-                                        DropdownMenuItem(text = { Text("Save PNG Diagram") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PNG) })
-                                        DropdownMenuItem(text = { Text("Share PNG Diagram") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PNG) })
-                                        DropdownMenuItem(text = { Text("Save PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PDF) })
-                                        DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PDF) })
-                                        DropdownMenuItem(text = { Text("Share .psim.json") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PROJECT_JSON) })
+                                    IconButton(
+                                        onClick = { onDelete(proj.id) },
+                                        modifier = Modifier.testTag("project_delete_btn_${proj.id}")
+                                    ) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Project")
                                     }
                                 }
-                                IconButton(onClick = { onDelete(proj.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete") }
                             }
                         }
                     }
@@ -337,7 +407,7 @@ fun ProjectsScreen(
 
     if (showCreateDialog) {
         var name by remember { mutableStateOf("New Engineering Project") }
-        var folder by remember { mutableStateOf("Power Lab") }
+        var folder by remember { mutableStateOf(if (selectedFolder != "All") selectedFolder else "Power Lab") }
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             title = { Text("New Circuit Project") },
@@ -345,12 +415,74 @@ fun ProjectsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Project Name") }, singleLine = true)
                     OutlinedTextField(value = folder, onValueChange = { folder = it }, label = { Text("Folder") }, singleLine = true)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        presetFolders.forEach { preset ->
+                            FilterChip(
+                                selected = folder == preset,
+                                onClick = { folder = preset },
+                                label = { Text(preset, maxLines = 1) }
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(onClick = { showCreateDialog = false; onCreateNew(name, folder) }) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    folderTargetProject?.let { target ->
+        var folderInput by remember(target.id) { mutableStateOf(target.folder) }
+        AlertDialog(
+            onDismissRequest = { folderTargetProject = null },
+            title = { Text("Move to Folder") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        target.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    OutlinedTextField(
+                        value = folderInput,
+                        onValueChange = { folderInput = it },
+                        label = { Text("Folder Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("move_folder_input")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        presetFolders.forEach { preset ->
+                            FilterChip(
+                                selected = folderInput == preset,
+                                onClick = { folderInput = preset },
+                                label = { Text(preset, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onMoveProjectToFolder(target, folderInput)
+                        folderTargetProject = null
+                    },
+                    modifier = Modifier.testTag("move_folder_confirm_btn")
+                ) {
+                    Text("Move")
+                }
+            },
+            dismissButton = { TextButton(onClick = { folderTargetProject = null }) { Text("Cancel") } }
         )
     }
 

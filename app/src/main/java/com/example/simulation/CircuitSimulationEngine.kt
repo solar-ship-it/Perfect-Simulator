@@ -1831,11 +1831,26 @@ object CircuitSimulationEngine {
             }
             "opamp", "comparator", "instrumentation_amp", "diff_amp" -> {
                 val vp = v("vp"); val vn = v("vn"); val vOut = v("out")
-                val gain = if (c.typeId == "opamp") 1000.0 else c.getParam("gain", 100.0)
+                val gain = if (c.typeId == "opamp") {
+                    c.getParam("aol", 1e5).coerceIn(100.0, 1e6)
+                } else {
+                    c.getParam("gain", if (c.typeId == "diff_amp") 10.0 else 100.0)
+                }
                 val vPos = c.getParam("vRailPos", c.getParam("vHigh", 15.0))
                 val vNeg = c.getParam("vRailNeg", c.getParam("vLow", -15.0))
-                val targetV = (gain * (vp - vn)).coerceIn(vNeg, vPos)
-                val iOut = (targetV - vOut) / 10.0
+                val rOut = c.getParam("rOut", 10.0).coerceIn(1.0, 500.0)
+                val vDiff = vp - vn
+                val rawOut = gain * vDiff
+                val targetV = if (c.typeId == "comparator") {
+                    if (vDiff >= 0.0) vPos else vNeg
+                } else if (rawOut >= vNeg - 0.01 && rawOut <= vPos + 0.01) {
+                    rawOut
+                } else {
+                    val midRail = 0.5 * (vPos + vNeg)
+                    val halfSpan = (0.5 * (vPos - vNeg)).coerceAtLeast(0.1)
+                    midRail + halfSpan * tanh((rawOut - midRail) / halfSpan)
+                }
+                val iOut = (targetV - vOut) / rOut
                 val railDrop = if (iOut >= 0.0) max(0.5, vPos - vOut) else max(0.5, vOut - vNeg)
                 val iqHeat = 0.002 * abs(vPos - vNeg)
                 abs(iOut) * railDrop + iqHeat

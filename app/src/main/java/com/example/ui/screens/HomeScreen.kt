@@ -23,6 +23,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.domain.reference.GlobalAppSearch
+import com.example.domain.reference.GlobalSearchHit
+import com.example.domain.reference.GlobalSearchKind
 import com.example.BuildConfig
 import com.example.R
 import com.example.domain.calculators.ElectricalConversionCalculators
@@ -51,6 +55,11 @@ private data class DomainLabModule(
 fun HomeScreen(
     activeProject: CircuitProject,
     recentProjects: List<CircuitProject>,
+    favoriteToolKeys: List<String> = emptyList(),
+    recentTools: List<com.example.data.settings.RecentToolRecord> = emptyList(),
+    onOpenToolKey: (String) -> Unit = {},
+    onOpenSearchHit: (GlobalSearchHit) -> Unit = {},
+    onClearRecentTools: () -> Unit = {},
     onNewBlankProject: (String) -> Unit,
     onOpenDesigner: () -> Unit,
     onOpenTemplate: (CircuitProject, SimulationMode) -> Unit,
@@ -62,6 +71,10 @@ fun HomeScreen(
     val labColors = LocalLabColors.current
     var showNewDialog by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("Power Lab Circuit") }
+    var globalQuery by rememberSaveable { mutableStateOf("") }
+    val searchHits = remember(globalQuery) {
+        if (globalQuery.isBlank()) emptyList() else GlobalAppSearch.search(globalQuery, limitPerKind = 4)
+    }
 
     val domainModules = remember {
         listOf(
@@ -87,7 +100,10 @@ fun HomeScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .testTag("home_lazy_list"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 20.dp)
     ) {
@@ -145,6 +161,136 @@ fun HomeScreen(
                 }
             }
         }
+
+        // Unified Global Search Bar
+        item(key = "home_global_search") {
+            OutlinedTextField(
+                value = globalQuery,
+                onValueChange = { globalQuery = it },
+                placeholder = { Text("Search tools, K-Map, Regex, parts, terms...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (globalQuery.isNotEmpty()) {
+                        IconButton(
+                            onClick = { globalQuery = "" },
+                            modifier = Modifier.testTag("home_global_search_clear")
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_global_search_input")
+            )
+        }
+
+        // Instant Global Search Results
+        if (globalQuery.isNotBlank()) {
+            item(key = "home_search_results") {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_search_results_card")
+                ) {
+                    if (searchHits.isEmpty()) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "No matches for \"$globalQuery\"",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "Try searching IPv6, Regex, JSON, K-Map, Resistor, or Ohm",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                            val grouped = searchHits.groupBy { it.kind }
+                            grouped.entries.forEachIndexed { gIdx, (kind, itemsForKind) ->
+                                Text(
+                                    text = "${kind.label.uppercase()}S (${itemsForKind.size})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
+                                itemsForKind.forEach { hit ->
+                                    val icon = when (hit.kind) {
+                                        GlobalSearchKind.CALCULATOR -> Icons.Default.Calculate
+                                        GlobalSearchKind.CONVERTER -> Icons.Default.SwapHoriz
+                                        GlobalSearchKind.TEMPLATE -> Icons.Default.DashboardCustomize
+                                        GlobalSearchKind.DICTIONARY -> Icons.AutoMirrored.Filled.MenuBook
+                                        GlobalSearchKind.COMPONENT -> Icons.Default.Memory
+                                    }
+                                    Surface(
+                                        onClick = { onOpenSearchHit(hit) },
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("home_search_hit_${hit.key}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = hit.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = hit.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Icon(
+                                                Icons.Default.ChevronRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (gIdx < grouped.size - 1) {
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                        modifier = Modifier.padding(vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
 
         // Clean Active Workspace Hero Card
         item {
@@ -220,11 +366,11 @@ fun HomeScreen(
         // Minimal 2x3 Quick Launch Grid
         item {
             val calcCount = remember {
-                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 3
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 7
             }
             val convCount = remember {
                 ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
-                    ElectricalUnitConverters.categories.size + 2
+                    ElectricalUnitConverters.categories.size + 5
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -280,6 +426,140 @@ fun HomeScreen(
                         onClick = { onNavigateRoute("dictionary") },
                         modifier = Modifier.weight(1f).testTag("home_nav_dictionary")
                     )
+                }
+            }
+        }
+
+        // Pinned Favorite Tools
+        if (favoriteToolKeys.isNotEmpty()) {
+            item(key = "pinned_tools_section") {
+                val recentTitleMap = remember(recentTools) { recentTools.associate { it.key to it.title } }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = null,
+                                tint = labColors.warningColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("Pinned Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Text(
+                            "${favoriteToolKeys.size} saved",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.testTag("home_pinned_tools_row")
+                    ) {
+                        items(favoriteToolKeys, key = { it }) { toolKey ->
+                            val isConv = toolKey.startsWith("conv:")
+                            val label = remember(toolKey, recentTitleMap) {
+                                recentTitleMap[toolKey] ?: resolveToolDisplayTitle(toolKey)
+                            }
+                            Surface(
+                                onClick = { onOpenToolKey(toolKey) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, labColors.warningColor.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .widthIn(min = 148.dp, max = 210.dp)
+                                    .testTag("home_fav_tool_${toolKey.substringAfter(':')}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isConv) Icons.Default.SwapHoriz else Icons.Default.Calculate,
+                                        contentDescription = null,
+                                        tint = labColors.warningColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (isConv) "Converter" else "Calculator",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Recent Tools History
+        if (recentTools.isNotEmpty()) {
+            item(key = "recent_tools_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("Recent Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        TextButton(
+                            onClick = onClearRecentTools,
+                            modifier = Modifier.testTag("home_clear_recent_tools_btn")
+                        ) { Text("Clear") }
+                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("home_recent_tools_row")
+                    ) {
+                        items(recentTools.take(8), key = { it.key }) { rec ->
+                            AssistChip(
+                                onClick = { onOpenToolKey(rec.key) },
+                                label = {
+                                    Text(
+                                        text = rec.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (rec.key.startsWith("conv:")) Icons.Default.SwapHoriz else Icons.Default.Calculate,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                modifier = Modifier.testTag("home_recent_tool_${rec.key.substringAfter(':')}")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -375,6 +655,7 @@ fun HomeScreen(
                 }
             }
         }
+        } // end else (dashboard when globalQuery blank)
     }
 
     if (showNewDialog) {
@@ -431,6 +712,47 @@ private fun QuickLaunchTile(
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+private fun resolveToolDisplayTitle(toolKey: String): String {
+    val id = toolKey.substringAfter(':')
+    return when (id) {
+        "ic_pinout_lab" -> "IC Pinout Viewer"
+        "cse_dev_utils_lab" -> "Regex, JSON & Cron"
+        "boolean_kmap_lab" -> "Boolean, Table & K-Map"
+        "cse_ipv6_ports_lab" -> "IPv6, CIDR & Ports"
+        "cse_subnet_vlsm_lab" -> "Subnet, CIDR & VLSM"
+        "cse_base_bitwise_lab" -> "Base, Bitwise & IEEE 754"
+        "cse_network_link_lab" -> "Bandwidth, BDP & RF Link"
+        "thd_spectrum_lab" -> "THD & Spectrum"
+        "bode_plot_lab" -> "Bode Response"
+        "pcb_gerber_lab" -> "PCB Netlist & Gerber"
+        "monte_carlo_lab" -> "Monte Carlo"
+        "transformer_design_lab" -> "Transformer Lab"
+        "ipc_2221_trace_lab" -> "PCB Trace Width"
+        "analog_filter_lab" -> "Analog Filter Design"
+        "resistor_code_lab" -> "Resistor Color & SMD"
+        "bjt_bias_lab" -> "BJT Bias & Load Line"
+        "tx_line_match_lab" -> "Tx Line & Z-Match"
+        "bess_lab" -> "BESS Sizing & PCS"
+        "solar_roi_lab" -> "Solar PV ROI"
+        "load_lab" -> "Load & Bill Calc"
+        "special_wire_gauge" -> "Wire Gauge (AWG)"
+        "special_ac_wave" -> "AC RMS / Peak / Avg"
+        "special_ascii_text" -> "ASCII / Hex / Base64"
+        "special_number_base" -> "Number Base & IEEE 754"
+        "special_ip_cidr" -> "IPv4 / CIDR Mask"
+        else -> {
+            if (toolKey.startsWith("conv:unit_")) {
+                val catId = id.removePrefix("unit_")
+                ElectricalUnitConverters.categories.firstOrNull { it.id == catId }?.title ?: catId
+            } else {
+                EngineeringCalculators.all.firstOrNull { it.id == id }?.title?.removeSuffix(" Calculator")
+                    ?: ElectricalConversionCalculators.all.firstOrNull { it.id == id }?.title?.removeSuffix(" Calculator")
+                    ?: id.replace('_', ' ').replaceFirstChar { it.uppercase() }
             }
         }
     }
