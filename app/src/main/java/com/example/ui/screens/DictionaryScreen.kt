@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.reference.DictionaryCategory
 import com.example.domain.reference.DictionaryEntry
+import com.example.domain.reference.DictionaryLabLink
+import com.example.domain.reference.DictionaryLabLinks
 import com.example.domain.reference.ElectricalDictionary
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
@@ -43,6 +45,7 @@ fun DictionaryScreen(
     onInitialQueryConsumed: () -> Unit = {},
     bookmarkedIds: Set<String>? = null,
     onToggleBookmark: ((String) -> Unit)? = null,
+    onOpenRelatedTool: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -92,6 +95,7 @@ fun DictionaryScreen(
             onInitialQueryConsumed = onInitialQueryConsumed,
             bookmarkedIds = bookmarkedIds,
             onToggleBookmark = onToggleBookmark,
+            onOpenRelatedTool = onOpenRelatedTool,
             modifier = Modifier.weight(1f)
         )
     }
@@ -103,6 +107,7 @@ fun DictionaryPane(
     onInitialQueryConsumed: () -> Unit = {},
     bookmarkedIds: Set<String>? = null,
     onToggleBookmark: ((String) -> Unit)? = null,
+    onOpenRelatedTool: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -368,7 +373,9 @@ fun DictionaryPane(
                             }
                         },
                         accentColor = labColors.voltagePositive,
-                        formulaColor = labColors.currentFlow
+                        formulaColor = labColors.currentFlow,
+                        labLink = DictionaryLabLinks.findLabForEntry(entry),
+                        onOpenRelatedTool = onOpenRelatedTool
                     )
                 }
             }
@@ -385,7 +392,9 @@ private fun DictionaryEntryCard(
     onToggleBookmark: () -> Unit,
     onJumpToRelated: (String) -> Unit,
     accentColor: androidx.compose.ui.graphics.Color,
-    formulaColor: androidx.compose.ui.graphics.Color
+    formulaColor: androidx.compose.ui.graphics.Color,
+    labLink: DictionaryLabLink? = null,
+    onOpenRelatedTool: ((String) -> Unit)? = null
 ) {
     Surface(
         onClick = onToggleExpand,
@@ -519,6 +528,23 @@ private fun DictionaryEntryCard(
                                     color = formulaColor
                                 )
                             }
+                        }
+                    }
+
+                    if (labLink != null && onOpenRelatedTool != null) {
+                        FilledTonalButton(
+                            onClick = { onOpenRelatedTool(labLink.toolKey) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dict_open_lab_${entry.id}")
+                        ) {
+                            Icon(
+                                imageVector = if (labLink.toolKey.startsWith("conv:")) Icons.Default.SwapHoriz else Icons.Default.Calculate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(labLink.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 

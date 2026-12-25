@@ -25,6 +25,7 @@ data class GlobalSearchHit(
 object GlobalAppSearch {
 
     private val featuredCalculators = listOf(
+        Triple("analog_555_led_opamp_lab", "555, LED & Op-Amp Lab", "Astable/monostable 555 timer, LED E12/E24 resistor & op-amp gain"),
         Triple("ic_pinout_lab", "IC Pinout Viewer", "NE555, LM358, LM741, TL072, LM7805, 74HC595, L293D, ESP32 & Arduino"),
         Triple("boolean_kmap_lab", "Boolean, Table & K-Map", "SOP/POS simplifier, truth table & Gray K-Map"),
         Triple("cse_dev_utils_lab", "Regex, JSON & Cron", "Pattern tester, JSON formatter & cron schedule"),

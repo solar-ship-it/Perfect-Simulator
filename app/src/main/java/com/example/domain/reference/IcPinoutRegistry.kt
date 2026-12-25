@@ -26,6 +26,14 @@ data class IcPin(
     val notes: String = ""
 )
 
+data class IcPreset(
+    val id: String,
+    val label: String,
+    val summary: String,
+    val valuesText: String,
+    val focusPin: Int
+)
+
 data class IcSpec(
     val id: String,
     val name: String,
@@ -289,6 +297,49 @@ object IcPinoutRegistry {
             tip = "Avoid driving loads on D0/D1 when uploading sketches or using USB Serial Monitor."
         )
     )
+
+    private val presetsByIc: Map<String, List<IcPreset>> = mapOf(
+        "ne555" to listOf(
+            IcPreset("555_blink_1hz", "1 Hz LED Blink", "Astable oscillator driving a status LED on Pin 3.", "R1=1 kΩ, R2=6.8 kΩ, C=100 µF → f≈0.99 Hz, D≈53.4%", 3),
+            IcPreset("555_ir_38khz", "38 kHz IR Carrier", "High-frequency burst carrier for IR receiver modules.", "R1=1 kΩ, R2=1.4 kΩ, C=10 nF → f≈37.9 kHz", 3),
+            IcPreset("555_one_shot", "100 ms Debounce", "Monostable pulse triggered on Pin 2 active-LOW edge.", "R=9.1 kΩ, C=10 µF → tW≈100 ms (tie Pin 4 to VCC)", 2)
+        ),
+        "lm358" to listOf(
+            IcPreset("358_amp_11x", "×11 Single-Supply", "Non-inverting sensor amp from 0–5 V rail.", "Rin=1 kΩ, Rf=10 kΩ → Av=11 V/V (+20.8 dB)", 1),
+            IcPreset("358_buffer", "ADC Buffer (×1)", "Tie Pin 1 (OUT1) straight to Pin 2 (IN1−).", "Low-impedance drive into MCU ADC pin", 3)
+        ),
+        "lm741" to listOf(
+            IcPreset("741_inv_10x", "×−10 Inverter", "Classic dual-supply (±12 V) inverting amplifier.", "Rin=1 kΩ, Rf=10 kΩ → Av=−10 (180° phase)", 6),
+            IcPreset("741_offset", "Offset Null Trim", "Use 10 kΩ pot across Pin 1 & 5 with wiper to V−.", "Zeros small input offset voltage drift", 1)
+        ),
+        "tl072" to listOf(
+            IcPreset("072_audio_pre", "Audio Preamp ×10", "Low-noise JFET stage for mic or guitar signals.", "Rin=10 kΩ, Rf=91 kΩ → Av≈10.1, slew 13 V/µs", 1),
+            IcPreset("072_sallen_key", "Sallen-Key LPF", "2nd-order active low-pass audio filter.", "Equal R=10 kΩ, C=15 nF → fc≈1.06 kHz", 3)
+        ),
+        "lm7805" to listOf(
+            IcPreset("7805_basic", "5V / 500 mA PSU", "Standard linear rail from 9–12 V DC adapter.", "Cin=0.33 µF, Cout=0.1 µF; Pd=(9−5)×0.5 = 2 W (heatsink!)", 3),
+            IcPreset("7805_thermal", "Heat Budget Check", "Check metal tab dissipation above 1 W.", "Tab is tied directly to Pin 2 (GND)", 2)
+        ),
+        "74hc595" to listOf(
+            IcPreset("595_3pin", "3-Pin MCU Chain", "Drive 8–32 LEDs with SER, SRCLK & RCLK.", "Tie OE' (13) to GND and SRCLR' (10) to VCC", 14),
+            IcPreset("595_cascade", "Cascade 2nd Chip", "Chain Pin 9 (QH') into next chip Pin 14 (SER).", "Share SRCLK (11) & RCLK (12) across chips", 9)
+        ),
+        "l293d" to listOf(
+            IcPreset("l293_motor_a", "Motor A PWM", "Speed control via EN1,2 (Pin 1) PWM signal.", "1A=HIGH, 2A=LOW → forward; swap for reverse", 1),
+            IcPreset("l293_split_pwr", "Split Logic/Motor", "Clean 5 V logic on Pin 16, 12 V motor on Pin 8.", "Tie all 4 center GND pins (4,5,12,13) to heatsink plane", 8)
+        ),
+        "esp32_devkit" to listOf(
+            IcPreset("esp_i2c", "Default I2C Bus", "OLED/sensor bus on G21 (SDA) and G22 (SCL).", "Pull-ups 4.7 kΩ to 3.3 V (never 5 V!)", 29),
+            IcPreset("esp_adc_wifi", "Wi-Fi Safe ADC1", "Read analog sensors while Wi-Fi is active.", "Use G32–G39 (ADC1); avoid ADC2 during Wi-Fi", 6),
+            IcPreset("esp_spi", "VSPI Flash/LCD", "Fast hardware SPI pins for displays or SD.", "MOSI=G23, MISO=G19, SCK=G18, CS=G5", 30)
+        ),
+        "arduino_uno" to listOf(
+            IcPreset("uno_i2c", "I2C Sensor Bus", "Standard Wire.h bus on A4 (SDA) & A5 (SCL).", "Works at 5 V logic with 4.7 kΩ pull-ups", 10),
+            IcPreset("uno_spi", "SPI SD / Radio", "Hardware SPI on D10–D13.", "MOSI=D11, MISO=D12, SCK=D13, SS=D10", 20)
+        )
+    )
+
+    fun presetsFor(icId: String): List<IcPreset> = presetsByIc[icId].orEmpty()
 
     fun search(query: String, category: IcCategory? = null): List<IcSpec> {
         val q = query.trim()

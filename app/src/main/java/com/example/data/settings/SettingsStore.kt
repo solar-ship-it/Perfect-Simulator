@@ -27,7 +27,8 @@ data class UserSettings(
     val recoveryJson: String? = null,
     val favoriteToolKeys: List<String> = emptyList(),
     val recentTools: List<RecentToolRecord> = emptyList(),
-    val bookmarkedDictionaryIds: Set<String> = emptySet()
+    val bookmarkedDictionaryIds: Set<String> = emptySet(),
+    val favoriteIcIds: Set<String> = emptySet()
 )
 
 class SettingsStore(private val context: Context) {
@@ -43,6 +44,7 @@ class SettingsStore(private val context: Context) {
         val FAVORITE_TOOLS = stringPreferencesKey("favorite_tool_keys")
         val RECENT_TOOLS = stringPreferencesKey("recent_tool_entries")
         val DICT_BOOKMARKS = stringPreferencesKey("dictionary_bookmarks")
+        val FAVORITE_ICS = stringPreferencesKey("favorite_ic_ids")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -74,6 +76,12 @@ class SettingsStore(private val context: Context) {
             favoriteToolKeys = favs,
             recentTools = recents,
             bookmarkedDictionaryIds = prefs[Keys.DICT_BOOKMARKS]
+                ?.split('\n')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                .orEmpty(),
+            favoriteIcIds = prefs[Keys.FAVORITE_ICS]
                 ?.split('\n')
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
@@ -169,6 +177,23 @@ class SettingsStore(private val context: Context) {
                 current.remove(clean)
             }
             prefs[Keys.DICT_BOOKMARKS] = current.joinToString("\n")
+        }
+    }
+
+    suspend fun toggleFavoriteIc(icId: String) {
+        val clean = icId.trim().replace("\n", "")
+        if (clean.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_ICS]
+                ?.split('\n')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            if (!current.add(clean)) {
+                current.remove(clean)
+            }
+            prefs[Keys.FAVORITE_ICS] = current.joinToString("\n")
         }
     }
 }

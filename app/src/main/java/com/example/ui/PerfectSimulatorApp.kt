@@ -275,6 +275,8 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onSetCurrency = { viewModel.setCurrency(it) },
                                 favoriteToolKeys = settings.favoriteToolKeys,
                                 onToggleFavoriteTool = { viewModel.toggleFavoriteTool(it) },
+                                favoriteIcIds = settings.favoriteIcIds,
+                                onToggleFavoriteIc = { viewModel.toggleFavoriteIc(it) },
                                 onRecordRecentTool = { key, title -> viewModel.recordRecentTool(key, title) },
                                 initialToolId = pendingCalcToolId,
                                 onInitialToolConsumed = { pendingCalcToolId = null }
@@ -302,7 +304,16 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 initialQuery = pendingDictQuery,
                                 onInitialQueryConsumed = { pendingDictQuery = null },
                                 bookmarkedIds = settings.bookmarkedDictionaryIds,
-                                onToggleBookmark = { viewModel.toggleDictionaryBookmark(it) }
+                                onToggleBookmark = { viewModel.toggleDictionaryBookmark(it) },
+                                onOpenRelatedTool = { key ->
+                                    if (key.startsWith("conv:")) {
+                                        pendingConvToolId = key.removePrefix("conv:")
+                                        navigateTo("converters")
+                                    } else {
+                                        pendingCalcToolId = key.removePrefix("calc:")
+                                        navigateTo("calculators")
+                                    }
+                                }
                             )
                         }
 

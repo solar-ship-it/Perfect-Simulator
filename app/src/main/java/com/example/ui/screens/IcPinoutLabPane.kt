@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +69,8 @@ private fun pinAccentColor(type: IcPinType): Color {
 
 @Composable
 fun IcPinoutLabPane(
+    favoriteIcIds: Set<String> = emptySet(),
+    onToggleFavoriteIc: (String) -> Unit = {},
     onReportSnapshot: (List<Pair<String, String>>, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -74,21 +78,37 @@ fun IcPinoutLabPane(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    var pinnedOnly by rememberSaveable { mutableStateOf(false) }
     var selectedIcId by rememberSaveable { mutableStateOf(IcPinoutRegistry.specs.first().id) }
     var selectedPinNumber by rememberSaveable { mutableIntStateOf(1) }
     var pinFilter by rememberSaveable { mutableStateOf(PinFilterGroup.ALL) }
+    var activePresetId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val selectedCategory = remember(selectedCategoryName) {
         selectedCategoryName?.let { name -> IcCategory.entries.firstOrNull { it.name == name } }
     }
 
-    val matchingSpecs = remember(searchQuery, selectedCategory) {
-        IcPinoutRegistry.search(searchQuery, selectedCategory)
+    LaunchedEffect(favoriteIcIds.size) {
+        if (favoriteIcIds.isEmpty() && pinnedOnly) {
+            pinnedOnly = false
+        }
+    }
+
+    val matchingSpecs = remember(searchQuery, selectedCategory, pinnedOnly, favoriteIcIds) {
+        val base = IcPinoutRegistry.search(searchQuery, selectedCategory)
+        if (pinnedOnly) base.filter { it.id in favoriteIcIds } else base
     }
 
     val activeIc = remember(matchingSpecs, selectedIcId) {
         matchingSpecs.firstOrNull { it.id == selectedIcId }
             ?: matchingSpecs.firstOrNull()
+    }
+
+    val activePresets = remember(activeIc?.id) {
+        activeIc?.let { IcPinoutRegistry.presetsFor(it.id) }.orEmpty()
+    }
+    val selectedPreset = remember(activePresets, activePresetId) {
+        activePresets.firstOrNull { it.id == activePresetId }
     }
 
     LaunchedEffect(activeIc?.id) {
@@ -152,15 +172,38 @@ fun IcPinoutLabPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilterChip(
-                selected = selectedCategory == null,
-                onClick = { selectedCategoryName = null },
+                selected = selectedCategory == null && !pinnedOnly,
+                onClick = {
+                    selectedCategoryName = null
+                    pinnedOnly = false
+                },
                 label = { Text("All (${IcPinoutRegistry.specs.size})", maxLines = 1, softWrap = false) },
                 modifier = Modifier.testTag("ic_cat_all")
             )
+            if (favoriteIcIds.isNotEmpty()) {
+                FilterChip(
+                    selected = pinnedOnly,
+                    onClick = {
+                        pinnedOnly = !pinnedOnly
+                        if (pinnedOnly) selectedCategoryName = null
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = labColors.warningColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text("Pinned (${favoriteIcIds.size})", maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("ic_cat_pinned")
+                )
+            }
             IcCategory.entries.forEach { cat ->
                 FilterChip(
-                    selected = selectedCategory == cat,
+                    selected = selectedCategory == cat && !pinnedOnly,
                     onClick = {
+                        pinnedOnly = false
                         selectedCategoryName = if (selectedCategory == cat) null else cat.name
                     },
                     label = { Text(cat.label, maxLines = 1, softWrap = false) },
@@ -213,13 +256,25 @@ fun IcPinoutLabPane(
             ) {
                 matchingSpecs.forEach { ic ->
                     val isActive = ic.id == activeIc.id
+                    val isFav = ic.id in favoriteIcIds
                     FilterChip(
                         selected = isActive,
                         onClick = {
                             selectedIcId = ic.id
                             selectedPinNumber = ic.allPins.firstOrNull()?.number ?: 1
                             pinFilter = PinFilterGroup.ALL
+                            activePresetId = null
                         },
+                        leadingIcon = if (isFav) {
+                            {
+                                Icon(
+                                    Icons.Filled.Star,
+                                    contentDescription = "Pinned IC",
+                                    tint = labColors.warningColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else null,
                         label = {
                             Text(
                                 text = ic.name,
@@ -271,16 +326,31 @@ fun IcPinoutLabPane(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            CopyIconButton(
-                                textToCopy = buildString {
-                                    appendLine("${activeIc.name} (${activeIc.packageName})")
-                                    appendLine("Supply: ${activeIc.supplyRange} | Current: ${activeIc.maxCurrent}")
-                                    appendLine(activeIc.summary)
-                                    if (activeIc.tip.isNotBlank()) append("Tip: ${activeIc.tip}")
-                                },
-                                contentDescription = "Copy IC specs",
-                                testTag = "ic_copy_specs_btn"
-                            )
+                            val isIcFav = activeIc.id in favoriteIcIds
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onToggleFavoriteIc(activeIc.id) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("ic_fav_toggle_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isIcFav) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                        contentDescription = if (isIcFav) "Unpin IC" else "Pin favorite IC",
+                                        tint = if (isIcFav) labColors.warningColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                CopyIconButton(
+                                    textToCopy = buildString {
+                                        appendLine("${activeIc.name} (${activeIc.packageName})")
+                                        appendLine("Supply: ${activeIc.supplyRange} | Current: ${activeIc.maxCurrent}")
+                                        appendLine(activeIc.summary)
+                                        if (activeIc.tip.isNotBlank()) append("Tip: ${activeIc.tip}")
+                                    },
+                                    contentDescription = "Copy IC specs",
+                                    testTag = "ic_copy_specs_btn"
+                                )
+                            }
                         }
 
                         Text(
@@ -303,6 +373,61 @@ fun IcPinoutLabPane(
                                 value = activeIc.maxCurrent,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+
+                        if (activePresets.isNotEmpty()) {
+                            Text(
+                                text = "WORKED DESIGN PRESETS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                activePresets.forEach { preset ->
+                                    FilterChip(
+                                        selected = activePresetId == preset.id,
+                                        onClick = {
+                                            activePresetId = if (activePresetId == preset.id) null else preset.id
+                                            selectedPinNumber = preset.focusPin
+                                        },
+                                        label = { Text(preset.label, maxLines = 1, softWrap = false) },
+                                        modifier = Modifier.testTag("ic_preset_${preset.id}")
+                                    )
+                                }
+                            }
+                            selectedPreset?.let { preset ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                    modifier = Modifier.fillMaxWidth().testTag("ic_preset_detail_card")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(preset.summary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                            Text(
+                                                preset.valuesText,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        CopyIconButton(
+                                            textToCopy = "${activeIc.name} — ${preset.label}: ${preset.valuesText}",
+                                            contentDescription = "Copy preset values",
+                                            testTag = "ic_copy_preset_btn"
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

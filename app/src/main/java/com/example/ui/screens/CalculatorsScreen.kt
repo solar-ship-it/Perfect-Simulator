@@ -198,6 +198,14 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object Analog555LedOpAmpLab : CalculatorGridItem(
+        id = "analog_555_led_opamp_lab",
+        title = "555, LED & Op-Amp Lab",
+        category = "System Labs",
+        subtitle = "Timer waveform, E12 LED & gain",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -250,6 +258,7 @@ private fun calculatorIconAndColor(
     id == "boolean_kmap_lab" -> Icons.Default.GridOn to logicHigh
     id == "cse_dev_utils_lab" -> Icons.Default.Code to primary
     id == "ic_pinout_lab" -> Icons.Default.DeveloperBoard to warning
+    id == "analog_555_led_opamp_lab" -> Icons.Default.ElectricBolt to logicHigh
     category == "CSE & Algorithms" -> Icons.Default.Terminal to logicHigh
     category == "Networking & Systems" -> Icons.Default.Lan to primary
     category == "RF & Signals" -> Icons.Default.GraphicEq to logicHigh
@@ -266,6 +275,8 @@ fun CalculatorsScreen(
     onSetCurrency: (AppCurrency) -> Unit = {},
     favoriteToolKeys: List<String> = emptyList(),
     onToggleFavoriteTool: (String) -> Unit = {},
+    favoriteIcIds: Set<String> = emptySet(),
+    onToggleFavoriteIc: (String) -> Unit = {},
     onRecordRecentTool: (String, String) -> Unit = { _, _ -> },
     initialToolId: String? = null,
     onInitialToolConsumed: () -> Unit = {},
@@ -305,6 +316,7 @@ fun CalculatorsScreen(
             CalculatorGridItem.BooleanKmapLab,
             CalculatorGridItem.CseDevUtilsLab,
             CalculatorGridItem.IcPinoutLab,
+            CalculatorGridItem.Analog555LedOpAmpLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -719,6 +731,19 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     IcPinoutLabPane(
+                        favoriteIcIds = favoriteIcIds,
+                        onToggleFavoriteIc = onToggleFavoriteIc,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.Analog555LedOpAmpLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    Analog555LedOpAmpLabPane(
                         onReportSnapshot = { rows, formula ->
                             liveRows = rows
                             liveFormula = formula

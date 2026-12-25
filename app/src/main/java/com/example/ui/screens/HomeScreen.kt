@@ -366,7 +366,7 @@ fun HomeScreen(
         // Minimal 2x3 Quick Launch Grid
         item {
             val calcCount = remember {
-                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 7
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 8
             }
             val convCount = remember {
                 ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
@@ -720,6 +720,7 @@ private fun QuickLaunchTile(
 private fun resolveToolDisplayTitle(toolKey: String): String {
     val id = toolKey.substringAfter(':')
     return when (id) {
+        "analog_555_led_opamp_lab" -> "555, LED & Op-Amp Lab"
         "ic_pinout_lab" -> "IC Pinout Viewer"
         "cse_dev_utils_lab" -> "Regex, JSON & Cron"
         "boolean_kmap_lab" -> "Boolean, Table & K-Map"

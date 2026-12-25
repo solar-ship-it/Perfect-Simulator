@@ -1134,5 +1134,6 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
     fun recordRecentTool(key: String, title: String) { viewModelScope.launch { settingsStore.recordRecentTool(key, title) } }
     fun clearRecentTools() { viewModelScope.launch { settingsStore.clearRecentTools() } }
     fun toggleDictionaryBookmark(termId: String) { viewModelScope.launch { settingsStore.toggleDictionaryBookmark(termId) } }
+    fun toggleFavoriteIc(icId: String) { viewModelScope.launch { settingsStore.toggleFavoriteIc(icId) } }
     fun dismissBanner() { _uiState.update { it.copy(statusBanner = null) } }
 }
