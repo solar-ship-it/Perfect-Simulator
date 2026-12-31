@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Sensors
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.*
 import com.example.simulation.SimulationResult
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -45,12 +47,20 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+private const val THD_SPECTRUM_LAB_KEY = "thd_spectrum_lab"
+
 @Composable
 fun ThdSpectrumAnalyzerPane(
     activeSimResult: SimulationResult? = null,
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == THD_SPECTRUM_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("smps_1ph") }
     var fundamentalHzText by rememberSaveable { mutableStateOf("50") }
@@ -179,11 +189,30 @@ fun ThdSpectrumAnalyzerPane(
 
         // 2. Presets Strip
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Waveform & Load Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Waveform & Load Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "THD ${ThdSpectrumEngine.formatCompact(analysis.thdFPercent, 1)}% (${fundamentalHzText}Hz)"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("thd_save_preset_btn")
+                ) {
+                    Icon(
+                        Icons.Default.BookmarkAdd,
+                        contentDescription = "Save custom THD preset",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -195,6 +224,35 @@ fun ThdSpectrumAnalyzerPane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("thd_preset_${preset.id}")
                     )
+                }
+            }
+            if (customPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    customPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val parts = preset.data.split('|')
+                                if (parts.size >= 5) {
+                                    selectedPresetId = preset.id
+                                    fundamentalHzText = parts[0]
+                                    fundamentalRmsText = parts[1]
+                                    displacementPfText = parts[2]
+                                    inputModeName = parts[3]
+                                    parts[4].split(',').forEach { pair ->
+                                        val kv = pair.split(':')
+                                        val order = kv.getOrNull(0)?.toIntOrNull()
+                                        val value = kv.getOrNull(1)
+                                        if (order != null && value != null) {
+                                            harmonicTexts[order] = value
+                                        }
+                                    }
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
                 }
             }
         }
@@ -232,32 +290,42 @@ fun ThdSpectrumAnalyzerPane(
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (analysis.ieee519VoltageCompliant) {
-                            labColors.logicHigh.copy(alpha = 0.16f)
-                        } else {
-                            labColors.warningColor.copy(alpha = 0.18f)
-                        }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (analysis.ieee519VoltageCompliant) {
+                                labColors.logicHigh.copy(alpha = 0.16f)
+                            } else {
+                                labColors.warningColor.copy(alpha = 0.18f)
+                            }
                         ) {
-                            Icon(
-                                imageVector = if (analysis.ieee519VoltageCompliant) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = if (analysis.ieee519VoltageCompliant) labColors.logicHigh else labColors.warningColor,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (analysis.ieee519VoltageCompliant) "IEEE 519 PASS (<=5%)" else "IEEE 519 EXCEED (>5%)",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (analysis.ieee519VoltageCompliant) labColors.logicHigh else labColors.warningColor
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (analysis.ieee519VoltageCompliant) Icons.Default.CheckCircle else Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = if (analysis.ieee519VoltageCompliant) labColors.logicHigh else labColors.warningColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (analysis.ieee519VoltageCompliant) "IEEE 519 PASS (<=5%)" else "IEEE 519 EXCEED (>5%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (analysis.ieee519VoltageCompliant) labColors.logicHigh else labColors.warningColor
+                                )
+                            }
                         }
+                        CopyIconButton(
+                            textToCopy = "THD Analysis (${fundamentalHzText}Hz, H1=${fundamentalRmsText}): THD-F=${ThdSpectrumEngine.formatCompact(analysis.thdFPercent, 2)}%, THD-R=${ThdSpectrumEngine.formatCompact(analysis.thdRPercent, 2)}%, True RMS=${ThdSpectrumEngine.formatCompact(analysis.totalRms, 2)}, IEEE 519=${if (analysis.ieee519VoltageCompliant) "PASS" else "EXCEED"}",
+                            contentDescription = "Copy THD spectrum summary",
+                            testTag = "copy_thd_result_btn"
+                        )
                     }
                 }
 
@@ -482,6 +550,27 @@ fun ThdSpectrumAnalyzerPane(
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save THD Spectrum Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "THD ${ThdSpectrumEngine.formatCompact(analysis.thdFPercent, 1)}%" }
+                val summary = "THD-F ${ThdSpectrumEngine.formatCompact(analysis.thdFPercent, 2)}% • ${fundamentalHzText}Hz"
+                val harmonicsEncoded = ThdSpectrumEngine.harmonicOrders.joinToString(",") { o -> "$o:${harmonicTexts[o] ?: "0"}" }
+                onSavePreset(
+                    THD_SPECTRUM_LAB_KEY,
+                    label,
+                    summary,
+                    "$fundamentalHzText|$fundamentalRmsText|$displacementPfText|$inputModeName|$harmonicsEncoded"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

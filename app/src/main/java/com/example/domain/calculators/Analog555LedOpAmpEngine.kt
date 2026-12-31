@@ -101,16 +101,20 @@ object Analog555LedOpAmpEngine {
 
     val timerPresets: List<TimerPreset> = listOf(
         TimerPreset("blink_1hz", "1 Hz Blink", TimerMode.ASTABLE, 1000.0, 6800.0, 100.0),
+        TimerPreset("pwm_500hz", "500 Hz PWM", TimerMode.ASTABLE, 1000.0, 10000.0, 0.14),
         TimerPreset("tone_1khz", "1 kHz Tone", TimerMode.ASTABLE, 1000.0, 6800.0, 0.1),
         TimerPreset("ir_38khz", "38 kHz IR", TimerMode.ASTABLE, 1000.0, 1400.0, 0.01),
         TimerPreset("debounce_100ms", "100 ms Pulse", TimerMode.MONOSTABLE, 9100.0, 0.0, 10.0),
-        TimerPreset("delay_10s", "10 s Delay", TimerMode.MONOSTABLE, 91000.0, 0.0, 100.0)
+        TimerPreset("delay_10s", "10 s Delay", TimerMode.MONOSTABLE, 91000.0, 0.0, 100.0),
+        TimerPreset("watchdog_60s", "60 s Watchdog", TimerMode.MONOSTABLE, 545000.0, 0.0, 100.0)
     )
 
     val ledPresets: List<LedPreset> = listOf(
         LedPreset("red_5v", "Red 5V", 5.0, 2.0, 15.0, 1, 1),
+        LedPreset("green_12v", "Green 12V", 12.0, 2.1, 20.0, 1, 1),
         LedPreset("white_12v_3", "White 12V ×3", 12.0, 3.2, 20.0, 3, 1),
         LedPreset("blue_3v3", "Blue 3.3V", 3.3, 2.9, 10.0, 1, 1),
+        LedPreset("uv_5v", "UV 5V 20mA", 5.0, 3.4, 20.0, 1, 1),
         LedPreset("ir_5v_50", "IR 5V 50mA", 5.0, 1.4, 50.0, 1, 1),
         LedPreset("strip_24v", "24V ×5 ×2", 24.0, 3.2, 20.0, 5, 2)
     )
@@ -118,7 +122,9 @@ object Analog555LedOpAmpEngine {
     val opAmpPresets: List<OpAmpPreset> = listOf(
         OpAmpPreset("non_inv_11", "×11 Preamp", OpAmpTopology.NON_INVERTING, 1000.0, 10000.0, 0.5, 0.0, 12.0, -12.0),
         OpAmpPreset("inv_10", "×−10 Inv", OpAmpTopology.INVERTING, 1000.0, 10000.0, 0.4, 0.0, 12.0, -12.0),
+        OpAmpPreset("inv_1", "×−1 Phase Flip", OpAmpTopology.INVERTING, 10000.0, 10000.0, 2.0, 0.0, 12.0, -12.0),
         OpAmpPreset("audio_2x", "×2 Audio", OpAmpTopology.NON_INVERTING, 10000.0, 10000.0, 1.2, 0.0, 5.0, 0.0),
+        OpAmpPreset("sensor_100x", "×100 Sensor", OpAmpTopology.NON_INVERTING, 1000.0, 99000.0, 0.05, 0.0, 5.0, 0.0),
         OpAmpPreset("diff_sensor", "Diff ×10", OpAmpTopology.DIFFERENTIAL, 10000.0, 100000.0, 1.0, 1.25, 12.0, -12.0),
         OpAmpPreset("buffer", "×1 Buffer", OpAmpTopology.FOLLOWER, 1000.0, 0.0, 2.5, 0.0, 5.0, 0.0)
     )

@@ -33,8 +33,6 @@ import com.example.ui.theme.LocalLabColors
 
 private enum class ConverterGroupFilter(val label: String) {
     ALL("All"),
-    DATA_NETWORK("Data & Network"),
-    COMPUTING("Computing & Base"),
     POWER_ENERGY("Power & Energy"),
     CURRENT_VOLTAGE("Current & Voltage"),
     SI_UNITS("SI Unit Scales"),
@@ -80,43 +78,12 @@ private sealed class ConverterGridItem(
         isFeatured = true
     )
 
-    data object AsciiEncoding : ConverterGridItem(
-        id = "special_ascii_text",
-        title = "ASCII / Hex / Binary / Base64",
-        badge = "Encoding",
-        subtitle = "Bidirectional text & byte codec",
-        group = ConverterGroupFilter.COMPUTING,
-        isFeatured = true
-    )
-
-    data object NumberBaseIeee : ConverterGridItem(
-        id = "special_number_base",
-        title = "Number Base & IEEE 754",
-        badge = "Radix / ALU",
-        subtitle = "BIN, OCT, DEC, HEX & Float32",
-        group = ConverterGroupFilter.COMPUTING,
-        isFeatured = true
-    )
-
-    data object Ipv4CidrConv : ConverterGridItem(
-        id = "special_ip_cidr",
-        title = "IPv4 / CIDR & Binary Mask",
-        badge = "Networking",
-        subtitle = "IPv4 ↔ binary, hex & uint32",
-        group = ConverterGroupFilter.DATA_NETWORK,
-        isFeatured = true
-    )
-
     data class SiUnitCategory(val category: UnitCategorySpec) : ConverterGridItem(
         id = "unit_${category.id}",
         title = category.title,
         badge = "${category.units.size} units",
         subtitle = category.description,
-        group = when (category.id) {
-            "data_storage_dec", "data_storage_bin", "network_bandwidth", "data_rate_packets" -> ConverterGroupFilter.DATA_NETWORK
-            "compute_time", "clock_rate" -> ConverterGroupFilter.COMPUTING
-            else -> ConverterGroupFilter.SI_UNITS
-        }
+        group = ConverterGroupFilter.SI_UNITS
     )
 }
 
@@ -148,14 +115,7 @@ private fun converterIconAndColor(
 ): Pair<ImageVector, Color> = when (item) {
     ConverterGridItem.WireGauge -> Icons.Default.Cable to warning
     ConverterGridItem.AcWaveform -> Icons.Default.Waves to logicHigh
-    ConverterGridItem.AsciiEncoding -> Icons.Default.Code to logicHigh
-    ConverterGridItem.NumberBaseIeee -> Icons.Default.DataObject to primary
-    ConverterGridItem.Ipv4CidrConv -> Icons.Default.Hub to current
-    is ConverterGridItem.SiUnitCategory -> when (item.group) {
-        ConverterGroupFilter.DATA_NETWORK -> Icons.Default.Lan to current
-        ConverterGroupFilter.COMPUTING -> Icons.Default.Memory to logicHigh
-        else -> Icons.Default.Straighten to primary
-    }
+    is ConverterGridItem.SiUnitCategory -> Icons.Default.Straighten to primary
     is ConverterGridItem.FormulaConv -> {
         if (item.convGroup == ConverterGroupFilter.POWER_ENERGY) {
             Icons.Default.Bolt to voltage
@@ -198,9 +158,6 @@ fun ConvertersScreen(
                 ConverterGridItem.FormulaConv(spec, classifyFormulaConverterGroup(spec))
             }
         val special = listOf(
-            ConverterGridItem.Ipv4CidrConv,
-            ConverterGridItem.NumberBaseIeee,
-            ConverterGridItem.AsciiEncoding,
             ConverterGridItem.WireGauge,
             ConverterGridItem.AcWaveform
         )
@@ -268,7 +225,7 @@ fun ConvertersScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search Mbps, GB, GiB, Hex, Base64, IPv4, kW, AWG...") },
+                placeholder = { Text("Search Amps, kW, kVA, V, Ω, AWG, RMS...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -378,12 +335,6 @@ fun ConvertersScreen(
                                 "d(mm) = 0.127 · 92^((36 - AWG) / 39)"
                             is ConverterGridItem.AcWaveform ->
                                 "Vrms = Vp / √2  |  Vavg = 2·Vp / π  |  Vpp = 2·Vp"
-                            is ConverterGridItem.AsciiEncoding ->
-                                "UTF-8 Bytes ↔ Hex (Base 16) ↔ Binary (Base 2) ↔ Base64"
-                            is ConverterGridItem.NumberBaseIeee ->
-                                "DEC ↔ HEX ↔ BIN ↔ OCT  |  IEEE 754: (-1)^S × 1.M × 2^(E-127)"
-                            is ConverterGridItem.Ipv4CidrConv ->
-                                "IPv4 = A·2²⁴ + B·2¹⁶ + C·2⁸ + D  |  Mask = 0xFFFFFFFF << (32-CIDR)"
                         }
                     }
                     LabReportExporter.shareLabPdf(
@@ -435,21 +386,6 @@ fun ConvertersScreen(
                     onDismissFormulaDialog = { showFormulaDialog = false },
                     showInfoDialog = showInfoDialog,
                     onDismissInfoDialog = { showInfoDialog = false },
-                    modifier = Modifier.weight(1f)
-                )
-                is ConverterGridItem.AsciiEncoding -> AsciiTextEncodingConverterPane(
-                    onReportSnapshot = { rows -> liveRows = rows },
-                    modifier = Modifier.weight(1f)
-                )
-                is ConverterGridItem.NumberBaseIeee -> CseBaseBitwisePane(
-                    onReportSnapshot = { rows, formula ->
-                        liveRows = rows
-                        liveFormula = formula
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                is ConverterGridItem.Ipv4CidrConv -> Ipv4QuickConverterPane(
-                    onReportSnapshot = { rows -> liveRows = rows },
                     modifier = Modifier.weight(1f)
                 )
                 is ConverterGridItem.SiUnitCategory -> SingleUnitCategoryConverterView(

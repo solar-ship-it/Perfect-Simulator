@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.ResistorBandColor
 import com.example.domain.calculators.ResistorCalcTab
 import com.example.domain.calculators.ResistorCodeEngine
@@ -42,11 +44,19 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 import java.util.Locale
 
+private const val RESISTOR_CODE_LAB_KEY = "resistor_code_lab"
+
 @Composable
 fun ResistorCodePane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == RESISTOR_CODE_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("4b_4k7_5pct") }
     var tabName by rememberSaveable { mutableStateOf(ResistorCalcTab.BAND_4.name) }
@@ -110,11 +120,30 @@ fun ResistorCodePane(
     ) {
         // 1. Presets Strip
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Common Resistor Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Common Resistor Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = decoded?.let { "${ResistorCodeEngine.formatOhms(it.ohms)} (${activeTab.label})" } ?: "SMD $smdText"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("res_save_preset_btn")
+                ) {
+                    Icon(
+                        Icons.Default.BookmarkAdd,
+                        contentDescription = "Save custom resistor preset",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -126,6 +155,31 @@ fun ResistorCodePane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("res_preset_${preset.id}")
                     )
+                }
+            }
+            if (customPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    customPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val parts = preset.data.split('|')
+                                if (parts.size >= 7) {
+                                    selectedPresetId = preset.id
+                                    tabName = parts[0]
+                                    band1Name = parts[1]
+                                    band2Name = parts[2]
+                                    band3Name = parts[3]
+                                    multName = parts[4]
+                                    tolName = parts[5]
+                                    smdText = parts[6]
+                                    activeSlotIndex = 0
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
                 }
             }
         }
@@ -156,25 +210,41 @@ fun ResistorCodePane(
             modifier = Modifier.fillMaxWidth().testTag("res_summary_card")
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = decoded?.eiaOrCodeType?.uppercase(Locale.US) ?: "INVALID SMD CODE",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = if (decoded != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = decoded?.eiaOrCodeType?.uppercase(Locale.US) ?: "INVALID SMD CODE",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (decoded != null) {
+                                val tolLabel = if (decoded.tolerancePct > 0.0) " ±${trimZero(decoded.tolerancePct)}%" else ""
+                                "${ResistorCodeEngine.formatOhms(decoded.ohms)}$tolLabel"
+                            } else {
+                                "Unrecognized code \"$smdText\""
+                            },
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            modifier = Modifier.testTag("res_primary_result_text")
+                        )
+                    }
+                    if (decoded != null) {
                         val tolLabel = if (decoded.tolerancePct > 0.0) " ±${trimZero(decoded.tolerancePct)}%" else ""
-                        "${ResistorCodeEngine.formatOhms(decoded.ohms)}$tolLabel"
-                    } else {
-                        "Unrecognized code \"$smdText\""
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor,
-                    modifier = Modifier.testTag("res_primary_result_text")
-                )
+                        CopyIconButton(
+                            textToCopy = "${ResistorCodeEngine.formatOhms(decoded.ohms)}$tolLabel (${decoded.eiaOrCodeType}, Range ${ResistorCodeEngine.formatOhms(decoded.minOhms)}–${ResistorCodeEngine.formatOhms(decoded.maxOhms)})",
+                            contentDescription = "Copy resistor decoded summary",
+                            testTag = "copy_res_result_btn"
+                        )
+                    }
+                }
                 if (decoded != null) {
                     Text(
                         text = "${decoded.standardNote}  •  Range: ${ResistorCodeEngine.formatOhms(decoded.minOhms)} – ${ResistorCodeEngine.formatOhms(decoded.maxOhms)}",
@@ -460,6 +530,26 @@ fun ResistorCodePane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Resistor Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { decoded?.let { ResistorCodeEngine.formatOhms(it.ohms) } ?: "Resistor" }
+                val summary = if (decoded != null) "${ResistorCodeEngine.formatOhms(decoded.ohms)} • ${activeTab.label}" else smdText
+                onSavePreset(
+                    RESISTOR_CODE_LAB_KEY,
+                    label,
+                    summary,
+                    "$tabName|$band1Name|$band2Name|$band3Name|$multName|$tolName|$smdText"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

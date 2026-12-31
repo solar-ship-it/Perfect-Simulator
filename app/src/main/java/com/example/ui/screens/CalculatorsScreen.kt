@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.settings.SavedLabPreset
 import com.example.data.storage.LabChartSeries
 import com.example.data.storage.LabReportExporter
 import com.example.data.storage.LabReportPayload
@@ -142,54 +143,6 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
-    data object CseSubnetVlsmLab : CalculatorGridItem(
-        id = "cse_subnet_vlsm_lab",
-        title = "Subnet, CIDR & VLSM",
-        category = "Networking & Systems",
-        subtitle = "IPv4 binary, masks & VLSM planner",
-        isFeatured = true
-    )
-
-    data object CseBaseBitwiseLab : CalculatorGridItem(
-        id = "cse_base_bitwise_lab",
-        title = "Base, Bitwise & IEEE 754",
-        category = "CSE & Algorithms",
-        subtitle = "BIN/OCT/DEC/HEX, ALU & Float32",
-        isFeatured = true
-    )
-
-    data object CseNetworkLinkLab : CalculatorGridItem(
-        id = "cse_network_link_lab",
-        title = "Bandwidth, BDP & RF Link",
-        category = "Networking & Systems",
-        subtitle = "Transfer time, TCP window & FSPL",
-        isFeatured = true
-    )
-
-    data object CseIpv6PortsLab : CalculatorGridItem(
-        id = "cse_ipv6_ports_lab",
-        title = "IPv6, CIDR & Ports",
-        category = "Networking & Systems",
-        subtitle = "IPv6 planner, CIDR table & 48 ports",
-        isFeatured = true
-    )
-
-    data object BooleanKmapLab : CalculatorGridItem(
-        id = "boolean_kmap_lab",
-        title = "Boolean, Table & K-Map",
-        category = "CSE & Algorithms",
-        subtitle = "SOP/POS simplifier & Gray K-Map",
-        isFeatured = true
-    )
-
-    data object CseDevUtilsLab : CalculatorGridItem(
-        id = "cse_dev_utils_lab",
-        title = "Regex, JSON & Cron",
-        category = "CSE & Algorithms",
-        subtitle = "Pattern tester, JSON & cron runs",
-        isFeatured = true
-    )
-
     data object IcPinoutLab : CalculatorGridItem(
         id = "ic_pinout_lab",
         title = "IC Pinout Viewer",
@@ -203,6 +156,38 @@ private sealed class CalculatorGridItem(
         title = "555, LED & Op-Amp Lab",
         category = "System Labs",
         subtitle = "Timer waveform, E12 LED & gain",
+        isFeatured = true
+    )
+
+    data object SmdDecoderLab : CalculatorGridItem(
+        id = "smd_decoder_lab",
+        title = "SMD Cap, Ind & Fuse",
+        category = "System Labs",
+        subtitle = "EIA-198, R-code, fuse & custom presets",
+        isFeatured = true
+    )
+
+    data object PowerThermalLab : CalculatorGridItem(
+        id = "power_ldo_thermal_lab",
+        title = "Zener, LDO & Thermal",
+        category = "System Labs",
+        subtitle = "Shunt Zener, LDO loss & heatsink Tj",
+        isFeatured = true
+    )
+
+    data object BuckBoostBatteryLab : CalculatorGridItem(
+        id = "buck_boost_battery_lab",
+        title = "Buck, Boost & Battery",
+        category = "System Labs",
+        subtitle = "DC-DC L/C sizing, duty cycle & runtime",
+        isFeatured = true
+    )
+
+    data object MotorVfdCableLab : CalculatorGridItem(
+        id = "motor_vfd_cable_lab",
+        title = "Motor, VFD & Cable",
+        category = "System Labs",
+        subtitle = "FLA, breaker, VFD torque & V-drop",
         isFeatured = true
     )
 
@@ -251,16 +236,12 @@ private fun calculatorIconAndColor(
     category == "Energy & Renewables" -> Icons.Default.SolarPower to voltage
     category == "Power Electronics" -> Icons.Default.Transform to current
     category == "Machines & Power" -> Icons.Default.PrecisionManufacturing to primary
-    id == "cse_subnet_vlsm_lab" -> Icons.Default.Hub to primary
-    id == "cse_base_bitwise_lab" -> Icons.Default.DataObject to logicHigh
-    id == "cse_network_link_lab" -> Icons.Default.Router to current
-    id == "cse_ipv6_ports_lab" -> Icons.Default.Dns to primary
-    id == "boolean_kmap_lab" -> Icons.Default.GridOn to logicHigh
-    id == "cse_dev_utils_lab" -> Icons.Default.Code to primary
     id == "ic_pinout_lab" -> Icons.Default.DeveloperBoard to warning
     id == "analog_555_led_opamp_lab" -> Icons.Default.ElectricBolt to logicHigh
-    category == "CSE & Algorithms" -> Icons.Default.Terminal to logicHigh
-    category == "Networking & Systems" -> Icons.Default.Lan to primary
+    id == "smd_decoder_lab" -> Icons.Default.QrCode2 to warning
+    id == "power_ldo_thermal_lab" -> Icons.Default.Thermostat to voltage
+    id == "buck_boost_battery_lab" -> Icons.Default.BatteryChargingFull to current
+    id == "motor_vfd_cable_lab" -> Icons.Default.PrecisionManufacturing to primary
     category == "RF & Signals" -> Icons.Default.GraphicEq to logicHigh
     else -> Icons.Default.Calculate to primary
 }
@@ -277,6 +258,9 @@ fun CalculatorsScreen(
     onToggleFavoriteTool: (String) -> Unit = {},
     favoriteIcIds: Set<String> = emptySet(),
     onToggleFavoriteIc: (String) -> Unit = {},
+    savedLabPresets: List<SavedLabPreset> = emptyList(),
+    onSaveLabPreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeleteLabPreset: (String) -> Unit = {},
     onRecordRecentTool: (String, String) -> Unit = { _, _ -> },
     initialToolId: String? = null,
     onInitialToolConsumed: () -> Unit = {},
@@ -309,14 +293,12 @@ fun CalculatorsScreen(
             CalculatorGridItem.ResistorCodeLab,
             CalculatorGridItem.BjtBiasLab,
             CalculatorGridItem.TransmissionLineLab,
-            CalculatorGridItem.CseSubnetVlsmLab,
-            CalculatorGridItem.CseBaseBitwiseLab,
-            CalculatorGridItem.CseNetworkLinkLab,
-            CalculatorGridItem.CseIpv6PortsLab,
-            CalculatorGridItem.BooleanKmapLab,
-            CalculatorGridItem.CseDevUtilsLab,
             CalculatorGridItem.IcPinoutLab,
             CalculatorGridItem.Analog555LedOpAmpLab,
+            CalculatorGridItem.SmdDecoderLab,
+            CalculatorGridItem.PowerThermalLab,
+            CalculatorGridItem.BuckBoostBatteryLab,
+            CalculatorGridItem.MotorVfdCableLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -401,7 +383,7 @@ fun CalculatorsScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search IC, 555, ESP32, Regex, K-Map, IPv6, Ohm...") },
+                placeholder = { Text("Search Motor, VFD, Cable, Buck, Filter, Bode...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -549,12 +531,10 @@ fun CalculatorsScreen(
                     val finalChartTitle = if (liveChartSeries.isNotEmpty()) liveChartTitle else "Active Transient Waveform"
                     val finalXLabel = when (selectedItem) {
                         is CalculatorGridItem.TransmissionLineLab -> "Freq (MHz)"
-                        is CalculatorGridItem.CseNetworkLinkLab -> "Distance (km)"
                         else -> "Time (ms)"
                     }
                     val finalYUnit = when (selectedItem) {
                         is CalculatorGridItem.TransmissionLineLab -> " dB"
-                        is CalculatorGridItem.CseNetworkLinkLab -> " dBm"
                         else -> " V"
                     }
 
@@ -585,6 +565,9 @@ fun CalculatorsScreen(
                 ) {
                     ThdSpectrumAnalyzerPane(
                         activeSimResult = activeSimResult,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -592,6 +575,9 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     BodePlotAnalyzerPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -615,6 +601,9 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     TransformerDesignPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -622,6 +611,9 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     Ipc2221TracePane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -629,6 +621,9 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     AnalogFilterDesignPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -636,6 +631,9 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     ResistorCodePane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -643,6 +641,9 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     BjtBiasPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -650,79 +651,14 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     TransmissionLinePane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         onReportSnapshot = { rows, formula, cTitle, cSeries ->
                             liveRows = rows
                             liveFormula = formula
                             liveChartTitle = cTitle
                             liveChartSeries = cSeries
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                is CalculatorGridItem.CseSubnetVlsmLab -> Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
-                ) {
-                    CseSubnetVlsmPane(
-                        onReportSnapshot = { rows, formula ->
-                            liveRows = rows
-                            liveFormula = formula
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                is CalculatorGridItem.CseBaseBitwiseLab -> Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
-                ) {
-                    CseBaseBitwisePane(
-                        onReportSnapshot = { rows, formula ->
-                            liveRows = rows
-                            liveFormula = formula
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                is CalculatorGridItem.CseNetworkLinkLab -> Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
-                ) {
-                    CseNetworkLinkPane(
-                        onReportSnapshot = { rows, formula, cTitle, cSeries ->
-                            liveRows = rows
-                            liveFormula = formula
-                            liveChartTitle = cTitle
-                            liveChartSeries = cSeries
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                is CalculatorGridItem.CseIpv6PortsLab -> Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
-                ) {
-                    CseIpv6PortsCheatPane(
-                        onReportSnapshot = { rows, formula ->
-                            liveRows = rows
-                            liveFormula = formula
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                is CalculatorGridItem.BooleanKmapLab -> Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
-                ) {
-                    BooleanKmapLabPane(
-                        onReportSnapshot = { rows, formula ->
-                            liveRows = rows
-                            liveFormula = formula
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                is CalculatorGridItem.CseDevUtilsLab -> Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
-                ) {
-                    CseDevUtilsPane(
-                        onReportSnapshot = { rows, formula ->
-                            liveRows = rows
-                            liveFormula = formula
                         },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -744,6 +680,65 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     Analog555LedOpAmpLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SmdDecoderLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SmdComponentDecoderLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.PowerThermalLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    PowerThermalRegulatorLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BuckBoostBatteryLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BuckBoostBatteryLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.MotorVfdCableLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    MotorVfdCableLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         onReportSnapshot = { rows, formula ->
                             liveRows = rows
                             liveFormula = formula

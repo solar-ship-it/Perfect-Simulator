@@ -1135,5 +1135,9 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
     fun clearRecentTools() { viewModelScope.launch { settingsStore.clearRecentTools() } }
     fun toggleDictionaryBookmark(termId: String) { viewModelScope.launch { settingsStore.toggleDictionaryBookmark(termId) } }
     fun toggleFavoriteIc(icId: String) { viewModelScope.launch { settingsStore.toggleFavoriteIc(icId) } }
+    fun saveLabPreset(labKey: String, label: String, summary: String, data: String) {
+        viewModelScope.launch { settingsStore.saveLabPreset(labKey, label, summary, data) }
+    }
+    fun deleteLabPreset(id: String) { viewModelScope.launch { settingsStore.deleteLabPreset(id) } }
     fun dismissBanner() { _uiState.update { it.copy(statusBanner = null) } }
 }

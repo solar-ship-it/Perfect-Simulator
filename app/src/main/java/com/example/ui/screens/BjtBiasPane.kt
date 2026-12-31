@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Tune
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.AnalogFilterEngine
 import com.example.domain.calculators.BjtBiasEngine
 import com.example.domain.calculators.BjtBiasPreset
@@ -45,11 +47,19 @@ import com.example.ui.theme.LocalLabColors
 import java.util.Locale
 import kotlin.math.max
 
+private const val BJT_LAB_KEY = "bjt_bias_lab"
+
 @Composable
 fun BjtBiasPane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val myPresets = remember(savedPresets) { savedPresets.filter { it.labKey == BJT_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("div_2n2222_12v") }
     var topologyName by rememberSaveable { mutableStateOf(BjtBiasTopology.VOLTAGE_DIVIDER.name) }
@@ -122,13 +132,28 @@ fun BjtBiasPane(
             .testTag("bjt_bias_pane"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Presets Strip
+        // 1. Presets Strip + Save Custom
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "BJT Biasing Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "BJT Biasing Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "BJT ${topology.shortLabel} ${BjtBiasEngine.formatNum(result.icMa, 1)}mA"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("bjt_save_preset_btn")
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save custom BJT preset", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -140,6 +165,34 @@ fun BjtBiasPane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("bjt_preset_${preset.id}")
                     )
+                }
+            }
+            if (myPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    myPresets.forEach { p ->
+                        SavedPresetChipRow(
+                            preset = p,
+                            onApply = {
+                                val parts = p.data.split('|')
+                                if (parts.size >= 11) {
+                                    topologyName = parts[0]
+                                    solveModeName = parts[1]
+                                    vccText = parts[2]
+                                    betaText = parts[3]
+                                    vbeText = parts[4]
+                                    r1Text = parts[5]
+                                    r2Text = parts[6]
+                                    rcText = parts[7]
+                                    reText = parts[8]
+                                    targetIcText = parts[9]
+                                    targetVceText = parts[10]
+                                    selectedPresetId = p.id
+                                }
+                            },
+                            onDelete = { onDeletePreset(p.id) }
+                        )
+                    }
                 }
             }
         }
@@ -205,27 +258,34 @@ fun BjtBiasPane(
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CopyIconButton(
+                            textToCopy = "BJT ${result.topology.shortLabel}: VCE=${BjtBiasEngine.formatNum(result.vceV, 2)}V, IC=${BjtBiasEngine.formatNum(result.icMa, 2)}mA, IB=${BjtBiasEngine.formatNum(result.ibUa, 1)}µA, Region=${result.region.label}",
+                            contentDescription = "Copy BJT Q-point summary",
+                            testTag = "copy_bjt_result_btn"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                         ) {
-                            Text(
-                                text = "STABILITY S(β)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = BjtBiasEngine.formatNum(result.stabilityFactor, 1),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "STABILITY S(β)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = BjtBiasEngine.formatNum(result.stabilityFactor, 1),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -470,6 +530,24 @@ fun BjtBiasPane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save BJT Bias Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val trimmed = saveName.trim()
+                if (trimmed.isNotEmpty()) {
+                    val summary = "${topology.shortLabel} • VCE ${BjtBiasEngine.formatNum(result.vceV, 1)}V, IC ${BjtBiasEngine.formatNum(result.icMa, 1)}mA"
+                    val data = "$topologyName|$solveModeName|$vccText|$betaText|$vbeText|$r1Text|$r2Text|$rcText|$reText|$targetIcText|$targetVceText"
+                    onSavePreset(BJT_LAB_KEY, trimmed, summary, data)
+                }
+                showSaveDialog = false
+            }
+        )
     }
 }
 

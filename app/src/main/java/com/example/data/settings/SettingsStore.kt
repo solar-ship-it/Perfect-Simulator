@@ -16,6 +16,14 @@ data class RecentToolRecord(
     val title: String
 )
 
+data class SavedLabPreset(
+    val id: String,
+    val labKey: String,
+    val label: String,
+    val summary: String,
+    val data: String
+)
+
 data class UserSettings(
     val themeMode: AppThemeMode = AppThemeMode.DARK_LAB,
     val symbolStandard: SymbolStandard = SymbolStandard.ANSI,
@@ -28,7 +36,8 @@ data class UserSettings(
     val favoriteToolKeys: List<String> = emptyList(),
     val recentTools: List<RecentToolRecord> = emptyList(),
     val bookmarkedDictionaryIds: Set<String> = emptySet(),
-    val favoriteIcIds: Set<String> = emptySet()
+    val favoriteIcIds: Set<String> = emptySet(),
+    val savedLabPresets: List<SavedLabPreset> = emptyList()
 )
 
 class SettingsStore(private val context: Context) {
@@ -45,6 +54,7 @@ class SettingsStore(private val context: Context) {
         val RECENT_TOOLS = stringPreferencesKey("recent_tool_entries")
         val DICT_BOOKMARKS = stringPreferencesKey("dictionary_bookmarks")
         val FAVORITE_ICS = stringPreferencesKey("favorite_ic_ids")
+        val SAVED_LAB_PRESETS = stringPreferencesKey("saved_lab_presets")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -86,6 +96,14 @@ class SettingsStore(private val context: Context) {
                 ?.map { it.trim() }
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
+                .orEmpty(),
+            savedLabPresets = prefs[Keys.SAVED_LAB_PRESETS]
+                ?.split('\n')
+                ?.mapNotNull { line ->
+                    val cols = line.split('\t')
+                    if (cols.size < 5) null
+                    else SavedLabPreset(cols[0], cols[1], cols[2], cols[3], cols[4])
+                }
                 .orEmpty()
         )
     }
@@ -194,6 +212,32 @@ class SettingsStore(private val context: Context) {
                 current.remove(clean)
             }
             prefs[Keys.FAVORITE_ICS] = current.joinToString("\n")
+        }
+    }
+
+    suspend fun saveLabPreset(labKey: String, label: String, summary: String, data: String) {
+        fun clean(s: String) = s.trim().replace("\n", " ").replace("\t", " ")
+        val id = "${clean(labKey)}_${System.currentTimeMillis()}"
+        val line = listOf(id, clean(labKey), clean(label), clean(summary), clean(data)).joinToString("\t")
+        if (clean(label).isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_LAB_PRESETS]
+                ?.split('\n')
+                ?.filter { it.split('\t').size >= 5 }
+                ?.toMutableList()
+                ?: mutableListOf()
+            current.add(0, line)
+            prefs[Keys.SAVED_LAB_PRESETS] = current.take(40).joinToString("\n")
+        }
+    }
+
+    suspend fun deleteLabPreset(id: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_LAB_PRESETS]
+                ?.split('\n')
+                ?.filter { it.isNotBlank() && it.substringBefore('\t') != id }
+                .orEmpty()
+            prefs[Keys.SAVED_LAB_PRESETS] = current.joinToString("\n")
         }
     }
 }

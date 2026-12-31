@@ -14,10 +14,8 @@ import com.example.domain.reference.GlobalAppSearch
 import com.example.domain.reference.GlobalSearchKind
 import com.example.domain.reference.IcCategory
 import com.example.domain.reference.IcPinoutRegistry
-import com.example.ui.screens.AsciiTextEncodingConverterPane
 import com.example.ui.screens.CalculatorsScreen
 import com.example.ui.screens.DictionaryScreen
-import com.example.ui.screens.Ipv4QuickConverterPane
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.PerfectSimulatorTheme
 import org.junit.Assert.assertEquals
@@ -111,29 +109,5 @@ class IcPinoutsAndBookmarksTest {
 
         composeRule.onNodeWithTag("dict_bookmark_${firstEntry.id}").performClick()
         assertEquals(firstEntry.id, toggledId)
-    }
-
-    @Test
-    fun `cse encoding converter renders one tap copy buttons`() {
-        composeRule.setContent {
-            PerfectSimulatorTheme(themeMode = AppThemeMode.DARK_LAB) {
-                AsciiTextEncodingConverterPane()
-            }
-        }
-
-        composeRule.onNodeWithTag("copy_conv_utf_8_text").assertIsDisplayed()
-        composeRule.onNodeWithTag("copy_conv_base64").performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
-    fun `ipv4 quick converter renders copy buttons for outputs and summary`() {
-        composeRule.setContent {
-            PerfectSimulatorTheme(themeMode = AppThemeMode.DARK_LAB) {
-                Ipv4QuickConverterPane()
-            }
-        }
-
-        composeRule.onNodeWithTag("copy_conv_32_bit_binary_ip").assertIsDisplayed()
-        composeRule.onNodeWithTag("copy_ipv4_summary_btn").performScrollTo().assertIsDisplayed()
     }
 }

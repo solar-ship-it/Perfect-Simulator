@@ -167,7 +167,7 @@ fun HomeScreen(
             OutlinedTextField(
                 value = globalQuery,
                 onValueChange = { globalQuery = it },
-                placeholder = { Text("Search tools, K-Map, Regex, parts, terms...") },
+                placeholder = { Text("Search tools, 555, IC, parts, terms...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (globalQuery.isNotEmpty()) {
@@ -210,7 +210,7 @@ fun HomeScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                "Try searching IPv6, Regex, JSON, K-Map, Resistor, or Ohm",
+                                "Try searching 555, ESP32, Resistor, Bode, Solar, or Ohm",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -366,11 +366,11 @@ fun HomeScreen(
         // Minimal 2x3 Quick Launch Grid
         item {
             val calcCount = remember {
-                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 8
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 6
             }
             val convCount = remember {
                 ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
-                    ElectricalUnitConverters.categories.size + 5
+                    ElectricalUnitConverters.categories.size + 2
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -720,14 +720,12 @@ private fun QuickLaunchTile(
 private fun resolveToolDisplayTitle(toolKey: String): String {
     val id = toolKey.substringAfter(':')
     return when (id) {
+        "motor_vfd_cable_lab" -> "Motor, VFD & Cable"
+        "buck_boost_battery_lab" -> "Buck, Boost & Battery"
+        "power_ldo_thermal_lab" -> "Zener, LDO & Thermal"
+        "smd_decoder_lab" -> "SMD Cap, Ind & Fuse"
         "analog_555_led_opamp_lab" -> "555, LED & Op-Amp Lab"
         "ic_pinout_lab" -> "IC Pinout Viewer"
-        "cse_dev_utils_lab" -> "Regex, JSON & Cron"
-        "boolean_kmap_lab" -> "Boolean, Table & K-Map"
-        "cse_ipv6_ports_lab" -> "IPv6, CIDR & Ports"
-        "cse_subnet_vlsm_lab" -> "Subnet, CIDR & VLSM"
-        "cse_base_bitwise_lab" -> "Base, Bitwise & IEEE 754"
-        "cse_network_link_lab" -> "Bandwidth, BDP & RF Link"
         "thd_spectrum_lab" -> "THD & Spectrum"
         "bode_plot_lab" -> "Bode Response"
         "pcb_gerber_lab" -> "PCB Netlist & Gerber"
@@ -743,9 +741,6 @@ private fun resolveToolDisplayTitle(toolKey: String): String {
         "load_lab" -> "Load & Bill Calc"
         "special_wire_gauge" -> "Wire Gauge (AWG)"
         "special_ac_wave" -> "AC RMS / Peak / Avg"
-        "special_ascii_text" -> "ASCII / Hex / Base64"
-        "special_number_base" -> "Number Base & IEEE 754"
-        "special_ip_cidr" -> "IPv4 / CIDR Mask"
         else -> {
             if (toolKey.startsWith("conv:unit_")) {
                 val catId = id.removePrefix("unit_")

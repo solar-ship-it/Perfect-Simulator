@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ElectricalServices
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.TransformerDesignEngine
 import com.example.domain.calculators.TransformerDesignResult
 import com.example.domain.calculators.TransformerModelMode
@@ -48,6 +50,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+
+private const val TRANSFORMER_LAB_KEY = "transformer_design_lab"
 
 private enum class TrFreqUnit(val label: String, val mult: Double) {
     HZ("Hz", 1.0),
@@ -63,9 +67,15 @@ private enum class TrIndUnit(val label: String, val mult: Double) {
 
 @Composable
 fun TransformerDesignPane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val myPresets = remember(savedPresets) { savedPresets.filter { it.labKey == TRANSFORMER_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("audio_match") }
     var modeName by rememberSaveable { mutableStateOf(TransformerModelMode.IDEAL.name) }
@@ -208,13 +218,28 @@ fun TransformerDesignPane(
             .testTag("transformer_design_pane"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Engineering Presets
+        // 1. Engineering Presets + Save Custom
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Transformer Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Transformer Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "Xfmr ${String.format(Locale.US, "%.2f", result.effectiveTurnsRatio)}:1 ${vpText}V"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("tr_save_preset_btn")
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save custom transformer preset", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -226,6 +251,34 @@ fun TransformerDesignPane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("tr_preset_${preset.id}")
                     )
+                }
+            }
+            if (myPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    myPresets.forEach { p ->
+                        SavedPresetChipRow(
+                            preset = p,
+                            onApply = {
+                                val parts = p.data.split('|')
+                                if (parts.size >= 11) {
+                                    modeName = parts[0]
+                                    polarityName = parts[1]
+                                    vpText = parts[2]
+                                    freqText = parts[3]
+                                    freqUnitName = parts[4]
+                                    npText = parts[5]
+                                    nsText = parts[6]
+                                    rsText = parts[7]
+                                    rlText = parts[8]
+                                    xlText = parts[9]
+                                    areaCm2Text = parts[10]
+                                    selectedPresetId = p.id
+                                }
+                            },
+                            onDelete = { onDeletePreset(p.id) }
+                        )
+                    }
                 }
             }
         }
@@ -294,15 +347,22 @@ fun TransformerDesignPane(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    if (rs > 1e-4) {
-                        FilledTonalButton(
-                            onClick = { applyOptimalImpedanceMatch() },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.minimumInteractiveComponentSize().testTag("tr_apply_opt_match_btn")
-                        ) {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Match ${String.format(Locale.US, "%.2f", result.optimalMatchRatio)}:1", maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CopyIconButton(
+                            textToCopy = "Transformer a=${String.format(Locale.US, "%.3f", result.effectiveTurnsRatio)}:1, Vs=${TransformerDesignEngine.formatEng(result.secondaryVoltageV, "V")}, Zin=${TransformerDesignEngine.formatEng(result.inputImpedanceMagOhm, "Ω")}, Match=${String.format(Locale.US, "%.1f%%", result.powerTransferPercent)}",
+                            contentDescription = "Copy transformer summary",
+                            testTag = "copy_tr_result_btn"
+                        )
+                        if (rs > 1e-4) {
+                            FilledTonalButton(
+                                onClick = { applyOptimalImpedanceMatch() },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("tr_apply_opt_match_btn")
+                            ) {
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Match ${String.format(Locale.US, "%.2f", result.optimalMatchRatio)}:1", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -678,6 +738,24 @@ fun TransformerDesignPane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Transformer Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val trimmed = saveName.trim()
+                if (trimmed.isNotEmpty()) {
+                    val summary = "a=${String.format(Locale.US, "%.2f", result.effectiveTurnsRatio)}:1 • ${vpText}V→${TransformerDesignEngine.formatEng(result.secondaryVoltageV, "V")}"
+                    val data = "$modeName|$polarityName|$vpText|$freqText|$freqUnitName|$npText|$nsText|$rsText|$rlText|$xlText|$areaCm2Text"
+                    onSavePreset(TRANSFORMER_LAB_KEY, trimmed, summary, data)
+                }
+                showSaveDialog = false
+            }
+        )
     }
 }
 

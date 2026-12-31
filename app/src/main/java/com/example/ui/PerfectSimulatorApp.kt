@@ -277,6 +277,9 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onToggleFavoriteTool = { viewModel.toggleFavoriteTool(it) },
                                 favoriteIcIds = settings.favoriteIcIds,
                                 onToggleFavoriteIc = { viewModel.toggleFavoriteIc(it) },
+                                savedLabPresets = settings.savedLabPresets,
+                                onSaveLabPreset = { k, l, s, d -> viewModel.saveLabPreset(k, l, s, d) },
+                                onDeleteLabPreset = { viewModel.deleteLabPreset(it) },
                                 onRecordRecentTool = { key, title -> viewModel.recordRecentTool(key, title) },
                                 initialToolId = pendingCalcToolId,
                                 onInitialToolConsumed = { pendingCalcToolId = null }

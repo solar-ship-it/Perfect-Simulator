@@ -13,9 +13,7 @@ enum class DictionaryCategory(val label: String) {
     ELECTRONICS("Analog & Power Electronics"),
     DIGITAL("Digital & Embedded"),
     MACHINES("Motors & Machines"),
-    INSTRUMENTS("Measurement & Signals"),
-    CSE_ALGORITHMS("CSE & Algorithms"),
-    NETWORKING("Networking & Protocols")
+    INSTRUMENTS("Measurement & Signals")
 }
 
 data class DictionaryEntry(
@@ -1915,5 +1913,5 @@ object ElectricalDictionary {
             practicalNote = "Delivers high dynamic acceleration and zero steady-state position error in robotics and CNC.",
             relatedTerms = listOf("BLDC Motor", "Stepper Motor", "Mechanical Torque")
         )
-    ) + CseNetworkingDictionary.entries
+    )
 }

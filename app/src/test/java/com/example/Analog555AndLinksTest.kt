@@ -136,9 +136,9 @@ class Analog555AndLinksTest {
     @Test
     fun `dictionary links open related calculator lab cleanly`() {
         val ledEntry = ElectricalDictionary.entries.first { it.id == "led" }
-        val cidrEntry = ElectricalDictionary.entries.first { it.id == "net_cidr" }
+        val rcEntry = ElectricalDictionary.entries.first { it.id == "rc_time_constant" }
         assertNotNull(DictionaryLabLinks.findLabForEntry(ledEntry))
-        assertEquals("calc:cse_subnet_vlsm_lab", DictionaryLabLinks.findLabForEntry(cidrEntry)?.toolKey)
+        assertEquals("calc:analog_555_led_opamp_lab", DictionaryLabLinks.findLabForEntry(rcEntry)?.toolKey)
 
         var openedKey: String? = null
         composeRule.setContent {

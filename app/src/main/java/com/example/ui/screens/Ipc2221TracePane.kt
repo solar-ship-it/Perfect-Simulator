@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.Ipc2221Preset
 import com.example.domain.calculators.Ipc2221Result
 import com.example.domain.calculators.Ipc2221TraceEngine
@@ -46,11 +48,19 @@ import com.example.ui.theme.LocalLabColors
 import java.util.Locale
 import kotlin.math.max
 
+private const val IPC_LAB_KEY = "ipc_2221_trace_lab"
+
 @Composable
 fun Ipc2221TracePane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val myPresets = remember(savedPresets) { savedPresets.filter { it.labKey == IPC_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("usb_5v_2a") }
     var solveModeName by rememberSaveable { mutableStateOf(IpcTraceSolveMode.SOLVE_WIDTH.name) }
@@ -121,13 +131,28 @@ fun Ipc2221TracePane(
             .testTag("ipc_2221_trace_pane"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Engineering Presets
+        // 1. Engineering Presets + Save Custom
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "PCB Trace Presets (IPC-2221)",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "PCB Trace Presets (IPC-2221)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "PCB ${Ipc2221TraceEngine.formatInput(currentA)}A ${Ipc2221TraceEngine.formatInput(copperOz)}oz"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("ipc_save_preset_btn")
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save custom PCB trace preset", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -139,6 +164,33 @@ fun Ipc2221TracePane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("ipc_preset_${preset.id}")
                     )
+                }
+            }
+            if (myPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    myPresets.forEach { p ->
+                        SavedPresetChipRow(
+                            preset = p,
+                            onApply = {
+                                val parts = p.data.split('|')
+                                if (parts.size >= 10) {
+                                    solveModeName = parts[0]
+                                    layerName = parts[1]
+                                    widthUnitName = parts[2]
+                                    currentText = parts[3]
+                                    widthText = parts[4]
+                                    copperOzText = parts[5]
+                                    tempRiseText = parts[6]
+                                    ambientText = parts[7]
+                                    lengthText = parts[8]
+                                    railVoltText = parts[9]
+                                    selectedPresetId = p.id
+                                }
+                            },
+                            onDelete = { onDeletePreset(p.id) }
+                        )
+                    }
                 }
             }
         }
@@ -215,27 +267,34 @@ fun Ipc2221TracePane(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CopyIconButton(
+                            textToCopy = "IPC-2221 ${layer.label}: ${Ipc2221TraceEngine.formatNum(result.widthMm, 2)}mm (${Ipc2221TraceEngine.formatNum(result.widthMil, 1)}mil) @ ${Ipc2221TraceEngine.formatNum(result.currentA, 2)}A, ΔT=${Ipc2221TraceEngine.formatInput(result.tempRiseC)}°C, R=${Ipc2221TraceEngine.formatNum(result.resistanceMilliohm, 1)}mΩ",
+                            contentDescription = "Copy IPC-2221 trace summary",
+                            testTag = "copy_ipc_result_btn"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.45f))
                         ) {
-                            Text(
-                                text = "COPPER AREA",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${Ipc2221TraceEngine.formatNum(result.requiredAreaMil2, 1)} mil²",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "COPPER AREA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${Ipc2221TraceEngine.formatNum(result.requiredAreaMil2, 1)} mil²",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -488,6 +547,24 @@ fun Ipc2221TracePane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save PCB Trace Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val trimmed = saveName.trim()
+                if (trimmed.isNotEmpty()) {
+                    val summary = "${Ipc2221TraceEngine.formatNum(result.currentA, 1)}A • ${Ipc2221TraceEngine.formatNum(result.widthMm, 2)}mm (${Ipc2221TraceEngine.formatInput(copperOz)}oz)"
+                    val data = "$solveModeName|$layerName|$widthUnitName|$currentText|$widthText|$copperOzText|$tempRiseText|$ambientText|$lengthText|$railVoltText"
+                    onSavePreset(IPC_LAB_KEY, trimmed, summary, data)
+                }
+                showSaveDialog = false
+            }
+        )
     }
 }
 

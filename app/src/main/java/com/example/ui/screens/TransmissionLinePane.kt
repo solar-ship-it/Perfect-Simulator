@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.SettingsInputAntenna
@@ -26,20 +27,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.settings.SavedLabPreset
 import com.example.data.storage.LabChartSeries
 import com.example.data.storage.LabReportExporter
 import com.example.domain.calculators.*
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 
+private const val TX_LINE_LAB_KEY = "tx_line_match_lab"
+
 @Composable
 fun TransmissionLinePane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     onReportSnapshot: ((List<Pair<String, String>>, String, String, List<LabChartSeries>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
     val context = LocalContext.current
     var exportStatus by remember { mutableStateOf<String?>(null) }
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == TX_LINE_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("rg58_2400") }
     var modeName by rememberSaveable { mutableStateOf(TxLineMode.TERMINATED_LINE.name) }
@@ -206,11 +216,30 @@ fun TransmissionLinePane(
     ) {
         // 1. Presets Strip
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "RF & Transmission Line Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "RF & Transmission Line Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "${mode.shortLabel} ${freqMhzText}MHz"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("tx_save_preset_btn")
+                ) {
+                    Icon(
+                        Icons.Default.BookmarkAdd,
+                        contentDescription = "Save custom transmission line preset",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -222,6 +251,40 @@ fun TransmissionLinePane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("tx_preset_${preset.id}")
                     )
+                }
+            }
+            if (customPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    customPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val parts = preset.data.split('|')
+                                if (parts.size >= 16) {
+                                    selectedPresetId = preset.id
+                                    modeName = parts[0]
+                                    topologyName = parts[1]
+                                    geometryName = parts[2]
+                                    z0Text = parts[3]
+                                    freqMhzText = parts[4]
+                                    lengthMmText = parts[5]
+                                    vfText = parts[6]
+                                    attenText = parts[7]
+                                    rsText = parts[8]
+                                    xsText = parts[9]
+                                    rlText = parts[10]
+                                    xlText = parts[11]
+                                    erText = parts[12]
+                                    dimAText = parts[13]
+                                    dimBText = parts[14]
+                                    thicknessText = parts[15]
+                                    selectedMatchIndex = 0
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
                 }
             }
         }
@@ -255,20 +318,33 @@ fun TransmissionLinePane(
                             lineResult.vswr < 2.5 -> "MODERATE VSWR"
                             else -> "HIGH MISMATCH"
                         }
-                        Text(
-                            text = "Z0 = ${TxLineFormatter.num(lineResult.z0Ohm, 1)} Ω @ ${TxLineFormatter.frequency(lineResult.freqHz)} • $badgeLabel",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "VSWR ${TxLineFormatter.num(lineResult.vswr, 2)}:1  •  RL ${TxLineFormatter.num(lineResult.returnLossDb, 1)} dB",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = statusColor,
-                            modifier = Modifier.testTag("tx_primary_result_text")
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "Z0 = ${TxLineFormatter.num(lineResult.z0Ohm, 1)} Ω @ ${TxLineFormatter.frequency(lineResult.freqHz)} • $badgeLabel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "VSWR ${TxLineFormatter.num(lineResult.vswr, 2)}:1  •  RL ${TxLineFormatter.num(lineResult.returnLossDb, 1)} dB",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    modifier = Modifier.testTag("tx_primary_result_text")
+                                )
+                            }
+                            CopyIconButton(
+                                textToCopy = "Tx Line Z0=${TxLineFormatter.num(lineResult.z0Ohm, 1)}Ω @ ${TxLineFormatter.frequency(lineResult.freqHz)}: VSWR=${TxLineFormatter.num(lineResult.vswr, 2)}:1, RL=${TxLineFormatter.num(lineResult.returnLossDb, 1)} dB, Zin=${lineResult.inputZ.format(2)}",
+                                contentDescription = "Copy transmission line summary",
+                                testTag = "copy_tx_result_btn"
+                            )
+                        }
                         Text(
                             text = "Zin = ${lineResult.inputZ.format(2)}  •  ΓL = ${TxLineFormatter.num(lineResult.gammaLoad.mag(), 3)} ∠ ${TxLineFormatter.num(lineResult.gammaLoad.angleDeg(), 1)}°",
                             style = MaterialTheme.typography.bodySmall,
@@ -285,20 +361,35 @@ fun TransmissionLinePane(
 
                     TxLineMode.IMPEDANCE_MATCH -> {
                         val sol = activeMatch
-                        Text(
-                            text = "${topology.label.uppercase()} • ${sourceZ.format(1)} → ${loadZ.format(1)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (sol != null) "VSWR ${TxLineFormatter.num(sol.residualVswr, 2)}:1  •  Q = ${TxLineFormatter.num(sol.qFactor, 2)}" else "No Realizable Match",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = statusColor,
-                            modifier = Modifier.testTag("tx_primary_result_text")
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "${topology.label.uppercase()} • ${sourceZ.format(1)} → ${loadZ.format(1)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (sol != null) "VSWR ${TxLineFormatter.num(sol.residualVswr, 2)}:1  •  Q = ${TxLineFormatter.num(sol.qFactor, 2)}" else "No Realizable Match",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    modifier = Modifier.testTag("tx_primary_result_text")
+                                )
+                            }
+                            if (sol != null) {
+                                CopyIconButton(
+                                    textToCopy = "${topology.label} ${sourceZ.format(1)}→${loadZ.format(1)}: VSWR=${TxLineFormatter.num(sol.residualVswr, 2)}:1, Q=${TxLineFormatter.num(sol.qFactor, 2)}, Zin=${sol.matchedZin.format(2)}",
+                                    contentDescription = "Copy impedance match summary",
+                                    testTag = "copy_tx_result_btn"
+                                )
+                            }
+                        }
                         if (sol != null) {
                             Text(
                                 text = "Zin = ${sol.matchedZin.format(2)}  •  Est. BW ≈ ${TxLineFormatter.frequency(sol.estBandwidthHz)}",
@@ -315,20 +406,33 @@ fun TransmissionLinePane(
                     }
 
                     TxLineMode.LINE_GEOMETRY -> {
-                        Text(
-                            text = "${geometry.label.uppercase()} • ${geomResult.formulaSummary}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Z0 = ${TxLineFormatter.num(geomResult.z0Ohm, 2)} Ω  •  VF = ${TxLineFormatter.num(geomResult.velocityFactor, 3)}",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = statusColor,
-                            modifier = Modifier.testTag("tx_primary_result_text")
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "${geometry.label.uppercase()} • ${geomResult.formulaSummary}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Z0 = ${TxLineFormatter.num(geomResult.z0Ohm, 2)} Ω  •  VF = ${TxLineFormatter.num(geomResult.velocityFactor, 3)}",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    modifier = Modifier.testTag("tx_primary_result_text")
+                                )
+                            }
+                            CopyIconButton(
+                                textToCopy = "${geometry.label}: Z0=${TxLineFormatter.num(geomResult.z0Ohm, 2)} Ω, VF=${TxLineFormatter.num(geomResult.velocityFactor, 3)}, C=${TxLineFormatter.num(geomResult.capacitancePfPerM, 1)} pF/m, L=${TxLineFormatter.num(geomResult.inductanceNhPerM, 1)} nH/m",
+                                contentDescription = "Copy line geometry summary",
+                                testTag = "copy_tx_result_btn"
+                            )
+                        }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TxMetricTile("C / m", "${TxLineFormatter.num(geomResult.capacitancePfPerM, 1)} pF/m", Modifier.weight(1f))
@@ -819,6 +923,26 @@ fun TransmissionLinePane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Tx Line Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "${mode.shortLabel} ${freqMhzText}MHz" }
+                val summary = "${mode.shortLabel} • ${z0Text}Ω @ ${freqMhzText}MHz"
+                onSavePreset(
+                    TX_LINE_LAB_KEY,
+                    label,
+                    summary,
+                    "$modeName|$topologyName|$geometryName|$z0Text|$freqMhzText|$lengthMmText|$vfText|$attenText|$rsText|$xsText|$rlText|$xlText|$erText|$dimAText|$dimBText|$thicknessText"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

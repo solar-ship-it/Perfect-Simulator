@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.BodeAnalysisResult
 import com.example.domain.calculators.BodePlotEngine
 import com.example.domain.calculators.BodePreset
@@ -64,11 +66,19 @@ private enum class CapUnit(val label: String, val mult: Double) {
     UF("µF", 1e-6)
 }
 
+private const val BODE_PLOT_LAB_KEY = "bode_plot_lab"
+
 @Composable
 fun BodePlotAnalyzerPane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == BODE_PLOT_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("rc_lpf_1k") }
     var topologyName by rememberSaveable { mutableStateOf(BodeTopology.RC_LOW_PASS.name) }
@@ -174,11 +184,30 @@ fun BodePlotAnalyzerPane(
     ) {
         // 1. AC Circuit Presets
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "AC Circuit Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "AC Circuit Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "${topology.shortName} ${BodePlotEngine.formatFreqHz(analysis.cutoffOrCenterHz)}"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("bode_save_preset_btn")
+                ) {
+                    Icon(
+                        Icons.Default.BookmarkAdd,
+                        contentDescription = "Save custom Bode preset",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -190,6 +219,34 @@ fun BodePlotAnalyzerPane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("bode_preset_${preset.id}")
                     )
+                }
+            }
+            if (customPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    customPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val parts = preset.data.split('|')
+                                if (parts.size >= 10) {
+                                    selectedPresetId = preset.id
+                                    topologyName = parts[0]
+                                    rText = parts[1]
+                                    rUnitName = parts[2]
+                                    lText = parts[3]
+                                    lUnitName = parts[4]
+                                    cText = parts[5]
+                                    cUnitName = parts[6]
+                                    gainDbText = parts[7]
+                                    startHzText = parts[8]
+                                    stopHzText = parts[9]
+                                    probeFraction = 0.5f
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
                 }
             }
         }
@@ -263,17 +320,27 @@ fun BodePlotAnalyzerPane(
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = labColors.logicHigh.copy(alpha = 0.16f)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = topology.rollOffLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = labColors.logicHigh,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = labColors.logicHigh.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = topology.rollOffLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                color = labColors.logicHigh,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                        CopyIconButton(
+                            textToCopy = "${topology.shortName}: fc/f0=${BodePlotEngine.formatFreqHz(analysis.cutoffOrCenterHz)}, Peak=${BodePlotEngine.formatCompact(analysis.peakGainDb, 2)} dB @ ${BodePlotEngine.formatFreqHz(analysis.peakFrequencyHz)}, Roll-off=${topology.rollOffLabel}",
+                            contentDescription = "Copy Bode plot summary",
+                            testTag = "copy_bode_result_btn"
                         )
                     }
                 }
@@ -543,6 +610,26 @@ fun BodePlotAnalyzerPane(
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Bode Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "${topology.shortName} ${BodePlotEngine.formatFreqHz(analysis.cutoffOrCenterHz)}" }
+                val summary = "${topology.shortName} • fc ${BodePlotEngine.formatFreqHz(analysis.cutoffOrCenterHz)}"
+                onSavePreset(
+                    BODE_PLOT_LAB_KEY,
+                    label,
+                    summary,
+                    "$topologyName|$rText|$rUnitName|$lText|$lUnitName|$cText|$cUnitName|$gainDbText|$startHzText|$stopHzText"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

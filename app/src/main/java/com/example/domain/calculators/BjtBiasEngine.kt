@@ -141,6 +141,36 @@ object BjtBiasEngine {
             reOhm = 220.0,
             targetIcMa = 2.0,
             targetVceV = 4.2
+        ),
+        BjtBiasPreset(
+            id = "emitter_3v3_led",
+            name = "3.3V Emitter-Stabilized",
+            topology = BjtBiasTopology.EMITTER_STABILIZED,
+            solveMode = BjtSolveMode.ANALYZE_Q,
+            vccV = 3.3,
+            beta = 200.0,
+            vbeV = 0.65,
+            r1Ohm = 100_000.0,
+            r2Ohm = 10_000.0,
+            rcOhm = 680.0,
+            reOhm = 220.0,
+            targetIcMa = 1.8,
+            targetVceV = 1.6
+        ),
+        BjtBiasPreset(
+            id = "div_24v_driver",
+            name = "24V High-Swing Stage",
+            topology = BjtBiasTopology.VOLTAGE_DIVIDER,
+            solveMode = BjtSolveMode.SYNTHESIZE_R,
+            vccV = 24.0,
+            beta = 100.0,
+            vbeV = 0.72,
+            r1Ohm = 47_000.0,
+            r2Ohm = 10_000.0,
+            rcOhm = 2_200.0,
+            reOhm = 470.0,
+            targetIcMa = 5.0,
+            targetVceV = 11.0
         )
     )
 

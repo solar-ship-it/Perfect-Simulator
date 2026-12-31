@@ -115,8 +115,8 @@ class SimulationEngineTest {
     fun `component library covers all 11 categories and calculators compute accurately`() {
         assertEquals(11, ComponentCategory.entries.size)
         assertTrue(ComponentLibraryRegistry.getAllComponents().size >= 134)
-        assertEquals(103, EngineeringCalculators.all.size)
-        assertEquals(103, EngineeringCalculators.all.map { it.id }.distinct().size)
+        assertEquals(83, EngineeringCalculators.all.size)
+        assertEquals(83, EngineeringCalculators.all.map { it.id }.distinct().size)
         val ohm = EngineeringCalculators.all.first { it.id == "ohms_law" }.compute(mapOf("v" to 24.0, "r" to 12.0))
         assertTrue(ohm.resultSummary.contains("2"))
         val dab = EngineeringCalculators.all.first { it.id == "dab_power_transfer" }.compute(
@@ -142,7 +142,7 @@ class SimulationEngineTest {
     @Test
     fun `all electrical unit converters compute accurately`() {
         val cats = com.example.domain.calculators.ElectricalUnitConverters.categories
-        assertEquals(22, cats.size)
+        assertEquals(16, cats.size)
 
         val vCat = cats.first { it.id == "voltage" }
         assertEquals(1000.0, vCat.convert(1.0, "kv", "v"), 1e-6)

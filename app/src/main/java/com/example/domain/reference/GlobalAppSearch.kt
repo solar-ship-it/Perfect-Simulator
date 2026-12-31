@@ -25,14 +25,12 @@ data class GlobalSearchHit(
 object GlobalAppSearch {
 
     private val featuredCalculators = listOf(
+        Triple("motor_vfd_cable_lab", "Motor, VFD & Cable", "3-phase motor FLA, breaker, contactor, VFD speed/torque & cable voltage drop"),
+        Triple("buck_boost_battery_lab", "Buck, Boost & Battery", "DC-DC step-down/step-up inductor, capacitor, duty cycle & battery runtime"),
+        Triple("power_ldo_thermal_lab", "Zener, LDO & Thermal", "Shunt Zener regulator, LDO dropout & heatsink junction temp Tj"),
+        Triple("smd_decoder_lab", "SMD Cap, Ind & Fuse", "104, 4R7, EIA-198 capacitor, inductor & fuse code decoder"),
         Triple("analog_555_led_opamp_lab", "555, LED & Op-Amp Lab", "Astable/monostable 555 timer, LED E12/E24 resistor & op-amp gain"),
         Triple("ic_pinout_lab", "IC Pinout Viewer", "NE555, LM358, LM741, TL072, LM7805, 74HC595, L293D, ESP32 & Arduino"),
-        Triple("boolean_kmap_lab", "Boolean, Table & K-Map", "SOP/POS simplifier, truth table & Gray K-Map"),
-        Triple("cse_dev_utils_lab", "Regex, JSON & Cron", "Pattern tester, JSON formatter & cron schedule"),
-        Triple("cse_ipv6_ports_lab", "IPv6, CIDR & Ports", "IPv6 planner, CIDR cheat sheet & 48 TCP/UDP ports"),
-        Triple("cse_subnet_vlsm_lab", "Subnet, CIDR & VLSM", "IPv4 binary, masks & VLSM planner"),
-        Triple("cse_base_bitwise_lab", "Base, Bitwise & IEEE 754", "BIN/OCT/DEC/HEX, ALU & Float32"),
-        Triple("cse_network_link_lab", "Bandwidth, BDP & RF Link", "Transfer time, TCP window & FSPL"),
         Triple("thd_spectrum_lab", "THD & Spectrum Analyzer", "Harmonics H2-H11, FFT & IEEE 519"),
         Triple("bode_plot_lab", "Bode Frequency Response", "Gain (dB), phase & -3 dB cutoff"),
         Triple("pcb_gerber_lab", "PCB Netlist & Gerber", "RS-274X, Drill, KiCad & SPICE fab"),
@@ -49,9 +47,6 @@ object GlobalAppSearch {
     )
 
     private val featuredConverters = listOf(
-        Triple("special_ip_cidr", "IPv4 / CIDR & Binary Mask", "IPv4 ↔ binary, hex & uint32"),
-        Triple("special_number_base", "Number Base & IEEE 754", "BIN, OCT, DEC, HEX & Float32"),
-        Triple("special_ascii_text", "ASCII / Hex / Binary / Base64", "Bidirectional text & byte codec"),
         Triple("special_wire_gauge", "Wire Gauge (AWG / mm²)", "AWG, kcmil, Ω/km & ampacity"),
         Triple("special_ac_wave", "AC RMS / Peak / Avg", "Sine, Square, Triangle & Rectified")
     )

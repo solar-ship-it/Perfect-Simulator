@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.AnalogFilterEngine
 import com.example.domain.calculators.AnalogFilterPreset
 import com.example.domain.calculators.AnalogFilterResponseType
@@ -49,11 +51,19 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
 
+private const val ANALOG_FILTER_LAB_KEY = "analog_filter_lab"
+
 @Composable
 fun AnalogFilterDesignPane(
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == ANALOG_FILTER_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var selectedPresetId by rememberSaveable { mutableStateOf("audio_sk_butter_1khz") }
     var topologyName by rememberSaveable { mutableStateOf(AnalogFilterTopology.SALLEN_KEY.name) }
@@ -116,11 +126,30 @@ fun AnalogFilterDesignPane(
     ) {
         // 1. Presets Strip
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Filter Synthesis Presets",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Filter Synthesis Presets",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "${approx.shortLabel} ${AnalogFilterEngine.formatFreq(cutoffHz)} ${responseType.shortLabel}"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize().testTag("af_save_preset_btn")
+                ) {
+                    Icon(
+                        Icons.Default.BookmarkAdd,
+                        contentDescription = "Save custom filter preset",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -132,6 +161,31 @@ fun AnalogFilterDesignPane(
                         label = { Text(preset.name, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("af_preset_${preset.id}")
                     )
+                }
+            }
+            if (customPresets.isNotEmpty()) {
+                Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    customPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val parts = preset.data.split('|')
+                                if (parts.size >= 8) {
+                                    selectedPresetId = preset.id
+                                    topologyName = parts[0]
+                                    responseName = parts[1]
+                                    approxName = parts[2]
+                                    orderName = parts[3]
+                                    cutoffHzText = parts[4]
+                                    baseCapNfText = parts[5]
+                                    loadResText = parts[6]
+                                    rippleDbText = parts[7]
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
                 }
             }
         }
@@ -242,28 +296,38 @@ fun AnalogFilterDesignPane(
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
                         ) {
-                            Text(
-                                text = "ROLL-OFF",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${result.rollOffDbPerDecade} dB/dec",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "ROLL-OFF",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${result.rollOffDbPerDecade} dB/dec",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
+                        CopyIconButton(
+                            textToCopy = "${result.effectiveOrder}-order ${result.approximation.shortLabel} ${result.topology.shortLabel} ${result.responseType.label}: fc=${AnalogFilterEngine.formatFreq(result.targetCutoffHz)}, Roll-off=${result.rollOffDbPerDecade} dB/dec, C=${baseCapNfText} nF, Q=${AnalogFilterEngine.formatNum(result.stages.first().qFactor, 3)}",
+                            contentDescription = "Copy filter design summary",
+                            testTag = "copy_af_result_btn"
+                        )
                     }
                 }
 
@@ -565,6 +629,26 @@ fun AnalogFilterDesignPane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Filter Design Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "${approx.shortLabel} ${AnalogFilterEngine.formatFreq(cutoffHz)}" }
+                val summary = "${topology.shortLabel} • fc ${AnalogFilterEngine.formatFreq(cutoffHz)} • ${result.rollOffDbPerDecade} dB/dec"
+                onSavePreset(
+                    ANALOG_FILTER_LAB_KEY,
+                    label,
+                    summary,
+                    "$topologyName|$responseName|$approxName|$orderName|$cutoffHzText|$baseCapNfText|$loadResText|$rippleDbText"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

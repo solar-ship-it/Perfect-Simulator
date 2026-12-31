@@ -146,6 +146,32 @@ object Ipc2221TraceEngine {
             ambientC = 30.0,
             lengthMm = 75.0,
             railVoltageV = 24.0
+        ),
+        Ipc2221Preset(
+            id = "led_24v_10a",
+            name = "24V LED Strip (10A, 2oz)",
+            solveMode = IpcTraceSolveMode.SOLVE_WIDTH,
+            layer = IpcBoardLayer.EXTERNAL,
+            currentA = 10.0,
+            traceWidthMm = 3.2,
+            copperOz = 2.0,
+            tempRiseC = 15.0,
+            ambientC = 35.0,
+            lengthMm = 90.0,
+            railVoltageV = 24.0
+        ),
+        Ipc2221Preset(
+            id = "bms_50a_4oz",
+            name = "50A BMS Bus (4oz Cu)",
+            solveMode = IpcTraceSolveMode.SOLVE_WIDTH,
+            layer = IpcBoardLayer.EXTERNAL,
+            currentA = 50.0,
+            traceWidthMm = 11.0,
+            copperOz = 4.0,
+            tempRiseC = 30.0,
+            ambientC = 30.0,
+            lengthMm = 50.0,
+            railVoltageV = 48.0
         )
     )
 

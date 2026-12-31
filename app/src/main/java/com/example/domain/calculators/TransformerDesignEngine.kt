@@ -191,6 +191,42 @@ object TransformerDesignEngine {
             loadROhm = 10_000.0,
             loadXOhm = 0.0,
             coreAreaCm2 = 1.8
+        ),
+        TransformerPreset(
+            id = "inverter_12_230",
+            name = "12V→230V Inverter Step-Up",
+            mode = TransformerModelMode.IDEAL,
+            primaryV = 12.0,
+            freqHz = 50.0,
+            primaryTurns = 24.0,
+            secondaryTurns = 460.0,
+            primaryInductanceH = 0.025,
+            secondaryInductanceH = 9.2,
+            couplingK = 0.992,
+            primaryDcrOhm = 0.04,
+            secondaryDcrOhm = 12.0,
+            sourceZOhm = 0.2,
+            loadROhm = 529.0,
+            loadXOhm = 0.0,
+            coreAreaCm2 = 16.0
+        ),
+        TransformerPreset(
+            id = "iso_1_1_230v",
+            name = "230V 1:1 Safety Isolation",
+            mode = TransformerModelMode.COUPLED,
+            primaryV = 230.0,
+            freqHz = 50.0,
+            primaryTurns = 600.0,
+            secondaryTurns = 600.0,
+            primaryInductanceH = 8.5,
+            secondaryInductanceH = 8.5,
+            couplingK = 0.995,
+            primaryDcrOhm = 4.2,
+            secondaryDcrOhm = 4.2,
+            sourceZOhm = 2.0,
+            loadROhm = 100.0,
+            loadXOhm = 0.0,
+            coreAreaCm2 = 14.0
         )
     )
 
