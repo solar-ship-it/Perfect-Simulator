@@ -522,6 +522,9 @@ fun SettingsScreen(
     onSetSnapGrid: (Boolean) -> Unit,
     onSetAutosave: (Boolean) -> Unit,
     onUpdateSimConfig: (SimulationConfig) -> Unit,
+    onRenameLabPreset: (id: String, newLabel: String) -> Unit = { _, _ -> },
+    onDeleteLabPreset: (String) -> Unit = {},
+    onClearLabPresets: (labKey: String?) -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -710,6 +713,15 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        item {
+            PresetManagerSection(
+                presets = settings.savedLabPresets,
+                onRenamePreset = onRenameLabPreset,
+                onDeletePreset = onDeleteLabPreset,
+                onClearPresets = onClearLabPresets
+            )
         }
 
         item {

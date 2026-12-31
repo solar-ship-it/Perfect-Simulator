@@ -366,7 +366,7 @@ fun HomeScreen(
         // Minimal 2x3 Quick Launch Grid
         item {
             val calcCount = remember {
-                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 6
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 9
             }
             val convCount = remember {
                 ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
@@ -720,6 +720,9 @@ private fun QuickLaunchTile(
 private fun resolveToolDisplayTitle(toolKey: String): String {
     val id = toolKey.substringAfter(':')
     return when (id) {
+        "earthing_fault_lightning_lab" -> "Earthing, Lightning & Fault"
+        "apfc_reactor_lab" -> "APFC & Detuned Reactor"
+        "rlc_transient_lab" -> "RC, RL & RLC Transient"
         "motor_vfd_cable_lab" -> "Motor, VFD & Cable"
         "buck_boost_battery_lab" -> "Buck, Boost & Battery"
         "power_ldo_thermal_lab" -> "Zener, LDO & Thermal"

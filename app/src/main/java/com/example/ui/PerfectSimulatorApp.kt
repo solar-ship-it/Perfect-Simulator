@@ -364,6 +364,9 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onSetSnapGrid = { viewModel.setSnapToGrid(it) },
                                 onSetAutosave = { viewModel.setAutosave(it) },
                                 onUpdateSimConfig = { viewModel.updateSimConfig(it) },
+                                onRenameLabPreset = { id, label -> viewModel.renameLabPreset(id, label) },
+                                onDeleteLabPreset = { viewModel.deleteLabPreset(it) },
+                                onClearLabPresets = { viewModel.clearLabPresets(it) },
                                 onBack = {
                                     if (!navController.popBackStack()) navigateTo("home")
                                 }

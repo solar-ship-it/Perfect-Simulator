@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -191,6 +192,30 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object RlcTransientLab : CalculatorGridItem(
+        id = "rlc_transient_lab",
+        title = "RC, RL & RLC Transient",
+        category = "System Labs",
+        subtitle = "Step curves, τ, ζ, Q & resonance",
+        isFeatured = true
+    )
+
+    data object ApfcReactorLab : CalculatorGridItem(
+        id = "apfc_reactor_lab",
+        title = "APFC & Detuned Reactor",
+        category = "System Labs",
+        subtitle = "kVAR bank, 7%/14% reactor & resonance",
+        isFeatured = true
+    )
+
+    data object EarthingFaultLightningLab : CalculatorGridItem(
+        id = "earthing_fault_lightning_lab",
+        title = "Earthing, Lightning & Fault",
+        category = "System Labs",
+        subtitle = "IEEE 80 grid, Isc kA & IEC 62305",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -242,6 +267,9 @@ private fun calculatorIconAndColor(
     id == "power_ldo_thermal_lab" -> Icons.Default.Thermostat to voltage
     id == "buck_boost_battery_lab" -> Icons.Default.BatteryChargingFull to current
     id == "motor_vfd_cable_lab" -> Icons.Default.PrecisionManufacturing to primary
+    id == "rlc_transient_lab" -> Icons.AutoMirrored.Filled.ShowChart to logicHigh
+    id == "apfc_reactor_lab" -> Icons.Default.Power to voltage
+    id == "earthing_fault_lightning_lab" -> Icons.Default.Shield to warning
     category == "RF & Signals" -> Icons.Default.GraphicEq to logicHigh
     else -> Icons.Default.Calculate to primary
 }
@@ -299,6 +327,9 @@ fun CalculatorsScreen(
             CalculatorGridItem.PowerThermalLab,
             CalculatorGridItem.BuckBoostBatteryLab,
             CalculatorGridItem.MotorVfdCableLab,
+            CalculatorGridItem.RlcTransientLab,
+            CalculatorGridItem.ApfcReactorLab,
+            CalculatorGridItem.EarthingFaultLightningLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -383,7 +414,7 @@ fun CalculatorsScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search Motor, VFD, Cable, Buck, Filter, Bode...") },
+                placeholder = { Text("Search Earthing, Fault, APFC, RLC, Motor...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -586,6 +617,9 @@ fun CalculatorsScreen(
                 ) {
                     PcbGerberGeneratorPane(
                         activeProject = activeProject,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -594,6 +628,9 @@ fun CalculatorsScreen(
                 ) {
                     MonteCarloAnalyzerPane(
                         activeProject = activeProject,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -746,19 +783,70 @@ fun CalculatorsScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                is CalculatorGridItem.RlcTransientLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    RlcTransientLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.ApfcReactorLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ApfcReactorLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.EarthingFaultLightningLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    EarthingFaultLightningLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 is CalculatorGridItem.BessLab -> BessCalculatorPane(
                     onOpenBessTemplate = onOpenBessTemplate,
+                    savedPresets = savedLabPresets,
+                    onSavePreset = onSaveLabPreset,
+                    onDeletePreset = onDeleteLabPreset,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.SolarRoiLab -> SolarRoiCalculatorPane(
                     onOpenSolarTemplate = onOpenBessTemplate,
                     currency = currency,
                     onSelectCurrency = onSetCurrency,
+                    savedPresets = savedLabPresets,
+                    onSavePreset = onSaveLabPreset,
+                    onDeletePreset = onDeleteLabPreset,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.LoadLab -> LoadCalculatorPane(
                     currency = currency,
                     onSelectCurrency = onSetCurrency,
+                    savedPresets = savedLabPresets,
+                    onSavePreset = onSaveLabPreset,
+                    onDeletePreset = onDeleteLabPreset,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.FormulaSpec -> SingleFormulaCalculatorView(

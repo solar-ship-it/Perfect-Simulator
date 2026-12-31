@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.SaveAlt
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.*
 import com.example.domain.model.CircuitProject
 import com.example.domain.registry.CircuitTemplates
@@ -55,13 +57,19 @@ private enum class PcbInspectorTab(val label: String) {
     FOOTPRINTS("BOM & Nets")
 }
 
+private const val PCB_GERBER_LAB_KEY = "pcb_gerber_lab"
+
 @Composable
 fun PcbGerberGeneratorPane(
     activeProject: CircuitProject = CircuitTemplates.rcLowPassFilter(),
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val labColors = LocalLabColors.current
+    val labPresets = savedPresets.filter { it.labKey == PCB_GERBER_LAB_KEY }
     @Suppress("DEPRECATION")
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
@@ -82,6 +90,8 @@ fun PcbGerberGeneratorPane(
     var selectedGerberName by rememberSaveable { mutableStateOf(GerberLayer.F_CU.name) }
     var selectedNetlistName by rememberSaveable { mutableStateOf(NetlistFormat.KICAD.name) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     val selectedProject = remember(sourceMode, activeProject) {
         when (sourceMode) {
@@ -186,11 +196,27 @@ fun PcbGerberGeneratorPane(
     ) {
         // 1. Source Circuit Selector
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Source Schematic",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Source Schematic",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "${pkg.projectName} ${String.format(Locale.US, "%.2f", traceWidthMm)}mm"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.testTag("pcb_save_preset_btn")
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save PCB Gerber preset")
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -219,6 +245,28 @@ fun PcbGerberGeneratorPane(
                     label = { Text("BJT Driver", maxLines = 1, softWrap = false) },
                     modifier = Modifier.testTag("pcb_source_bjt")
                 )
+            }
+            if (labPresets.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    labPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val parts = preset.data.split("|")
+                                if (parts.size >= 7) {
+                                    sourceMode = parts[0]
+                                    gridPitchMm = parts[1].toDoubleOrNull() ?: 2.54
+                                    traceWidthMm = parts[2].toDoubleOrNull() ?: 0.40
+                                    padDiamMm = parts[3].toDoubleOrNull() ?: 1.80
+                                    drillDiamMm = parts[4].toDoubleOrNull() ?: 0.90
+                                    includeSilk = parts[5].toBooleanStrictOrNull() ?: true
+                                    includeMounting = parts[6].toBooleanStrictOrNull() ?: true
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
+                }
             }
         }
 
@@ -251,12 +299,28 @@ fun PcbGerberGeneratorPane(
                             modifier = Modifier.testTag("pcb_board_size_text")
                         )
                     }
-                    Icon(
-                        Icons.Default.DeveloperBoard,
-                        contentDescription = null,
-                        tint = labColors.logicHigh,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val copyText = buildString {
+                            appendLine("PCB Gerber Summary — ${pkg.projectName}")
+                            appendLine("Board: ${String.format(Locale.US, "%.1f", pkg.boardWidthMm)} × ${String.format(Locale.US, "%.1f", pkg.boardHeightMm)} mm")
+                            appendLine("Footprints: ${pkg.footprints.size} | Nets: ${pkg.nets.size} | Pads: ${pkg.pads.size} | Traces: ${pkg.traces.size}")
+                            appendLine("Rules: Pitch ${gridPitchMm}mm | Trace ${traceWidthMm}mm | Pad ${padDiamMm}mm | Drill ${drillDiamMm}mm")
+                        }.trim()
+                        CopyIconButton(
+                            textToCopy = copyText,
+                            contentDescription = "Copy PCB Gerber summary",
+                            testTag = "copy_pcb_result_btn"
+                        )
+                        Icon(
+                            Icons.Default.DeveloperBoard,
+                            contentDescription = null,
+                            tint = labColors.logicHigh,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -525,6 +589,22 @@ fun PcbGerberGeneratorPane(
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save PCB Gerber Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val clean = saveName.trim().ifBlank { "${pkg.projectName} PCB" }
+                val summary = "${String.format(Locale.US, "%.0f", pkg.boardWidthMm)}×${String.format(Locale.US, "%.0f", pkg.boardHeightMm)}mm • ${traceWidthMm}mm trace"
+                val data = "$sourceMode|$gridPitchMm|$traceWidthMm|$padDiamMm|$drillDiamMm|$includeSilk|$includeMounting"
+                onSavePreset(PCB_GERBER_LAB_KEY, clean, summary, data)
+                showSaveDialog = false
+            }
+        )
     }
 }
 

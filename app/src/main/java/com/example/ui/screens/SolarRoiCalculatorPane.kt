@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.*
 import com.example.domain.model.AppCurrency
 import com.example.domain.model.CircuitProject
@@ -26,14 +27,22 @@ import com.example.domain.registry.CircuitTemplates
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 
+private const val SOLAR_ROI_LAB_KEY = "solar_roi_lab"
+
 @Composable
 fun SolarRoiCalculatorPane(
     onOpenSolarTemplate: (CircuitProject) -> Unit = {},
     currency: AppCurrency = AppCurrency.BDT,
     onSelectCurrency: (AppCurrency) -> Unit = {},
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == SOLAR_ROI_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var activeCurrency by remember(currency) { mutableStateOf(currency) }
     var topology by remember { mutableStateOf(SolarSystemTopology.ON_GRID) }
@@ -114,11 +123,34 @@ fun SolarRoiCalculatorPane(
                 modifier = Modifier.fillMaxWidth().testTag("solar_roi_summary_card")
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Solar PV ROI & Net-Metering Financial Calculator",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Solar PV ROI & Net-Metering Financial Calculator",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    saveName = "Solar ${kwText}kWp ${topology.label}"
+                                    showSaveDialog = true
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("solar_save_preset_btn")
+                            ) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save custom solar ROI preset", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            CopyIconButton(
+                                textToCopy = "Solar PV ${kwText} kWp (${topology.label}, ${activeCurrency.code}): Payback=${String.format("%.1f", result.paybackYears)} yrs, ${input.lifespanYears}-Yr ROI=${String.format("%.0f", result.roiPercent)}%, Net Profit=${activeCurrency.formatSigned(result.lifetimeNetProfit)}, Gen=${String.format("%,.0f", result.year1GenerationKwh)} kWh/yr, CO2=${String.format("%.1f", result.co2OffsetTonsYear)} t/yr",
+                                contentDescription = "Copy solar ROI summary",
+                                testTag = "copy_solar_result_btn"
+                            )
+                        }
+                    }
 
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -148,6 +180,26 @@ fun SolarRoiCalculatorPane(
                                 label = { Text(preset.label, maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("solar_preset_${preset.id}")
                             )
+                        }
+                    }
+                    if (customPresets.isNotEmpty()) {
+                        Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            customPresets.forEach { preset ->
+                                SavedPresetChipRow(
+                                    preset = preset,
+                                    onApply = {
+                                        val parts = preset.data.split('|')
+                                        if (parts.size >= 11) {
+                                            topology = SolarSystemTopology.entries.firstOrNull { it.name == parts[0] } ?: SolarSystemTopology.ON_GRID
+                                            kwText = parts[1]; pshText = parts[2]; prText = parts[3]
+                                            costText = parts[4]; importRateText = parts[5]; exportRateText = parts[6]
+                                            selfConsumeText = parts[7]; degradationText = parts[8]; omText = parts[9]; yearsText = parts[10]
+                                        }
+                                    },
+                                    onDelete = { onDeletePreset(preset.id) }
+                                )
+                            }
                         }
                     }
 
@@ -313,6 +365,26 @@ fun SolarRoiCalculatorPane(
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Solar ROI Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "Solar ${kwText}kWp" }
+                val summary = "${kwText}kWp • ${String.format("%.1f", result.paybackYears)}y payback"
+                onSavePreset(
+                    SOLAR_ROI_LAB_KEY,
+                    label,
+                    summary,
+                    "${topology.name}|$kwText|$pshText|$prText|$costText|$importRateText|$exportRateText|$selfConsumeText|$degradationText|$omText|$yearsText"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

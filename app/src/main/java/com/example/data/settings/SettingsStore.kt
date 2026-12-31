@@ -227,7 +227,45 @@ class SettingsStore(private val context: Context) {
                 ?.toMutableList()
                 ?: mutableListOf()
             current.add(0, line)
-            prefs[Keys.SAVED_LAB_PRESETS] = current.take(40).joinToString("\n")
+            prefs[Keys.SAVED_LAB_PRESETS] = current.take(100).joinToString("\n")
+        }
+    }
+
+    suspend fun renameLabPreset(id: String, newLabel: String) {
+        val cleanLabel = newLabel.trim().replace("\n", " ").replace("\t", " ")
+        if (cleanLabel.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val updated = prefs[Keys.SAVED_LAB_PRESETS]
+                ?.split('\n')
+                ?.filter { it.isNotBlank() }
+                ?.map { line ->
+                    val cols = line.split('\t')
+                    if (cols.size >= 5 && cols[0] == id) {
+                        listOf(cols[0], cols[1], cleanLabel, cols[3], cols[4]).joinToString("\t")
+                    } else {
+                        line
+                    }
+                }
+                .orEmpty()
+            prefs[Keys.SAVED_LAB_PRESETS] = updated.joinToString("\n")
+        }
+    }
+
+    suspend fun clearLabPresets(labKey: String? = null) {
+        context.dataStore.edit { prefs ->
+            if (labKey == null) {
+                prefs.remove(Keys.SAVED_LAB_PRESETS)
+            } else {
+                val kept = prefs[Keys.SAVED_LAB_PRESETS]
+                    ?.split('\n')
+                    ?.filter { it.isNotBlank() }
+                    ?.filterNot { line ->
+                        val cols = line.split('\t')
+                        cols.size >= 2 && cols[1] == labKey
+                    }
+                    .orEmpty()
+                prefs[Keys.SAVED_LAB_PRESETS] = kept.joinToString("\n")
+            }
         }
     }
 

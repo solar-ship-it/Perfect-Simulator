@@ -12,7 +12,9 @@ internal object MotorAndSubstationTemplates {
         pumpMotorAutoOffDelayTimer(),
         primarySubstation33To11Kv(),
         packageSubstation11KvTo400V(),
-        dualIncomerSwitchgearBusCoupler()
+        dualIncomerSwitchgearBusCoupler(),
+        substationEarthingLightningPanel(),
+        faultProtectionRelayFeeder()
     )
 
     // ── Motor Circuits with Timers ──────────────────────────────────────────
@@ -453,6 +455,97 @@ internal object MotorAndSubstationTemplates {
             annotations = listOf(
                 CircuitAnnotation("ann_swg1", "INCOMER 1 (87B) -> SECTION A <-> BUS-COUPLER <-> SECTION B", 3f, 1.5f),
                 CircuitAnnotation("ann_swg2", "GEN INCOMER 2 (INTERLOCKED OPEN BY DEFAULT)", 3f, 18.2f)
+            )
+        )
+    }
+
+    fun substationEarthingLightningPanel(): CircuitProject {
+        val src = PlacedComponent("v3p", "three_phase_source", "LV_BUS_400V", customLabel = "400V 3φ 50Hz", x = 3f, y = 8f, numericParams = mapOf("lineVoltageRms" to 400.0, "frequency" to 50.0))
+        val spd1 = PlacedComponent("spd1", "spd", "SPD_L1_T12", customLabel = "Type 1/2 L1", x = 10f, y = 4f, numericParams = mapOf("clampV" to 500.0))
+        val spd2 = PlacedComponent("spd2", "spd", "SPD_L2_T12", customLabel = "Type 1/2 L2", x = 10f, y = 8f, numericParams = mapOf("clampV" to 500.0))
+        val spd3 = PlacedComponent("spd3", "spd", "SPD_L3_T12", customLabel = "Type 1/2 L3", x = 10f, y = 12f, numericParams = mapOf("clampV" to 500.0))
+
+        val meb = PlacedComponent("meb1", "busbar", "MEB_COPPER", customLabel = "Main Earth Bar", x = 17f, y = 8f, numericParams = mapOf("ampacity" to 1200.0))
+        val earMat = PlacedComponent("ear1", "earthing_sys", "EAR_MAT_05", customLabel = "Mat Grid 0.5Ω", x = 24f, y = 5f, numericParams = mapOf("earthR" to 0.5))
+        val earRod = PlacedComponent("ear2", "earthing_sys", "EAR_ROD_12", customLabel = "Lightning Pit 1.2Ω", x = 24f, y = 11f, numericParams = mapOf("earthR" to 1.2))
+        val earBody = PlacedComponent("ear3", "earthing_sys", "EAR_BODY_08", customLabel = "Body Earth 0.8Ω", x = 24f, y = 17f, numericParams = mapOf("earthR" to 0.8))
+
+        val load = PlacedComponent("rl1", "resistor", "PROT_REF", customLabel = "100Ω Ref", x = 17f, y = 16f, numericParams = mapOf("resistance" to 100.0, "powerRating" to 5000.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_EAR", x = 31f, y = 8f)
+        val gnd = PlacedComponent("gnd1", "ground", "TRUE_EARTH", x = 3f, y = 14f)
+
+        return CircuitProject(
+            id = "tpl_substation_earthing_lightning",
+            name = "Substation Earthing Grid & Lightning SPD Panel",
+            description = "IEEE 80 / IEC 62305 earthing and surge protection topology: 400V 3-phase bus with Type 1/2 SPDs on L1-L3 bonded to a Main Earth Bar (MEB), parallel grid mat, lightning pit, and equipment body earth.",
+            folder = "Substations & Switchgear",
+            isTemplate = true,
+            components = listOf(src, spd1, spd2, spd3, meb, earMat, earRod, earBody, load, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "v3p", "n", "gnd1", "gnd"),
+                WireSegment("w2", "v3p", "l1", "spd1", "p1"),
+                WireSegment("w3", "v3p", "l2", "spd2", "p1"),
+                WireSegment("w4", "v3p", "l3", "spd3", "p1"),
+                WireSegment("w5", "spd1", "p2", "meb1", "b1"),
+                WireSegment("w6", "spd2", "p2", "meb1", "b2"),
+                WireSegment("w7", "spd3", "p2", "meb1", "b3"),
+                WireSegment("w8", "meb1", "b1", "ear1", "gnd"),
+                WireSegment("w9", "meb1", "b2", "ear2", "gnd"),
+                WireSegment("w10", "meb1", "b3", "ear3", "gnd"),
+                WireSegment("w11", "meb1", "b3", "rl1", "p1"),
+                WireSegment("w12", "rl1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(17f, 19f), GridPoint(3f, 19f))),
+                WireSegment("w13", "v3p", "l1", "osc1", "ch1", waypoints = listOf(GridPoint(6f, 1.5f), GridPoint(29f, 1.5f), GridPoint(29f, 7f))),
+                WireSegment("w14", "meb1", "b2", "osc1", "ch2"),
+                WireSegment("w15", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(31f, 20f), GridPoint(3f, 20f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_el1", "TYPE 1/2 SPD ARRAY -> MAIN EARTH BAR (MEB)", 3f, 1.5f),
+                CircuitAnnotation("ann_el2", "IEEE 80 PARALLEL EARTHING GRID, PIT & BODY EARTH", 17f, 2.5f)
+            )
+        )
+    }
+
+    fun faultProtectionRelayFeeder(): CircuitProject {
+        val mv = PlacedComponent("v3p", "three_phase_source", "GRID_11KV", customLabel = "11kV 3φ Source", x = 3f, y = 7f, numericParams = mapOf("lineVoltageRms" to 11000.0, "frequency" to 50.0))
+        val tx = PlacedComponent("tx3p", "xfmr_3ph", "TX_1000KVA", customLabel = "1000kVA 5%Z", x = 10f, y = 7f, numericParams = mapOf("primaryV" to 11000.0, "secondaryV" to 400.0, "zPercent" to 5.0))
+        val acb = PlacedComponent("acb1", "acb", "ACB_36KA", customLabel = "1600A 36kA", x = 17f, y = 4f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
+        val rel51 = PlacedComponent("rel51", "overcurrent_relay", "ANSI_50_51", customLabel = "50/51 Fault Relay", x = 23f, y = 4f, numericParams = mapOf("pickupA" to 1600.0, "closed" to 1.0))
+        val rel87 = PlacedComponent("rel87", "diff_relay", "ANSI_87T", customLabel = "87T Diff Relay", x = 29f, y = 4f, numericParams = mapOf("pickupA" to 60.0, "closed" to 1.0))
+        val uvov = PlacedComponent("uv1", "uv_ov_relay", "ANSI_27_59", customLabel = "27/59 Monitor", x = 23f, y = 10f, numericParams = mapOf("vMin" to 360.0, "vMax" to 440.0, "closed" to 1.0))
+        val spd = PlacedComponent("spd1", "spd", "LV_SPD", customLabel = "SPD 400V", x = 17f, y = 12f, numericParams = mapOf("clampV" to 500.0))
+        val load = PlacedComponent("rl1", "resistor", "FEEDER_LOAD", customLabel = "12Ω Fault Test", x = 35f, y = 6f, numericParams = mapOf("resistance" to 12.0, "powerRating" to 30000.0))
+        val ear = PlacedComponent("ear1", "earthing_sys", "EAR_SYS", customLabel = "Sub Earth 0.5Ω", x = 23f, y = 16f, numericParams = mapOf("earthR" to 0.5))
+        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_FLT", x = 34f, y = 14f)
+        val gnd = PlacedComponent("gnd1", "ground", "GND_SRC", x = 3f, y = 13f)
+
+        return CircuitProject(
+            id = "tpl_substation_fault_relay_feeder",
+            name = "11kV/400V Fault Protection & Relay Feeder",
+            description = "Short-circuit protection coordination feeder pairing an 11kV/400V 1000kVA 5%Z transformer with a 36kA ACB, ANSI 50/51 Overcurrent Relay, 87T Differential Relay, 27/59 Voltage Monitor, SPD, and earthing pit.",
+            folder = "Substations & Switchgear",
+            isTemplate = true,
+            components = listOf(mv, tx, acb, rel51, rel87, uvov, spd, load, ear, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "v3p", "n", "gnd1", "gnd"),
+                WireSegment("w2", "v3p", "l1", "tx3p", "p1"),
+                WireSegment("w3", "v3p", "l2", "tx3p", "p2"),
+                WireSegment("w4", "v3p", "l3", "tx3p", "p3"),
+                WireSegment("w5", "tx3p", "s1", "acb1", "p1"),
+                WireSegment("w6", "acb1", "p2", "rel51", "p1"),
+                WireSegment("w7", "rel51", "p2", "rel87", "p1"),
+                WireSegment("w8", "rel87", "p2", "rl1", "p1"),
+                WireSegment("w9", "tx3p", "s2", "uv1", "p1"),
+                WireSegment("w10", "tx3p", "s3", "spd1", "p1"),
+                WireSegment("w11", "spd1", "p2", "ear1", "gnd"),
+                WireSegment("w12", "rl1", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(38f, 6f), GridPoint(38f, 18f), GridPoint(23f, 18f))),
+                WireSegment("w13", "acb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(20f, 12.5f), GridPoint(31f, 12.5f))),
+                WireSegment("w14", "rel51", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(26f, 13.5f), GridPoint(31f, 13.5f))),
+                WireSegment("w15", "uv1", "p2", "osc1", "ch3"),
+                WireSegment("w16", "ear1", "gnd", "osc1", "ch4")
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_fl1", "11kV/400V 1000kVA 5%Z -> 36kA ACB -> 50/51 & 87T", 3f, 1.5f),
+                CircuitAnnotation("ann_fl2", "IEC 60909 SHORT-CIRCUIT & EARTHING COORDINATION", 15f, 18.2f)
             )
         )
     }

@@ -1139,5 +1139,11 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch { settingsStore.saveLabPreset(labKey, label, summary, data) }
     }
     fun deleteLabPreset(id: String) { viewModelScope.launch { settingsStore.deleteLabPreset(id) } }
+    fun renameLabPreset(id: String, newLabel: String) {
+        viewModelScope.launch { settingsStore.renameLabPreset(id, newLabel) }
+    }
+    fun clearLabPresets(labKey: String? = null) {
+        viewModelScope.launch { settingsStore.clearLabPresets(labKey) }
+    }
     fun dismissBanner() { _uiState.update { it.copy(statusBanner = null) } }
 }

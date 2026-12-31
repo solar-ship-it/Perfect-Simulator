@@ -28,18 +28,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.*
 import com.example.domain.model.CircuitProject
 import com.example.domain.registry.CircuitTemplates
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 
+private const val BESS_LAB_KEY = "bess_lab"
+
 @Composable
 fun BessCalculatorPane(
     onOpenBessTemplate: (CircuitProject) -> Unit = {},
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == BESS_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var enclosureType by remember { mutableStateOf(BessEnclosureType.CONTAINER_40FT) }
     var loadKwText by remember { mutableStateOf("1000") }
@@ -102,16 +111,40 @@ fun BessCalculatorPane(
                 modifier = Modifier.fillMaxWidth().testTag("bess_summary_card")
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "BESS System Architecture & Sizing",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        enclosureType.summary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "BESS System Architecture & Sizing",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                enclosureType.summary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    saveName = "BESS ${loadKwText}kW ${hoursText}h"
+                                    showSaveDialog = true
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("bess_save_preset_btn")
+                            ) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save custom BESS preset", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            CopyIconButton(
+                                textToCopy = "BESS (${enclosureType.label}): ${loadKwText}kW × ${hoursText}h, Installed=${String.format("%.1f", result.actualInstalledKwh)} kWh (${result.enclosureCount} units), PCS=${result.pcsRatedKva.toInt()} kVA, Xfmr=${result.recommendedTransformerKva} kVA, PV=${pvKwpText} kWp, Gen=${result.recommendedGeneratorKva} kVA",
+                                contentDescription = "Copy BESS sizing summary",
+                                testTag = "copy_bess_result_btn"
+                            )
+                        }
+                    }
 
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -125,6 +158,27 @@ fun BessCalculatorPane(
                                 label = { Text(preset.label) },
                                 modifier = Modifier.testTag("bess_preset_${preset.id}")
                             )
+                        }
+                    }
+                    if (customPresets.isNotEmpty()) {
+                        Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            customPresets.forEach { preset ->
+                                SavedPresetChipRow(
+                                    preset = preset,
+                                    onApply = {
+                                        val parts = preset.data.split('|')
+                                        if (parts.size >= 12) {
+                                            enclosureType = BessEnclosureType.entries.firstOrNull { it.name == parts[0] } ?: BessEnclosureType.CONTAINER_40FT
+                                            loadKwText = parts[1]; hoursText = parts[2]; dodText = parts[3]
+                                            rteText = parts[4]; dcVText = parts[5]; acVText = parts[6]
+                                            mvKvText = parts[7]; pvKwpText = parts[8]; pshText = parts[9]
+                                            cellAhText = parts[10]; zPctText = parts[11]
+                                        }
+                                    },
+                                    onDelete = { onDeletePreset(preset.id) }
+                                )
+                            }
                         }
                     }
 
@@ -289,6 +343,26 @@ fun BessCalculatorPane(
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save BESS Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "BESS ${loadKwText}kW" }
+                val summary = "${loadKwText}kW • ${result.pcsRatedKva.toInt()} kVA PCS"
+                onSavePreset(
+                    BESS_LAB_KEY,
+                    label,
+                    summary,
+                    "${enclosureType.name}|$loadKwText|$hoursText|$dodText|$rteText|$dcVText|$acVText|$mvKvText|$pvKwpText|$pshText|$cellAhText|$zPctText"
+                )
+                showSaveDialog = false
+            }
+        )
     }
 }
 

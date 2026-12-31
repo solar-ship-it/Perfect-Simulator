@@ -17,19 +17,28 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.*
 import com.example.domain.model.AppCurrency
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 import java.util.UUID
 
+private const val LOAD_LAB_KEY = "load_lab"
+
 @Composable
 fun LoadCalculatorPane(
     currency: AppCurrency = AppCurrency.BDT,
     onSelectCurrency: (AppCurrency) -> Unit = {},
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val customPresets = remember(savedPresets) { savedPresets.filter { it.labKey == LOAD_LAB_KEY } }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
 
     var activeCurrency by remember(currency) { mutableStateOf(currency) }
     var supplySystem by remember { mutableStateOf(SupplySystemType.SINGLE_PHASE_230) }
@@ -104,10 +113,65 @@ fun LoadCalculatorPane(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        TextButton(onClick = { showSystemSettings = !showSystemSettings }) {
-                            Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (showSystemSettings) "Hide Supply" else "Supply Setup")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    saveName = "Load ${formatKw(summary.demandWatts)}kW (${activeCurrency.code})"
+                                    showSaveDialog = true
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("load_save_preset_btn")
+                            ) {
+                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save custom load preset", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            CopyIconButton(
+                                textToCopy = "Load Summary (${supplySystem.label}): Connected=${formatKw(summary.connectedWatts)} kW, Demand=${formatKw(summary.demandWatts)} kW (${formatKw(summary.totalVa)} kVA, PF ${String.format("%.2f", summary.weightedPowerFactor)}), Current=${String.format("%.1f", summary.runningCurrentA)} A, Breaker=${summary.recommendedBreakerA}A, Cable=${summary.recommendedCopperMm2}mm², Est.=${activeCurrency.formatAmount(summary.estimatedMonthlyCost)}/mo",
+                                contentDescription = "Copy load summary",
+                                testTag = "copy_load_result_btn"
+                            )
+                            TextButton(onClick = { showSystemSettings = !showSystemSettings }) {
+                                Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (showSystemSettings) "Hide Supply" else "Setup")
+                            }
+                        }
+                    }
+
+                    if (customPresets.isNotEmpty()) {
+                        Text("Saved Custom Presets", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            customPresets.forEach { preset ->
+                                SavedPresetChipRow(
+                                    preset = preset,
+                                    onApply = {
+                                        val parts = preset.data.split('|')
+                                        if (parts.size >= 6) {
+                                            supplySystem = SupplySystemType.entries.firstOrNull { it.name == parts[0] } ?: SupplySystemType.SINGLE_PHASE_230
+                                            voltageText = parts[1]
+                                            diversityPercent = parts[2]
+                                            marginPercent = parts[3]
+                                            tariffText = parts[4]
+                                            val decodedItems = parts[5].split(";;").mapNotNull { entry ->
+                                                val f = entry.split('~')
+                                                if (f.size >= 8) {
+                                                    LoadLineItem(
+                                                        id = UUID.randomUUID().toString(),
+                                                        name = f[0],
+                                                        groupLabel = f[1],
+                                                        ratedWatts = f[2].toDoubleOrNull() ?: 0.0,
+                                                        quantity = f[3].toIntOrNull() ?: 1,
+                                                        powerFactor = f[4].toDoubleOrNull() ?: 0.9,
+                                                        surgeFactor = f[5].toDoubleOrNull() ?: 1.0,
+                                                        hoursPerDay = f[6].toDoubleOrNull() ?: 1.0,
+                                                        enabled = f[7].toBoolean()
+                                                    )
+                                                } else null
+                                            }
+                                            if (decodedItems.isNotEmpty()) lineItems = decodedItems
+                                        }
+                                    },
+                                    onDelete = { onDeletePreset(preset.id) }
+                                )
+                            }
                         }
                     }
 
@@ -418,6 +482,31 @@ fun LoadCalculatorPane(
             onDelete = {
                 lineItems = lineItems.filterNot { it.id == current.id }
                 editingItem = null
+            }
+        )
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Load Profile Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val label = saveName.trim().ifEmpty { "Load ${formatKw(summary.demandWatts)}kW" }
+                val summaryText = "${formatKw(summary.demandWatts)}kW • ${summary.totalUnitsCount} units"
+                val encodedItems = lineItems.joinToString(";;") { item ->
+                    val safeName = item.name.replace('|', ' ').replace('~', ' ').replace(";;", " ")
+                    val safeGroup = item.groupLabel.replace('|', ' ').replace('~', ' ').replace(";;", " ")
+                    "$safeName~$safeGroup~${item.ratedWatts}~${item.quantity}~${item.powerFactor}~${item.surgeFactor}~${item.hoursPerDay}~${item.enabled}"
+                }
+                onSavePreset(
+                    LOAD_LAB_KEY,
+                    label,
+                    summaryText,
+                    "${supplySystem.name}|$voltageText|$diversityPercent|$marginPercent|$tariffText|$encodedItems"
+                )
+                showSaveDialog = false
             }
         )
     }

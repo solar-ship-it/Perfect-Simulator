@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.ComponentSensitivity
 import com.example.domain.calculators.MonteCarloEngine
 import com.example.domain.calculators.MonteCarloResult
@@ -59,17 +61,26 @@ private data class EditableToleranceParam(
     val tolText: String
 )
 
+private const val MONTE_CARLO_LAB_KEY = "monte_carlo_lab"
+
 @Composable
 fun MonteCarloAnalyzerPane(
     activeProject: CircuitProject = CircuitTemplates.rcLowPassFilter(),
+    savedPresets: List<SavedLabPreset> = emptyList(),
+    onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
+    val labPresets = savedPresets.filter { it.labKey == MONTE_CARLO_LAB_KEY }
 
     var topologyName by rememberSaveable { mutableStateOf(MonteCarloTopology.VOLTAGE_DIVIDER.name) }
     var distributionName by rememberSaveable { mutableStateOf(ToleranceDistribution.GAUSSIAN_3SIGMA.name) }
     var sampleCount by rememberSaveable { mutableIntStateOf(1000) }
     var seed by rememberSaveable { mutableLongStateOf(42L) }
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var saveName by remember { mutableStateOf("") }
+    var pendingPresetData by remember { mutableStateOf<String?>(null) }
 
     val topology = MonteCarloTopology.entries.firstOrNull { it.name == topologyName }
         ?: MonteCarloTopology.VOLTAGE_DIVIDER
@@ -127,6 +138,27 @@ fun MonteCarloAnalyzerPane(
     var uslText by remember(topology, activeProject) {
         val (_, dUsl) = MonteCarloEngine.defaultSpecLimits(topology, baseResultForLimits.nominalValue)
         mutableStateOf(MonteCarloEngine.formatInput(dUsl))
+    }
+
+    LaunchedEffect(topology, pendingPresetData) {
+        val raw = pendingPresetData ?: return@LaunchedEffect
+        val parts = raw.split("|")
+        if (parts.size >= 7 && parts[0] == topology.name) {
+            distributionName = parts[1]
+            sampleCount = parts[2].toIntOrNull() ?: 1000
+            seed = parts[3].toLongOrNull() ?: 42L
+            lslText = parts[4]
+            uslText = parts[5]
+            val paramOverrides = parts[6].split(",").mapNotNull { token ->
+                val seg = token.split(":")
+                if (seg.size == 3) seg[0] to (seg[1] to seg[2]) else null
+            }.toMap()
+            editableParams = editableParams.map { p ->
+                val ov = paramOverrides[p.id]
+                if (ov != null) p.copy(nominalText = ov.first, tolText = ov.second) else p
+            }
+            pendingPresetData = null
+        }
     }
 
     val effectiveRuns = if (topology == MonteCarloTopology.ACTIVE_SCHEMATIC) {
@@ -194,11 +226,27 @@ fun MonteCarloAnalyzerPane(
     ) {
         // 1. Circuit Topology Selector
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Circuit Model & Target Metric",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Circuit Model & Target Metric",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        saveName = "${topology.title} ${String.format(Locale.US, "%.0f", result.yieldPercent)}%"
+                        showSaveDialog = true
+                    },
+                    modifier = Modifier.testTag("mc_save_preset_btn")
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, contentDescription = "Save Monte Carlo preset")
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -210,6 +258,23 @@ fun MonteCarloAnalyzerPane(
                         label = { Text(topo.title, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("mc_topology_${topo.name.lowercase()}")
                     )
+                }
+            }
+            if (labPresets.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    labPresets.forEach { preset ->
+                        SavedPresetChipRow(
+                            preset = preset,
+                            onApply = {
+                                val targetTopo = preset.data.substringBefore("|")
+                                if (MonteCarloTopology.entries.any { it.name == targetTopo }) {
+                                    pendingPresetData = preset.data
+                                    topologyName = targetTopo
+                                }
+                            },
+                            onDelete = { onDeletePreset(preset.id) }
+                        )
+                    }
                 }
             }
             Text(
@@ -261,27 +326,44 @@ fun MonteCarloAnalyzerPane(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, yieldColor.copy(alpha = 0.45f))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
+                        val copyText = buildString {
+                            appendLine("Monte Carlo Tolerance Analysis — ${topology.title}")
+                            appendLine("Metric: ${result.metricLabel} | Distribution: ${distribution.label} | Runs: ${result.totalRuns}")
+                            appendLine("Yield: ${String.format(Locale.US, "%.2f", result.yieldPercent)}% (${result.passCount}/${result.totalRuns} PASS) | Cpk: ${String.format(Locale.US, "%.2f", result.cpk)}")
+                            appendLine("Nominal: ${MonteCarloEngine.formatMetric(result.nominalValue, result.unit)} | Mean: ${MonteCarloEngine.formatMetric(result.mean, result.unit)} | σ: ${MonteCarloEngine.formatMetric(result.stdDev, result.unit)}")
+                            appendLine("Spec Limits: [$lslText, $uslText] ${result.unit}")
+                        }.trim()
+                        CopyIconButton(
+                            textToCopy = copyText,
+                            contentDescription = "Copy Monte Carlo summary",
+                            testTag = "copy_mc_result_btn"
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, yieldColor.copy(alpha = 0.45f))
                         ) {
-                            Text(
-                                text = "NOMINAL",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = MonteCarloEngine.formatMetric(result.nominalValue, result.unit),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "NOMINAL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = MonteCarloEngine.formatMetric(result.nominalValue, result.unit),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
@@ -588,6 +670,23 @@ fun MonteCarloAnalyzerPane(
         }
 
         Spacer(Modifier.height(12.dp))
+    }
+
+    if (showSaveDialog) {
+        SaveLabPresetDialog(
+            title = "Save Monte Carlo Preset",
+            name = saveName,
+            onNameChange = { saveName = it },
+            onDismiss = { showSaveDialog = false },
+            onConfirm = {
+                val clean = saveName.trim().ifBlank { "${topology.title} Preset" }
+                val summary = "${String.format(Locale.US, "%.1f", result.yieldPercent)}% • $sampleCount runs"
+                val paramStr = editableParams.joinToString(",") { "${it.id}:${it.nominalText}:${it.tolText}" }
+                val data = "$topologyName|$distributionName|$sampleCount|$seed|$lslText|$uslText|$paramStr"
+                onSavePreset(MONTE_CARLO_LAB_KEY, clean, summary, data)
+                showSaveDialog = false
+            }
+        )
     }
 }
 

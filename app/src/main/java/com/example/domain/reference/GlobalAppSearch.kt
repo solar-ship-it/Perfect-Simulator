@@ -25,6 +25,9 @@ data class GlobalSearchHit(
 object GlobalAppSearch {
 
     private val featuredCalculators = listOf(
+        Triple("earthing_fault_lightning_lab", "Earthing, Lightning & Fault", "IEEE 80 earthing grid/rod, IEC 60909 short-circuit fault kA & IEC 62305 lightning"),
+        Triple("apfc_reactor_lab", "APFC & Detuned Reactor", "APFC capacitor bank kVAR steps, 7%/14% detuned reactor & harmonic resonance"),
+        Triple("rlc_transient_lab", "RC, RL & RLC Transient", "RC/RL step response, time constant tau, damping zeta, Q factor & resonance"),
         Triple("motor_vfd_cable_lab", "Motor, VFD & Cable", "3-phase motor FLA, breaker, contactor, VFD speed/torque & cable voltage drop"),
         Triple("buck_boost_battery_lab", "Buck, Boost & Battery", "DC-DC step-down/step-up inductor, capacitor, duty cycle & battery runtime"),
         Triple("power_ldo_thermal_lab", "Zener, LDO & Thermal", "Shunt Zener regulator, LDO dropout & heatsink junction temp Tj"),
