@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Warning
@@ -39,9 +40,17 @@ fun MotorVfdCableLabPane(
     onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
     onDeletePreset: (String) -> Unit = {},
     onReportSnapshot: (List<Pair<String, String>>, String) -> Unit = { _, _ -> },
+    initialPrefill: Map<String, String> = emptyMap(),
+    onHandoffToLab: (targetLabId: String, prefill: Map<String, String>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var tabName by rememberSaveable { mutableStateOf(MotorLabTab.MOTOR.name) }
+    LaunchedEffect(initialPrefill) {
+        val hint = initialPrefill["tab"]
+        if (hint != null && MotorLabTab.entries.any { it.name == hint }) {
+            tabName = hint
+        }
+    }
     val activeTab = MotorLabTab.entries.firstOrNull { it.name == tabName } ?: MotorLabTab.MOTOR
     val labPresets = remember(savedPresets) { savedPresets.filter { it.labKey == MOTOR_LAB_KEY } }
 
@@ -81,7 +90,8 @@ fun MotorVfdCableLabPane(
                     savedPresets = labPresets.filter { it.data.startsWith("MOT|") },
                     onSavePreset = onSavePreset,
                     onDeletePreset = onDeletePreset,
-                    onReportSnapshot = onReportSnapshot
+                    onReportSnapshot = onReportSnapshot,
+                    onHandoffToLab = onHandoffToLab
                 )
                 MotorLabTab.VFD -> VfdTorqueSubPane(
                     savedPresets = labPresets.filter { it.data.startsWith("VFD|") },
@@ -91,9 +101,11 @@ fun MotorVfdCableLabPane(
                 )
                 MotorLabTab.CABLE -> CableDropSubPane(
                     savedPresets = labPresets.filter { it.data.startsWith("CBL|") },
+                    initialPrefill = initialPrefill,
                     onSavePreset = onSavePreset,
                     onDeletePreset = onDeletePreset,
-                    onReportSnapshot = onReportSnapshot
+                    onReportSnapshot = onReportSnapshot,
+                    onHandoffToLab = onHandoffToLab
                 )
             }
         }
@@ -105,7 +117,8 @@ private fun MotorSizingSubPane(
     savedPresets: List<SavedLabPreset>,
     onSavePreset: (String, String, String, String) -> Unit,
     onDeletePreset: (String) -> Unit,
-    onReportSnapshot: (List<Pair<String, String>>, String) -> Unit
+    onReportSnapshot: (List<Pair<String, String>>, String) -> Unit,
+    onHandoffToLab: (String, Map<String, String>) -> Unit
 ) {
     val labColors = LocalLabColors.current
     var isThreePhase by rememberSaveable { mutableStateOf(true) }
@@ -261,6 +274,40 @@ private fun MotorSizingSubPane(
                 CopyableMonoRow("Est. Starting Current", "${MotorVfdCableEngine.formatNum(res.startingCurrentA, 1)} A (${starter.inrushMult}× FLA)")
                 CopyableMonoRow("Cable (Cu XLPE, 1.25×I)", "${MotorVfdCableEngine.formatNum(res.cableSizeMm2, 1)} mm² (${MotorVfdCableEngine.formatNum(res.cableDropPct, 2)}% drop)")
                 if (res.warning.isNotBlank()) MotorWarningBanner(res.warning)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            onHandoffToLab(
+                                "busbar_tray_lab",
+                                mapOf("tab" to "BUSBAR", "currentA" to MotorVfdCableEngine.formatNum(res.flaA, 0))
+                            )
+                        },
+                        modifier = Modifier.testTag("handoff_motor_to_busbar_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Size Busbar", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onHandoffToLab(
+                                "generator_ats_ups_lab",
+                                mapOf(
+                                    "tab" to "DG_FUEL",
+                                    "loadKw" to MotorVfdCableEngine.formatNum(res.powerKw, 1),
+                                    "stepMotorKw" to MotorVfdCableEngine.formatNum(res.powerKw, 1),
+                                    "pf" to pfText
+                                )
+                            )
+                        },
+                        modifier = Modifier.testTag("handoff_motor_to_gau_btn")
+                    ) {
+                        Text("Size Genset / ATS", maxLines = 1)
+                    }
+                }
             } else {
                 MotorWarningBanner(res.warning)
             }
@@ -488,9 +535,11 @@ private fun VfdTorqueSubPane(
 @Composable
 private fun CableDropSubPane(
     savedPresets: List<SavedLabPreset>,
+    initialPrefill: Map<String, String>,
     onSavePreset: (String, String, String, String) -> Unit,
     onDeletePreset: (String) -> Unit,
-    onReportSnapshot: (List<Pair<String, String>>, String) -> Unit
+    onReportSnapshot: (List<Pair<String, String>>, String) -> Unit,
+    onHandoffToLab: (String, Map<String, String>) -> Unit
 ) {
     val labColors = LocalLabColors.current
     var isThreePhase by rememberSaveable { mutableStateOf(true) }
@@ -503,6 +552,11 @@ private fun CableDropSubPane(
     var maxDropText by rememberSaveable { mutableStateOf("3") }
     var showSaveDialog by remember { mutableStateOf(false) }
     var saveName by remember { mutableStateOf("") }
+
+    LaunchedEffect(initialPrefill) {
+        initialPrefill["currentA"]?.takeIf { it.isNotBlank() }?.let { currentText = it }
+        initialPrefill["voltageV"]?.takeIf { it.isNotBlank() }?.let { voltageText = it }
+    }
 
     val res = remember(isThreePhase, isCopper, isXlpe, currentText, voltageText, lengthText, pfText, maxDropText) {
         MotorVfdCableEngine.computeCable(
@@ -636,6 +690,19 @@ private fun CableDropSubPane(
                 CopyableMonoRow("I²R Power Loss", "${MotorVfdCableEngine.formatNum(res.powerLossW, 1)} W")
                 CopyableMonoRow("Governing Factor", res.limitingFactor)
                 if (res.warning.isNotBlank()) MotorWarningBanner(res.warning)
+                FilledTonalButton(
+                    onClick = {
+                        onHandoffToLab(
+                            "busbar_tray_lab",
+                            mapOf("tab" to "THERMAL_DERATE", "currentA" to currentText)
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("handoff_cable_to_therm_btn")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Check Tray & Thermal Derating", maxLines = 1)
+                }
             } else {
                 MotorWarningBanner(res.warning)
             }

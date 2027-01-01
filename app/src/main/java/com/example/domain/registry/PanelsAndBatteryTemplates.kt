@@ -9,11 +9,19 @@ internal object PanelsAndBatteryTemplates {
         ht3PhaseRmuVcbPanel11Kv(),
         ltMainSwitchboard400V(),
         ltDualIncomerAtsMccPanel(),
+        dieselGenAtsOnlineUpsCriticalPanel(),
+        lvSwitchgear3PhBusCoupler(),
+        breakerTccSelectivityPanel(),
         pfiApfcCapacitorPanel1Ph(),
         pfi3PhaseCapacitorBank100Kvar(),
         batterySeries48VConnection(),
         batteryParallel12VConnection(),
-        batterySeriesParallel2S2PBank()
+        batterySeriesParallel2S2PBank(),
+        evChargerDlmPanel(),
+        solarPumpVfdMpptPanel(),
+        lfpBmsBatteryPackPanel(),
+        bdNetMeteringSolarPanel(),
+        hybridSolarLfpBackupPanel()
     )
 
     // ── HT Panels (11kV Medium Voltage Switchgear) ──────────────────────────
@@ -568,6 +576,389 @@ internal object PanelsAndBatteryTemplates {
             annotations = listOf(
                 CircuitAnnotation("ann_2s2p_1", "STRING A & B: 2 × 12V SERIES = 24V EACH  |  2 PARALLEL STRINGS = 200Ah", 4f, 0.4f),
                 CircuitAnnotation("ann_2s2p_2", "CH1 = 12V CELL MIDPOINT  |  CH2 = 24V BANK BUS", 18f, 15.5f)
+            )
+        )
+    }
+
+    fun dieselGenAtsOnlineUpsCriticalPanel(): CircuitProject {
+        val grid = PlacedComponent("grid1", "grid_connection", "UTIL_230V", customLabel = "Utility 230V", x = 3f, y = 4f, numericParams = mapOf("voltageRms" to 230.0, "frequency" to 50.0, "gridR" to 0.05))
+        val acb1 = PlacedComponent("acb1", "mccb", "CB_GRID_160A", customLabel = "160A Grid CB", x = 8f, y = 4f, numericParams = mapOf("ratedCurrent" to 160.0, "closed" to 1.0))
+        val dg = PlacedComponent("dg1", "diesel_generator", "DG_100KVA", customLabel = "100kVA Genset", x = 3f, y = 13f, numericParams = mapOf("ratedKva" to 100.0, "voltage" to 230.0, "frequency" to 50.0, "enabled" to 1.0))
+        val cbDg = PlacedComponent("cb_dg", "mccb", "CB_DG_160A", customLabel = "160A Gen CB", x = 8f, y = 13f, numericParams = mapOf("ratedCurrent" to 160.0, "closed" to 1.0))
+        val ats = PlacedComponent("ats1", "ats_changeover", "ATS_160A_4P", customLabel = "160A 4P ATS", x = 14f, y = 8f, numericParams = mapOf("sourceSelect" to 0.0, "ron" to 0.005))
+        val bus = PlacedComponent("bus1", "busbar", "ESS_BUS", customLabel = "Essential Bus", x = 20f, y = 8f, numericParams = mapOf("ampacity" to 250.0))
+        val cbHvac = PlacedComponent("cb_hvac", "mcb", "MCB_HVAC_40A", customLabel = "40A Essential", x = 26f, y = 4f, numericParams = mapOf("ratedCurrent" to 40.0, "closed" to 1.0))
+        val rlHvac = PlacedComponent("rl_hvac", "resistor", "HVAC_LOAD", customLabel = "Essential 15Ω", x = 33f, y = 4f, numericParams = mapOf("resistance" to 15.0, "powerRating" to 6000.0))
+        val cbUps = PlacedComponent("cb_ups", "mcb", "MCB_UPS_63A", customLabel = "63A UPS In", x = 25f, y = 11f, numericParams = mapOf("ratedCurrent" to 63.0, "closed" to 1.0))
+        val ups = PlacedComponent("ups1", "ups_double_conv", "UPS_10KVA", customLabel = "10kVA Online UPS", x = 31f, y = 11f, numericParams = mapOf("acVrms" to 230.0, "frequency" to 50.0))
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_UPS_OUT", customLabel = "Clean 230V", x = 37f, y = 7f, rotationDeg = 90f)
+        val rlIt = PlacedComponent("rl_it", "resistor", "IDC_SERVER_LD", customLabel = "IT Rack 8Ω", x = 39f, y = 11f, rotationDeg = 90f, numericParams = mapOf("resistance" to 8.0, "powerRating" to 10000.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_ATS_UPS", x = 28f, y = 17f)
+        val gnd1 = PlacedComponent("gnd1", "ground", "GND_SRC", x = 3f, y = 18f)
+        val gnd2 = PlacedComponent("gnd2", "ground", "GND_OUT", x = 39f, y = 18f)
+
+        return CircuitProject(
+            id = "tpl_dg_ats_ups_critical",
+            name = "Diesel Generator -> 4P ATS -> Online UPS Critical Power",
+            description = "Critical facility backup architecture: Utility Grid + 100kVA Standby Diesel Generator routed via 160A 4P ATS changeover to an Essential Bus, feeding HVAC loads directly and Mission-Critical IT Racks through a 10kVA Double-Conversion Online UPS.",
+            folder = "HT & LT Panels",
+            isTemplate = true,
+            components = listOf(grid, acb1, dg, cbDg, ats, bus, cbHvac, rlHvac, cbUps, ups, vm, rlIt, osc, gnd1, gnd2),
+            wires = listOf(
+                WireSegment("w1", "grid1", "pos", "acb1", "p1"),
+                WireSegment("w2", "acb1", "p2", "ats1", "n1", waypoints = listOf(GridPoint(11f, 4f), GridPoint(11f, 7f))),
+                WireSegment("w3", "dg1", "out", "cb_dg", "p1"),
+                WireSegment("w4", "cb_dg", "p2", "ats1", "n2", waypoints = listOf(GridPoint(11f, 13f), GridPoint(11f, 9f))),
+                WireSegment("w5", "ats1", "com", "bus1", "b1"),
+                WireSegment("w6", "bus1", "b3", "cb_hvac", "p1", waypoints = listOf(GridPoint(23f, 8f), GridPoint(23f, 4f))),
+                WireSegment("w7", "cb_hvac", "p2", "rl_hvac", "p1"),
+                WireSegment("w8", "rl_hvac", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(39f, 4f))),
+                WireSegment("w9", "bus1", "b2", "cb_ups", "p1", waypoints = listOf(GridPoint(20f, 11f))),
+                WireSegment("w10", "cb_ups", "p2", "ups1", "dcp"),
+                WireSegment("w11", "ups1", "ac1", "vm1", "p1"),
+                WireSegment("w12", "ups1", "ac1", "rl_it", "p1"),
+                WireSegment("w13", "vm1", "p2", "gnd2", "gnd"),
+                WireSegment("w14", "rl_it", "p2", "gnd2", "gnd"),
+                WireSegment("w15", "bus1", "b3", "osc1", "ch1", waypoints = listOf(GridPoint(23f, 16f))),
+                WireSegment("w16", "ups1", "ac1", "osc1", "ch2", waypoints = listOf(GridPoint(34f, 16f))),
+                WireSegment("w17", "osc1", "gnd", "gnd2", "gnd"),
+                WireSegment("w18", "grid1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(1.5f, 6f), GridPoint(1.5f, 18f))),
+                WireSegment("w19", "dg1", "gnd", "gnd1", "gnd"),
+                WireSegment("w20", "ups1", "dcn", "gnd1", "gnd", waypoints = listOf(GridPoint(27f, 19f))),
+                WireSegment("w21", "ups1", "ac2", "gnd2", "gnd", waypoints = listOf(GridPoint(35f, 18f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_dg_ats", "UTILITY + 100kVA DG -> 160A 4P ATS", 3f, 1.2f),
+                CircuitAnnotation("ann_dg_ups", "ESSENTIAL BUS -> ONLINE UPS -> IT RACK", 22f, 1.2f)
+            )
+        )
+    }
+
+    fun lvSwitchgear3PhBusCoupler(): CircuitProject {
+        val srcA = PlacedComponent("v3pA", "three_phase_source", "TX_A_400V", customLabel = "Xfmr A 400V", x = 3f, y = 6f, numericParams = mapOf("lineVoltageRms" to 400.0, "frequency" to 50.0))
+        val srcB = PlacedComponent("v3pB", "three_phase_source", "TX_B_400V", customLabel = "Xfmr B 400V", x = 3f, y = 18f, numericParams = mapOf("lineVoltageRms" to 400.0, "frequency" to 50.0))
+
+        val incA1 = PlacedComponent("acbA1", "acb", "ACB_A_L1", customLabel = "1600A A-L1", x = 9f, y = 3f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
+        val incA2 = PlacedComponent("acbA2", "acb", "ACB_A_L2", customLabel = "1600A A-L2", x = 9f, y = 6f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
+        val incA3 = PlacedComponent("acbA3", "acb", "ACB_A_L3", customLabel = "1600A A-L3", x = 9f, y = 9f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
+
+        val incB1 = PlacedComponent("acbB1", "acb", "ACB_B_L1", customLabel = "1600A B-L1", x = 9f, y = 15f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 0.0))
+        val incB2 = PlacedComponent("acbB2", "acb", "ACB_B_L2", customLabel = "1600A B-L2", x = 9f, y = 18f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 0.0))
+        val incB3 = PlacedComponent("acbB3", "acb", "ACB_B_L3", customLabel = "1600A B-L3", x = 9f, y = 21f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 0.0))
+
+        val busA = PlacedComponent("busA", "busbar", "BUS_SEC_A", customLabel = "Sec A Bus", x = 16f, y = 6f, numericParams = mapOf("ampacity" to 1600.0))
+        val busB = PlacedComponent("busB", "busbar", "BUS_SEC_B", customLabel = "Sec B Bus", x = 16f, y = 18f, numericParams = mapOf("ampacity" to 1600.0))
+        val coupler = PlacedComponent("bc1", "switchgear", "BUS_COUPLER", customLabel = "Tie Coupler", x = 16f, y = 12f, rotationDeg = 90f, numericParams = mapOf("ratedV" to 400.0, "closed" to 1.0))
+
+        val cbA = PlacedComponent("cbA", "mccb", "MCCB_CHILLER", customLabel = "400A Sec A", x = 23f, y = 6f, numericParams = mapOf("ratedCurrent" to 400.0, "closed" to 1.0))
+        val cbB = PlacedComponent("cbB", "mccb", "MCCB_PROCESS", customLabel = "400A Sec B", x = 23f, y = 18f, numericParams = mapOf("ratedCurrent" to 400.0, "closed" to 1.0))
+        val loadA = PlacedComponent("rlA", "resistor", "LOAD_SEC_A", customLabel = "Sec A 10Ω", x = 29f, y = 6f, numericParams = mapOf("resistance" to 10.0, "powerRating" to 30000.0))
+        val loadB = PlacedComponent("rlB", "resistor", "LOAD_SEC_B", customLabel = "Sec B 12Ω", x = 29f, y = 18f, numericParams = mapOf("resistance" to 12.0, "powerRating" to 25000.0))
+        val vmA = PlacedComponent("vmA", "voltmeter_digital", "V_BUS_A", customLabel = "Bus A V", x = 23f, y = 2f)
+        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_SWG", x = 36f, y = 12f)
+        val gnd1 = PlacedComponent("gnd1", "ground", "GND_SRC", x = 2f, y = 25f)
+        val gnd2 = PlacedComponent("gnd2", "ground", "GND_LOAD", x = 39f, y = 22f)
+
+        return CircuitProject(
+            id = "tpl_lv_switchgear_3ph_bus_coupler",
+            name = "400V 3-Phase Dual-Incomer Switchgear & Bus-Coupler",
+            description = "2-out-of-3 interlocked 400V 3-phase main LV switchboard: Incomer A ACB (closed), Incomer B ACB (standby open), Bus-Coupler tie switch (closed) feeding Section A and Section B MCCB outgoing bays.",
+            folder = "HT & LT Panels",
+            isTemplate = true,
+            components = listOf(srcA, srcB, incA1, incA2, incA3, incB1, incB2, incB3, busA, busB, coupler, cbA, cbB, loadA, loadB, vmA, osc, gnd1, gnd2),
+            wires = listOf(
+                WireSegment("w1", "v3pA", "n", "gnd1", "gnd", waypoints = listOf(GridPoint(0.5f, 6f), GridPoint(0.5f, 24f))),
+                WireSegment("w2", "v3pB", "n", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 24f))),
+                WireSegment("w3", "v3pA", "l1", "acbA1", "p1", waypoints = listOf(GridPoint(6f, 5f), GridPoint(6f, 3f))),
+                WireSegment("w4", "v3pA", "l2", "acbA2", "p1"),
+                WireSegment("w5", "v3pA", "l3", "acbA3", "p1", waypoints = listOf(GridPoint(6f, 7f), GridPoint(6f, 9f))),
+                WireSegment("w6", "v3pB", "l1", "acbB1", "p1", waypoints = listOf(GridPoint(6f, 17f), GridPoint(6f, 15f))),
+                WireSegment("w7", "v3pB", "l2", "acbB2", "p1"),
+                WireSegment("w8", "v3pB", "l3", "acbB3", "p1", waypoints = listOf(GridPoint(6f, 19f), GridPoint(6f, 21f))),
+                WireSegment("w9", "acbA1", "p2", "busA", "b1", waypoints = listOf(GridPoint(13f, 3f), GridPoint(13f, 6f))),
+                WireSegment("w10", "acbA2", "p2", "busA", "b1"),
+                WireSegment("w11", "acbA3", "p2", "busA", "b1", waypoints = listOf(GridPoint(13f, 9f), GridPoint(13f, 6f))),
+                WireSegment("w12", "acbB1", "p2", "busB", "b1", waypoints = listOf(GridPoint(13f, 15f), GridPoint(13f, 18f))),
+                WireSegment("w13", "acbB2", "p2", "busB", "b1"),
+                WireSegment("w14", "acbB3", "p2", "busB", "b1", waypoints = listOf(GridPoint(13f, 21f), GridPoint(13f, 18f))),
+                WireSegment("w15", "busA", "b2", "bc1", "p1"),
+                WireSegment("w16", "bc1", "p2", "busB", "b2"),
+                WireSegment("w17", "busA", "b3", "cbA", "p1"),
+                WireSegment("w18", "busB", "b3", "cbB", "p1"),
+                WireSegment("w19", "cbA", "p2", "rlA", "p1"),
+                WireSegment("w20", "cbB", "p2", "rlB", "p1"),
+                WireSegment("w21", "busA", "b2", "vmA", "p1", waypoints = listOf(GridPoint(16f, 2f))),
+                WireSegment("w22", "vmA", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(39f, 2f))),
+                WireSegment("w23", "rlA", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(39f, 6f))),
+                WireSegment("w24", "rlB", "p2", "gnd2", "gnd", waypoints = listOf(GridPoint(39f, 18f))),
+                WireSegment("w25", "busA", "b3", "osc1", "ch1", waypoints = listOf(GridPoint(19.5f, 6f), GridPoint(19.5f, 11f))),
+                WireSegment("w26", "busB", "b3", "osc1", "ch2", waypoints = listOf(GridPoint(19.5f, 18f), GridPoint(19.5f, 12f))),
+                WireSegment("w27", "cbA", "p2", "osc1", "ch3", waypoints = listOf(GridPoint(26f, 6f), GridPoint(26f, 13f))),
+                WireSegment("w28", "cbB", "p2", "osc1", "ch4", waypoints = listOf(GridPoint(26f, 18f), GridPoint(26f, 15f), GridPoint(38f, 15f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_3p_bc1", "2-OUT-OF-3 INTERLOCK: INC-A CLOSED, INC-B OPEN, TIE CLOSED", 3f, 0.8f),
+                CircuitAnnotation("ann_3p_bc2", "SECTION A & B BUSBARS + OUTGOING MCCB BAYS", 16f, 1.2f)
+            )
+        )
+    }
+
+    fun breakerTccSelectivityPanel(): CircuitProject {
+        val src = PlacedComponent("v3p", "three_phase_source", "TX_400V", customLabel = "1000kVA 400V", x = 3f, y = 7f, numericParams = mapOf("lineVoltageRms" to 400.0, "frequency" to 50.0))
+        val acb = PlacedComponent("acb1", "acb", "ACB_MAIN_1600", customLabel = "1600A Main ACB", x = 9f, y = 6f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
+        val rL2 = PlacedComponent("rl2", "resistor", "FDR_L2", customLabel = "L2 22Ω", x = 9f, y = 9f, numericParams = mapOf("resistance" to 22.0, "powerRating" to 5000.0))
+        val rL3 = PlacedComponent("rl3", "resistor", "FDR_L3", customLabel = "L3 22Ω", x = 9f, y = 12f, numericParams = mapOf("resistance" to 22.0, "powerRating" to 5000.0))
+        val ct = PlacedComponent("ct1", "ct_sensor", "CT_1600_5", customLabel = "CT 1600:5A", x = 15f, y = 7f, numericParams = mapOf("ratio" to 320.0))
+        val rel = PlacedComponent("oc1", "overcurrent_relay", "LSIG_TCC", customLabel = "50/51 TCC Relay", x = 21f, y = 2f, numericParams = mapOf("pickupA" to 1600.0, "closed" to 1.0))
+        val bus = PlacedComponent("bus1", "busbar", "MAIN_PCC_BUS", customLabel = "1600A Busbar", x = 21f, y = 6f, numericParams = mapOf("ampacity" to 1600.0))
+        val mccb = PlacedComponent("cb1", "mccb", "MCCB_400A", customLabel = "400A Sub-Main", x = 26f, y = 6f, numericParams = mapOf("ratedCurrent" to 400.0, "closed" to 1.0))
+        val db = PlacedComponent("db1", "dist_board", "SUB_DB_400A", customLabel = "Floor Sub-DB", x = 31f, y = 6f, numericParams = mapOf("ratedCurrent" to 400.0, "closed" to 1.0))
+        val mcb = PlacedComponent("mcb1", "mcb", "MCB_C32", customLabel = "C32A Final", x = 37f, y = 5f, numericParams = mapOf("ratedCurrent" to 32.0, "closed" to 1.0))
+        val rcbo = PlacedComponent("rcbo1", "rcbo", "RCBO_B16", customLabel = "B16A 30mA", x = 37f, y = 11f, numericParams = mapOf("ratedCurrent" to 16.0, "closed" to 1.0))
+        val r1 = PlacedComponent("r1", "resistor", "FDR_HVAC", customLabel = "HVAC 16Ω", x = 42f, y = 5f, numericParams = mapOf("resistance" to 16.0, "powerRating" to 5000.0))
+        val r2 = PlacedComponent("r2", "resistor", "FDR_LIGHTS", customLabel = "LED Bay 36Ω", x = 42f, y = 11f, numericParams = mapOf("resistance" to 36.0, "powerRating" to 2500.0))
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_SUB_DB", customLabel = "Sub-DB V", x = 35f, y = 2f)
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_TCC", x = 31f, y = 13f)
+        val gnd = PlacedComponent("gnd1", "ground", "GND_SYS", x = 3f, y = 16f)
+        val neu = PlacedComponent("n1", "neutral", "N_RETURN", x = 45f, y = 9f)
+
+        return CircuitProject(
+            id = "tpl_breaker_tcc_selectivity",
+            name = "Main-Sub-Final Breaker Selectivity & Overcurrent Coordination",
+            description = "Cascaded 3-tier IEC 60947 protection chain for TCC selectivity verification: Main 1600A ACB + CT + 50/51 Relay -> 400A Sub-Main MCCB -> Sub-DB -> Final C32 MCB & B16 RCBO circuits.",
+            folder = "HT & LT Panels",
+            isTemplate = true,
+            components = listOf(src, acb, rL2, rL3, ct, rel, bus, mccb, db, mcb, rcbo, r1, r2, vm, osc, gnd, neu),
+            wires = listOf(
+                WireSegment("w1", "v3p", "n", "gnd1", "gnd", waypoints = listOf(GridPoint(1f, 15f))),
+                WireSegment("w2", "v3p", "l1", "acb1", "p1"),
+                WireSegment("w3", "v3p", "l2", "rl2", "p1", waypoints = listOf(GridPoint(6f, 7f), GridPoint(6f, 9f))),
+                WireSegment("w4", "v3p", "l3", "rl3", "p1", waypoints = listOf(GridPoint(5.5f, 8f), GridPoint(5.5f, 12f))),
+                WireSegment("w5", "rl2", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(12f, 9f), GridPoint(12f, 15f))),
+                WireSegment("w6", "rl3", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(12f, 12f), GridPoint(12f, 15f))),
+                WireSegment("w7", "acb1", "p2", "ct1", "p1"),
+                WireSegment("w8", "ct1", "s1", "oc1", "p1", waypoints = listOf(GridPoint(17f, 2f))),
+                WireSegment("w9", "ct1", "s2", "gnd1", "gnd", waypoints = listOf(GridPoint(17f, 15f))),
+                WireSegment("w10", "oc1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(25f, 2f), GridPoint(25f, 15f))),
+                WireSegment("w11", "ct1", "p2", "bus1", "b1", waypoints = listOf(GridPoint(14f, 8f), GridPoint(14f, 10f), GridPoint(19f, 10f))),
+                WireSegment("w12", "bus1", "b3", "cb1", "p1"),
+                WireSegment("w13", "cb1", "p2", "db1", "p1"),
+                WireSegment("w14", "db1", "p2", "vm1", "p1"),
+                WireSegment("w15", "vm1", "p2", "n1", "gnd", waypoints = listOf(GridPoint(45f, 2f))),
+                WireSegment("w16", "db1", "p2", "mcb1", "p1", waypoints = listOf(GridPoint(34f, 6f), GridPoint(34f, 5f))),
+                WireSegment("w17", "db1", "p2", "rcbo1", "p1", waypoints = listOf(GridPoint(34f, 6f), GridPoint(34f, 11f))),
+                WireSegment("w18", "mcb1", "p2", "r1", "p1"),
+                WireSegment("w19", "rcbo1", "p2", "r2", "p1"),
+                WireSegment("w20", "r1", "p2", "n1", "gnd", waypoints = listOf(GridPoint(45f, 5f))),
+                WireSegment("w21", "r2", "p2", "n1", "gnd", waypoints = listOf(GridPoint(45f, 11f))),
+                WireSegment("w22", "bus1", "b2", "osc1", "ch1", waypoints = listOf(GridPoint(21f, 12f))),
+                WireSegment("w23", "db1", "p2", "osc1", "ch2", waypoints = listOf(GridPoint(33f, 9f), GridPoint(28f, 9f), GridPoint(28f, 14f))),
+                WireSegment("w24", "osc1", "gnd", "gnd1", "gnd")
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_tcc1", "UPSTREAM 1600A ACB + LSIG -> 400A SUB-MAIN MCCB", 4f, 0.8f),
+                CircuitAnnotation("ann_tcc2", "FINAL C32A MCB & B16A RCBO SELECTIVE BRANCHES", 32f, 0.8f)
+            )
+        )
+    }
+
+    fun evChargerDlmPanel(): CircuitProject {
+        val ac = PlacedComponent("ac1", "ac_voltage", "EV_GRID_230V", customLabel = "230V/400V AC", x = 4f, y = 8f, numericParams = mapOf("amplitude" to 325.0, "frequency" to 50.0))
+        val mcb = PlacedComponent("mcb1", "mcb", "C40_EV_MCB", customLabel = "40A C-Curve", x = 10f, y = 6f, numericParams = mapOf("ratedCurrent" to 40.0, "closed" to 1.0))
+        val rccb = PlacedComponent("rccb1", "rccb", "RCCB_TYPE_B", customLabel = "30mA Type B", x = 16f, y = 6f, numericParams = mapOf("idnMa" to 30.0, "closed" to 1.0))
+        val kwh = PlacedComponent("m1", "energy_meter", "EV_KWH", customLabel = "kWh Meter", x = 22f, y = 6f)
+        val amm = PlacedComponent("a1", "ammeter_ac", "I_EV_TOTAL", customLabel = "DLM CT", x = 28f, y = 6f)
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_EV_BUS", customLabel = "V_BUS", x = 32f, y = 11f, rotationDeg = 90f)
+        val ev1 = PlacedComponent("r1", "resistor", "EV_BAY_1", customLabel = "7.4kW Bay 1", x = 38f, y = 8f, rotationDeg = 90f, numericParams = mapOf("resistance" to 7.2, "powerRating" to 10000.0))
+        val ev2 = PlacedComponent("r2", "resistor", "EV_BAY_2", customLabel = "DLM Bay 2", x = 44f, y = 8f, rotationDeg = 90f, numericParams = mapOf("resistance" to 14.4, "powerRating" to 5000.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_EV", customLabel = "EV Scope", x = 50f, y = 10f)
+        val gnd = PlacedComponent("gnd1", "ground", "PE_N_EV", x = 28f, y = 17f)
+
+        return CircuitProject(
+            id = "tpl_ev_charger_dlm_panel",
+            name = "EV Charger AC Type 2 & Dynamic Load Management",
+            description = "EVSE distribution panel with C40A MCB, Type-B 30mA RCD, kWh billing meter, DLM current monitoring, primary & throttled EV charging bays, and waveform probe.",
+            folder = "Protection & Switchgear",
+            isTemplate = true,
+            components = listOf(ac, mcb, rccb, kwh, amm, vm, ev1, ev2, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "ac1", "pos", "mcb1", "p1", waypoints = listOf(GridPoint(4f, 6f))),
+                WireSegment("w2", "mcb1", "p2", "rccb1", "p1"),
+                WireSegment("w3", "rccb1", "p2", "m1", "p1"),
+                WireSegment("w4", "m1", "p2", "a1", "p1"),
+                WireSegment("w5", "a1", "p2", "r1", "p1", waypoints = listOf(GridPoint(38f, 6f))),
+                WireSegment("w6", "a1", "p2", "vm1", "p1", waypoints = listOf(GridPoint(32f, 6f))),
+                WireSegment("w7", "r1", "p1", "r2", "p1", waypoints = listOf(GridPoint(44f, 6f))),
+                WireSegment("w8", "ac1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(4f, 16f))),
+                WireSegment("w9", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(32f, 16f))),
+                WireSegment("w10", "r1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(38f, 16f))),
+                WireSegment("w11", "r2", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(44f, 16f))),
+                WireSegment("w12", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(50f, 16f))),
+                WireSegment("w13", "r1", "p1", "osc1", "ch1", waypoints = listOf(GridPoint(35f, 6f), GridPoint(35f, 2f), GridPoint(48f, 2f))),
+                WireSegment("w14", "r2", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(47f, 6f), GridPoint(47f, 11f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_ev1", "C40 MCB -> 30mA TYPE-B RCD -> kWh & DLM CT", 4f, 3.6f),
+                CircuitAnnotation("ann_ev2", "EVSE BAYS WITH DYNAMIC LOAD SHARING", 35f, 3.6f)
+            )
+        )
+    }
+
+    fun solarPumpVfdMpptPanel(): CircuitProject {
+        val pv = PlacedComponent("pv1", "pv_array", "PV_PUMP_14S", customLabel = "PV 14s1p 950W/m²", x = 4f, y = 8f, numericParams = mapOf("seriesCount" to 14.0, "parallelStrings" to 1.0, "irradiance" to 950.0))
+        val fuse = PlacedComponent("f1", "fuse", "F_GPV_25A", customLabel = "25A gPV", x = 10f, y = 6f, numericParams = mapOf("ratedCurrent" to 25.0))
+        val iso = PlacedComponent("iso1", "isolator", "DC_ISO_PUMP", customLabel = "DC Isolator", x = 16f, y = 6f, numericParams = mapOf("closed" to 1.0))
+        val amm = PlacedComponent("a1", "ammeter_dc", "I_PV_PUMP", customLabel = "I_PV", x = 22f, y = 6f)
+        val mppt = PlacedComponent("mppt1", "mppt_controller", "VFD_MPPT", customLabel = "MPPT Pump Ctrl", x = 28f, y = 7f, numericParams = mapOf("vOutTarget" to 220.0, "efficiency" to 98.5))
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_DC_BUS", customLabel = "V_BUS", x = 34f, y = 11f, rotationDeg = 90f)
+        val pump = PlacedComponent("r1", "resistor", "PUMP_MOTOR", customLabel = "1.6kW DC Pump", x = 40f, y = 8f, rotationDeg = 90f, numericParams = mapOf("resistance" to 30.0, "powerRating" to 2500.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_PUMP", customLabel = "Pump Scope", x = 46f, y = 10f)
+        val gnd = PlacedComponent("gnd1", "ground", "PUMP_GND", x = 28f, y = 17f)
+
+        return CircuitProject(
+            id = "tpl_solar_pump_vfd_mppt",
+            name = "Solar Water Pump MPPT / VFD Controller",
+            description = "Agricultural/deep-well solar pumping schematic: 14s1p PV string, 25A gPV fuse, DC isolator, MPPT DC bus controller, submersible pump equivalent load, metering & scope.",
+            folder = "Solar & Hybrid Systems",
+            isTemplate = true,
+            components = listOf(pv, fuse, iso, amm, mppt, vm, pump, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "pv1", "pos", "f1", "p1", waypoints = listOf(GridPoint(4f, 6f))),
+                WireSegment("w2", "f1", "p2", "iso1", "p1"),
+                WireSegment("w3", "iso1", "p2", "a1", "p1"),
+                WireSegment("w4", "a1", "p2", "mppt1", "pv_p"),
+                WireSegment("w5", "mppt1", "bat_p", "vm1", "p1", waypoints = listOf(GridPoint(34f, 6f))),
+                WireSegment("w6", "mppt1", "bat_p", "r1", "p1", waypoints = listOf(GridPoint(40f, 6f))),
+                WireSegment("w7", "pv1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(4f, 16f))),
+                WireSegment("w8", "mppt1", "gnd", "gnd1", "gnd"),
+                WireSegment("w9", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(34f, 16f))),
+                WireSegment("w10", "r1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(40f, 16f))),
+                WireSegment("w11", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(46f, 16f))),
+                WireSegment("w12", "mppt1", "pv_p", "osc1", "ch1", waypoints = listOf(GridPoint(25f, 6f), GridPoint(25f, 2f), GridPoint(44f, 2f))),
+                WireSegment("w13", "r1", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(43f, 6f), GridPoint(43f, 11f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_sp1", "14s1p PV STRING -> gPV FUSE -> ISOLATOR", 4f, 3.6f),
+                CircuitAnnotation("ann_sp2", "MPPT DC BUS -> 5.5kW PUMP LOAD", 26f, 3.6f)
+            )
+        )
+    }
+
+    fun lfpBmsBatteryPackPanel(): CircuitProject {
+        val bat = PlacedComponent("bat1", "li_ion_battery", "LFP_16S_280AH", customLabel = "51.2V 280Ah LFP", x = 4f, y = 8f, numericParams = mapOf("nominalV" to 51.2, "capacityAh" to 280.0, "internalR" to 0.05, "socPercent" to 85.0))
+        val fuse = PlacedComponent("f1", "fuse", "F_NH_200A", customLabel = "200A Class-T", x = 10f, y = 6f, numericParams = mapOf("ratedCurrent" to 200.0))
+        val bms = PlacedComponent("bms1", "bms", "SMART_BMS", customLabel = "16S 250A BMS", x = 16f, y = 6f, numericParams = mapOf("maxI" to 250.0))
+        val iso = PlacedComponent("iso1", "isolator", "DC_DISCO", customLabel = "250A DC Iso", x = 22f, y = 6f, numericParams = mapOf("closed" to 1.0))
+        val amm = PlacedComponent("a1", "ammeter_dc", "I_PACK", customLabel = "I_PACK", x = 28f, y = 6f)
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_PACK", customLabel = "V_PACK", x = 34f, y = 11f, rotationDeg = 90f)
+        val load = PlacedComponent("r1", "resistor", "DC_RACK_LOAD", customLabel = "5.2Ω 1kW Load", x = 40f, y = 8f, rotationDeg = 90f, numericParams = mapOf("resistance" to 5.2, "powerRating" to 1000.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_BMS", customLabel = "BMS Scope", x = 46f, y = 10f)
+        val gnd = PlacedComponent("gnd1", "ground", "BAT_NEG", x = 28f, y = 17f)
+
+        return CircuitProject(
+            id = "tpl_lfp_bms_battery_pack",
+            name = "LFP 51.2V 280Ah Battery Pack with Smart BMS",
+            description = "Rack-mount 16S LiFePO4 battery module with 200A Class-T fuse, Smart BMS over-current protection, DC disconnect, shunt metering, load, and scope probe.",
+            folder = "Battery Systems",
+            isTemplate = true,
+            components = listOf(bat, fuse, bms, iso, amm, vm, load, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "bat1", "pos", "f1", "p1", waypoints = listOf(GridPoint(4f, 6f))),
+                WireSegment("w2", "f1", "p2", "bms1", "p1"),
+                WireSegment("w3", "bms1", "p2", "iso1", "p1"),
+                WireSegment("w4", "iso1", "p2", "a1", "p1"),
+                WireSegment("w5", "a1", "p2", "vm1", "p1", waypoints = listOf(GridPoint(34f, 6f))),
+                WireSegment("w6", "a1", "p2", "r1", "p1", waypoints = listOf(GridPoint(40f, 6f))),
+                WireSegment("w7", "bat1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(4f, 16f))),
+                WireSegment("w8", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(34f, 16f))),
+                WireSegment("w9", "r1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(40f, 16f))),
+                WireSegment("w10", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(46f, 16f))),
+                WireSegment("w11", "bms1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(19f, 6f), GridPoint(19f, 2f), GridPoint(44f, 2f))),
+                WireSegment("w12", "r1", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(43f, 6f), GridPoint(43f, 11f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_bms1", "16S 280Ah LFP -> CLASS-T FUSE -> SMART BMS", 4f, 3.6f),
+                CircuitAnnotation("ann_bms2", "DC ISOLATOR -> SHUNT METER -> LOAD BUS", 22f, 3.6f)
+            )
+        )
+    }
+
+    fun bdNetMeteringSolarPanel(): CircuitProject {
+        val pv = PlacedComponent("pv1", "pv_array", "PV_NM_12S", customLabel = "12s1p 580W TOPCon", x = 4f, y = 8f, numericParams = mapOf("seriesCount" to 12.0, "parallelStrings" to 1.0, "irradiance" to 900.0))
+        val fuse = PlacedComponent("f1", "fuse", "F_GPV_20A", customLabel = "20A gPV Fuse", x = 10f, y = 6f, numericParams = mapOf("ratedCurrent" to 20.0))
+        val iso = PlacedComponent("iso1", "isolator", "DC_ISO_NM", customLabel = "DC Isolator", x = 16f, y = 6f, numericParams = mapOf("closed" to 1.0))
+        val amm = PlacedComponent("a1", "ammeter_dc", "I_PV_NM", customLabel = "I_PV", x = 22f, y = 6f)
+        val mppt = PlacedComponent("mppt1", "mppt_controller", "INV_MPPT", customLabel = "SREDA MPPT Stage", x = 28f, y = 7f, numericParams = mapOf("vOutTarget" to 230.0, "efficiency" to 98.2))
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_NET_BUS", customLabel = "V_BUS", x = 34f, y = 11f, rotationDeg = 90f)
+        val load = PlacedComponent("r1", "resistor", "NET_METER_LOAD", customLabel = "Site + Export Bus", x = 40f, y = 8f, rotationDeg = 90f, numericParams = mapOf("resistance" to 26.0, "powerRating" to 2500.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_NM", customLabel = "Net-Meter Scope", x = 46f, y = 10f)
+        val gnd = PlacedComponent("gnd1", "ground", "NM_GND", x = 28f, y = 17f)
+
+        return CircuitProject(
+            id = "tpl_bd_net_metering_3ph",
+            name = "BD Net-Metering Solar Array & Metering Bus",
+            description = "SREDA net-metering rooftop PV schematic: 12s1p 580W N-Type string, 20A gPV fuse, DC isolator, string ammeter, MPPT stage, bidirectional metering bus, and scope.",
+            folder = "Solar & Hybrid Systems",
+            isTemplate = true,
+            components = listOf(pv, fuse, iso, amm, mppt, vm, load, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "pv1", "pos", "f1", "p1", waypoints = listOf(GridPoint(4f, 6f))),
+                WireSegment("w2", "f1", "p2", "iso1", "p1"),
+                WireSegment("w3", "iso1", "p2", "a1", "p1"),
+                WireSegment("w4", "a1", "p2", "mppt1", "pv_p"),
+                WireSegment("w5", "mppt1", "bat_p", "vm1", "p1", waypoints = listOf(GridPoint(34f, 6f))),
+                WireSegment("w6", "mppt1", "bat_p", "r1", "p1", waypoints = listOf(GridPoint(40f, 6f))),
+                WireSegment("w7", "pv1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(4f, 16f))),
+                WireSegment("w8", "mppt1", "gnd", "gnd1", "gnd"),
+                WireSegment("w9", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(34f, 16f))),
+                WireSegment("w10", "r1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(40f, 16f))),
+                WireSegment("w11", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(46f, 16f))),
+                WireSegment("w12", "mppt1", "pv_p", "osc1", "ch1", waypoints = listOf(GridPoint(25f, 6f), GridPoint(25f, 2f), GridPoint(44f, 2f))),
+                WireSegment("w13", "r1", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(43f, 6f), GridPoint(43f, 11f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_nm1", "12s1p 580W TOPCon -> gPV FUSE -> DC ISO", 4f, 3.6f),
+                CircuitAnnotation("ann_nm2", "MPPT -> NET-METER EXPORT BUS", 26f, 3.6f)
+            )
+        )
+    }
+
+    fun hybridSolarLfpBackupPanel(): CircuitProject {
+        val pv = PlacedComponent("pv1", "pv_array", "PV_HYB_6S", customLabel = "6s1p 580W PV", x = 4f, y = 8f, numericParams = mapOf("seriesCount" to 6.0, "parallelStrings" to 1.0, "irradiance" to 920.0))
+        val fuse = PlacedComponent("f1", "fuse", "F_HYB_20A", customLabel = "20A gPV", x = 10f, y = 6f, numericParams = mapOf("ratedCurrent" to 20.0))
+        val mppt = PlacedComponent("mppt1", "mppt_controller", "HYB_MPPT", customLabel = "48V Hybrid MPPT", x = 16f, y = 7f, numericParams = mapOf("vOutTarget" to 51.2, "efficiency" to 97.5))
+        val bms = PlacedComponent("bms1", "bms", "BMS_48V", customLabel = "16S 100A BMS", x = 22f, y = 6f, numericParams = mapOf("maxI" to 100.0))
+        val iso = PlacedComponent("iso1", "isolator", "DC_SW_BAT", customLabel = "Battery Iso", x = 28f, y = 6f, numericParams = mapOf("closed" to 1.0))
+        val vm = PlacedComponent("vm1", "voltmeter_digital", "V_HYB_BUS", customLabel = "V_48V", x = 34f, y = 11f, rotationDeg = 90f)
+        val crit = PlacedComponent("r1", "resistor", "CRIT_LOAD", customLabel = "Critical Backup", x = 40f, y = 8f, rotationDeg = 90f, numericParams = mapOf("resistance" to 6.0, "powerRating" to 600.0))
+        val osc = PlacedComponent("osc1", "oscilloscope_2ch", "OSC_HYB", customLabel = "Hybrid Scope", x = 46f, y = 10f)
+        val gnd = PlacedComponent("gnd1", "ground", "HYB_GND", x = 16f, y = 17f)
+
+        return CircuitProject(
+            id = "tpl_hybrid_solar_lfp_backup",
+            name = "Hybrid Solar + 48V LFP Critical Backup",
+            description = "Load-shedding hybrid backup architecture: 6s1p rooftop PV array, 20A gPV fuse, 48V MPPT charger stage, 16S Smart BMS, isolator, metering, and critical backup bus.",
+            folder = "Solar & Hybrid Systems",
+            isTemplate = true,
+            components = listOf(pv, fuse, mppt, bms, iso, vm, crit, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "pv1", "pos", "f1", "p1", waypoints = listOf(GridPoint(4f, 6f))),
+                WireSegment("w2", "f1", "p2", "mppt1", "pv_p"),
+                WireSegment("w3", "mppt1", "bat_p", "bms1", "p1"),
+                WireSegment("w4", "bms1", "p2", "iso1", "p1"),
+                WireSegment("w5", "iso1", "p2", "vm1", "p1", waypoints = listOf(GridPoint(34f, 6f))),
+                WireSegment("w6", "iso1", "p2", "r1", "p1", waypoints = listOf(GridPoint(40f, 6f))),
+                WireSegment("w7", "pv1", "neg", "gnd1", "gnd", waypoints = listOf(GridPoint(4f, 16f))),
+                WireSegment("w8", "mppt1", "gnd", "gnd1", "gnd"),
+                WireSegment("w9", "vm1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(34f, 16f))),
+                WireSegment("w10", "r1", "p2", "gnd1", "gnd", waypoints = listOf(GridPoint(40f, 16f))),
+                WireSegment("w11", "osc1", "gnd", "gnd1", "gnd", waypoints = listOf(GridPoint(46f, 16f))),
+                WireSegment("w12", "mppt1", "pv_p", "osc1", "ch1", waypoints = listOf(GridPoint(13f, 6f), GridPoint(13f, 2f), GridPoint(44f, 2f))),
+                WireSegment("w13", "r1", "p1", "osc1", "ch2", waypoints = listOf(GridPoint(43f, 6f), GridPoint(43f, 11f)))
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_hyb1", "PV 6s1p -> 48V HYBRID MPPT -> BMS", 4f, 3.6f),
+                CircuitAnnotation("ann_hyb2", "ESSENTIAL / BACKUP LOAD BUS", 28f, 3.6f)
             )
         )
     }

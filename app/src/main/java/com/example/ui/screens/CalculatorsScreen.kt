@@ -216,6 +216,182 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object GeneratorAtsUpsLab : CalculatorGridItem(
+        id = "generator_ats_ups_lab",
+        title = "Gen, ATS & UPS",
+        category = "System Labs",
+        subtitle = "DG kVA, ATS frame & UPS battery",
+        isFeatured = true
+    )
+
+    data object BusbarTrayLab : CalculatorGridItem(
+        id = "busbar_tray_lab",
+        title = "Busbar & Cable Tray",
+        category = "System Labs",
+        subtitle = "Cu/Al ampacity, tray fill & thermal derating",
+        isFeatured = true
+    )
+
+    data object LightingProtectionLab : CalculatorGridItem(
+        id = "lighting_protection_lab",
+        title = "Lighting & TCC Protection",
+        category = "System Labs",
+        subtitle = "Lumen/UGR layout, LED driver & breaker TCC",
+        isFeatured = true
+    )
+
+    data object ThreePhaseUnbalanceLab : CalculatorGridItem(
+        id = "three_phase_unbalance_lab",
+        title = "3φ Unbalance & Neutral",
+        category = "System Labs",
+        subtitle = "R/Y/B phasors, 3rd harmonic & load balancer",
+        isFeatured = true
+    )
+
+    data object MpptLab : CalculatorGridItem(
+        id = "mppt_lab",
+        title = "MPPT & Solar Tracking",
+        category = "System Labs",
+        subtitle = "String window, I-V/P-V, P&O, buck ctrl & clipping",
+        isFeatured = true
+    )
+
+    data object EvChargerLab : CalculatorGridItem(
+        id = "ev_charger_lab",
+        title = "EV Charger & Site DLM",
+        category = "System Labs",
+        subtitle = "AC/DC fast sizing, load management & CC-CV",
+        isFeatured = true
+    )
+
+    data object SolarPumpLab : CalculatorGridItem(
+        id = "solar_pump_lab",
+        title = "Solar Pump & VFD MPPT",
+        category = "System Labs",
+        subtitle = "TDH, Hazen-Williams, PV array & affinity curve",
+        isFeatured = true
+    )
+
+    data object IecReferenceLab : CalculatorGridItem(
+        id = "iec_reference_lab",
+        title = "IEC / NEC Quick Tables",
+        category = "System Labs",
+        subtitle = "IP/IK, wire colors, conduit fill, RCD & tilt",
+        isFeatured = true
+    )
+
+    data object BdSolarShadowLab : CalculatorGridItem(
+        id = "bd_solar_shadow_lab",
+        title = "BD Solar Shadow & Weather",
+        category = "System Labs",
+        subtitle = "Bangladesh sun-path, shade loss, calendar & live GHI",
+        isFeatured = true
+    )
+
+    data object SolarDatasheetLab : CalculatorGridItem(
+        id = "solar_datasheet_lab",
+        title = "PV & Inverter Datasheets",
+        category = "System Labs",
+        subtitle = "SREDA BD list, 5 panel & 10 inverter brands + matcher",
+        isFeatured = true
+    )
+
+    data object SolarBoqLab : CalculatorGridItem(
+        id = "solar_boq_lab",
+        title = "Solar BOQ & Proposal PDF",
+        category = "System Labs",
+        subtitle = "Turnkey pricing, VAT, margin & shareable A4 PDF",
+        isFeatured = true
+    )
+
+    data object BatteryBessCatalogLab : CalculatorGridItem(
+        id = "battery_bess_catalog_lab",
+        title = "Battery & BESS Catalog",
+        category = "System Labs",
+        subtitle = "LFP wall/rack, C&I cabinet, container & runtime",
+        isFeatured = true
+    )
+
+    data object SolarAuditLab : CalculatorGridItem(
+        id = "solar_audit_lab",
+        title = "Site Audit & Commissioning",
+        category = "System Labs",
+        subtitle = "Survey checklist, string Voc/IR log, history & PDF",
+        isFeatured = true
+    )
+
+    data object DcCombinerSpdLab : CalculatorGridItem(
+        id = "dc_combiner_spd_lab",
+        title = "DC Combiner, SPD & Earth",
+        category = "System Labs",
+        subtitle = "gPV fuse, isolator, Cu/Al cable, SPD & Dwight pits",
+        isFeatured = true
+    )
+
+    data object SubstationProtectionLab : CalculatorGridItem(
+        id = "substation_protection_lab",
+        title = "Substation & Protection Relay",
+        category = "System Labs",
+        subtitle = "11kV/400V TX FLA, fault kA, VCB/CT, 50/51 & solar check",
+        isFeatured = true
+    )
+
+    data object BessDispatchLab : CalculatorGridItem(
+        id = "bess_dispatch_lab",
+        title = "Dynamic BESS Peak Shaving",
+        category = "System Labs",
+        subtitle = "24-hr microgrid load dispatch, SoC & tariff savings",
+        isFeatured = true
+    )
+
+    data object SolarBoqTenderLab : CalculatorGridItem(
+        id = "solar_boq_tender_lab",
+        title = "Automated Tender BOQ Pricing",
+        category = "System Labs",
+        subtitle = "Itemized cost, VAT, contingency & net-metering PDF",
+        isFeatured = true
+    )
+
+    data object SiteInspectionInspectorLab : CalculatorGridItem(
+        id = "site_inspection_inspector_lab",
+        title = "Site Photo Tag & Voice Inspector",
+        category = "System Labs",
+        subtitle = "Offline field evidence, voice memos & defect severity",
+        isFeatured = true
+    )
+
+    data object ScadaTelemetryLab : CalculatorGridItem(
+        id = "scada_telemetry_lab",
+        title = "IEC 61850 & Modbus SCADA",
+        category = "System Labs",
+        subtitle = "Substation telemetry, holding registers & VCB control",
+        isFeatured = true
+    )
+
+    data object CloudSyncMarkupLab : CalculatorGridItem(
+        id = "cloud_sync_markup_lab",
+        title = "Cloud Project Sync & Markups",
+        category = "System Labs",
+        subtitle = "Real-time multi-engineer project sync & team comments",
+        isFeatured = true
+    )
+
+    data object Solar3dRooftopLab : CalculatorGridItem(
+        id = "solar_3d_rooftop_lab",
+        title = "3D Rooftop Solar Heatmap",
+        category = "System Labs",
+        subtitle = "Inter-row pitch, azimuth tilt & shading loss heatmap",
+        isFeatured = true
+    )
+
+    data object ThermalDroneInspectorLab : CalculatorGridItem(
+        id = "thermal_drone_inspector_lab",
+        title = "Thermal Drone Thermography",
+        category = "System Labs",
+        subtitle = "Infrared hotspot inspection, delta-T & defect analysis",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -270,6 +446,21 @@ private fun calculatorIconAndColor(
     id == "rlc_transient_lab" -> Icons.AutoMirrored.Filled.ShowChart to logicHigh
     id == "apfc_reactor_lab" -> Icons.Default.Power to voltage
     id == "earthing_fault_lightning_lab" -> Icons.Default.Shield to warning
+    id == "generator_ats_ups_lab" -> Icons.Default.Power to voltage
+    id == "busbar_tray_lab" -> Icons.Default.LinearScale to warning
+    id == "lighting_protection_lab" -> Icons.Default.Lightbulb to warning
+    id == "three_phase_unbalance_lab" -> Icons.Default.Balance to current
+    id == "mppt_lab" -> Icons.Default.SolarPower to warning
+    id == "ev_charger_lab" -> Icons.Default.ElectricBolt to current
+    id == "solar_pump_lab" -> Icons.Default.WaterDrop to logicHigh
+    id == "iec_reference_lab" -> Icons.Default.TableChart to primary
+    id == "bd_solar_shadow_lab" -> Icons.Default.WbSunny to warning
+    id == "solar_datasheet_lab" -> Icons.Default.Verified to logicHigh
+    id == "solar_boq_lab" -> Icons.Default.PictureAsPdf to warning
+    id == "battery_bess_catalog_lab" -> Icons.Default.BatteryChargingFull to voltage
+    id == "solar_audit_lab" -> Icons.Default.FactCheck to logicHigh
+    id == "dc_combiner_spd_lab" -> Icons.Default.ElectricalServices to warning
+    id == "substation_protection_lab" -> Icons.Default.Transform to primary
     category == "RF & Signals" -> Icons.Default.GraphicEq to logicHigh
     else -> Icons.Default.Calculate to primary
 }
@@ -300,9 +491,16 @@ fun CalculatorsScreen(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
+    var handoffPrefill by remember { mutableStateOf<Pair<String, Map<String, String>>?>(null) }
+
+    val navigateToLabWithPrefill: (String, Map<String, String>) -> Unit = { targetId, prefill ->
+        handoffPrefill = targetId to prefill
+        selectedId = targetId
+    }
 
     LaunchedEffect(initialToolId) {
         if (!initialToolId.isNullOrBlank()) {
+            handoffPrefill = null
             selectedId = initialToolId
             onInitialToolConsumed()
         }
@@ -330,6 +528,28 @@ fun CalculatorsScreen(
             CalculatorGridItem.RlcTransientLab,
             CalculatorGridItem.ApfcReactorLab,
             CalculatorGridItem.EarthingFaultLightningLab,
+            CalculatorGridItem.GeneratorAtsUpsLab,
+            CalculatorGridItem.BusbarTrayLab,
+            CalculatorGridItem.LightingProtectionLab,
+            CalculatorGridItem.ThreePhaseUnbalanceLab,
+            CalculatorGridItem.MpptLab,
+            CalculatorGridItem.EvChargerLab,
+            CalculatorGridItem.SolarPumpLab,
+            CalculatorGridItem.IecReferenceLab,
+            CalculatorGridItem.BdSolarShadowLab,
+            CalculatorGridItem.SolarDatasheetLab,
+            CalculatorGridItem.SolarBoqLab,
+            CalculatorGridItem.BatteryBessCatalogLab,
+            CalculatorGridItem.SolarAuditLab,
+            CalculatorGridItem.DcCombinerSpdLab,
+            CalculatorGridItem.SubstationProtectionLab,
+            CalculatorGridItem.BessDispatchLab,
+            CalculatorGridItem.SolarBoqTenderLab,
+            CalculatorGridItem.SiteInspectionInspectorLab,
+            CalculatorGridItem.ScadaTelemetryLab,
+            CalculatorGridItem.CloudSyncMarkupLab,
+            CalculatorGridItem.Solar3dRooftopLab,
+            CalculatorGridItem.ThermalDroneInspectorLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -414,7 +634,7 @@ fun CalculatorsScreen(
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
-                placeholder = { Text("Search Earthing, Fault, APFC, RLC, Motor...") },
+                placeholder = { Text("Search Busbar, Tray, Gen, ATS, UPS...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (search.isNotEmpty()) {
@@ -515,7 +735,10 @@ fun CalculatorsScreen(
             SingleToolHeaderBar(
                 title = activeTitle,
                 subtitle = selectedItem.category,
-                onBack = { selectedId = null },
+                onBack = {
+                    handoffPrefill = null
+                    selectedId = null
+                },
                 backTestTag = "calc_detail_back_btn",
                 isFavorite = toolKey in favoriteToolKeys,
                 onToggleFavorite = { onToggleFavoriteTool(toolKey) },
@@ -780,6 +1003,8 @@ fun CalculatorsScreen(
                             liveRows = rows
                             liveFormula = formula
                         },
+                        initialPrefill = if (handoffPrefill?.first == "motor_vfd_cable_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -808,6 +1033,7 @@ fun CalculatorsScreen(
                             liveRows = rows
                             liveFormula = formula
                         },
+                        onHandoffToLab = navigateToLabWithPrefill,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -822,6 +1048,290 @@ fun CalculatorsScreen(
                             liveRows = rows
                             liveFormula = formula
                         },
+                        initialPrefill = if (handoffPrefill?.first == "earthing_fault_lightning_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.GeneratorAtsUpsLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    GeneratorAtsUpsLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "generator_ats_ups_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BusbarTrayLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BusbarTrayLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "busbar_tray_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.LightingProtectionLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    LightingProtectionLabPane(
+                        currency = currency,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "lighting_protection_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.ThreePhaseUnbalanceLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ThreePhaseUnbalanceLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "three_phase_unbalance_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.MpptLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    MpptLabPane(
+                        currency = currency,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "mppt_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.EvChargerLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    EvChargerLabPane(
+                        currency = currency,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "ev_charger_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SolarPumpLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SolarPumpLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "solar_pump_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.IecReferenceLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    IecNecReferenceLabPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "iec_reference_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BdSolarShadowLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BangladeshSolarShadowLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "bd_solar_shadow_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SolarDatasheetLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SolarDatasheetLabPane(
+                        initialPrefill = if (handoffPrefill?.first == "solar_datasheet_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SolarBoqLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SolarBoqLabPane(
+                        currency = currency,
+                        onSelectCurrency = onSetCurrency,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "solar_boq_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BatteryBessCatalogLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BatteryBessCatalogLabPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SolarAuditLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SolarAuditLabPane(
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.DcCombinerSpdLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    DcCombinerSpdLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "dc_combiner_spd_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SubstationProtectionLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SubstationProtectionLabPane(
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        initialPrefill = if (handoffPrefill?.first == "substation_protection_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.ScadaTelemetryLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ScadaTelemetryLabPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.CloudSyncMarkupLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    CloudSyncMarkupPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.Solar3dRooftopLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    Solar3dRooftopHeatmapPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.ThermalDroneInspectorLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ThermalDroneInspectorPane(
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.BessDispatchLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    BessDispatchLabPane(
+                        currency = currency,
+                        savedPresets = savedLabPresets,
+                        onSavePreset = onSaveLabPreset,
+                        onDeletePreset = onDeleteLabPreset,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SolarBoqTenderLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SolarBoqTenderPane(
+                        currency = currency,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SiteInspectionInspectorLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SiteInspectionInspectorPane(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -839,6 +1349,8 @@ fun CalculatorsScreen(
                     savedPresets = savedLabPresets,
                     onSavePreset = onSaveLabPreset,
                     onDeletePreset = onDeleteLabPreset,
+                    initialPrefill = if (handoffPrefill?.first == "solar_roi_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                    onHandoffToLab = navigateToLabWithPrefill,
                     modifier = Modifier.weight(1f)
                 )
                 is CalculatorGridItem.LoadLab -> LoadCalculatorPane(

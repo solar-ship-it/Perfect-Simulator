@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lightbulb
@@ -47,6 +48,7 @@ fun ApfcReactorLabPane(
     onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
     onDeletePreset: (String) -> Unit = {},
     onReportSnapshot: (List<Pair<String, String>>, String) -> Unit = { _, _ -> },
+    onHandoffToLab: (targetLabId: String, prefill: Map<String, String>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var tabName by rememberSaveable { mutableStateOf(ApfcLabTab.BANK.name) }
@@ -89,7 +91,8 @@ fun ApfcReactorLabPane(
                     savedPresets = labPresets.filter { it.data.startsWith("BANK|") },
                     onSavePreset = onSavePreset,
                     onDeletePreset = onDeletePreset,
-                    onReportSnapshot = onReportSnapshot
+                    onReportSnapshot = onReportSnapshot,
+                    onHandoffToLab = onHandoffToLab
                 )
                 ApfcLabTab.REACTOR -> DetunedReactorSubPane(
                     savedPresets = labPresets.filter { it.data.startsWith("REACTOR|") },
@@ -113,7 +116,8 @@ private fun ApfcBankSubPane(
     savedPresets: List<SavedLabPreset>,
     onSavePreset: (String, String, String, String) -> Unit,
     onDeletePreset: (String) -> Unit,
-    onReportSnapshot: (List<Pair<String, String>>, String) -> Unit
+    onReportSnapshot: (List<Pair<String, String>>, String) -> Unit,
+    onHandoffToLab: (String, Map<String, String>) -> Unit
 ) {
     val labColors = LocalLabColors.current
     var powerText by rememberSaveable { mutableStateOf("100") }
@@ -303,6 +307,39 @@ private fun ApfcBankSubPane(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 CopyableMonoRow("Formula", res.formulaText)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            onHandoffToLab(
+                                "busbar_tray_lab",
+                                mapOf("tab" to "BUSBAR", "currentA" to ApfcReactorEngine.formatNum(res.recommendedMccbA, 0))
+                            )
+                        },
+                        modifier = Modifier.testTag("handoff_apfc_to_busbar_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Size Feeder Busbar", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onHandoffToLab(
+                                "generator_ats_ups_lab",
+                                mapOf(
+                                    "tab" to "DG_FUEL",
+                                    "loadKw" to powerText,
+                                    "pf" to ApfcReactorEngine.formatNum(res.achievedPf, 2)
+                                )
+                            )
+                        },
+                        modifier = Modifier.testTag("handoff_apfc_to_gau_btn")
+                    ) {
+                        Text("Size Backup Genset", maxLines = 1)
+                    }
+                }
             }
         }
     }

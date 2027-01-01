@@ -511,10 +511,14 @@ fun SimulationConsolePanel(
     onStep: (Int) -> Unit,
     onSpeedChange: (Float) -> Unit,
     onSelectComponent: (String) -> Unit,
+    onAutoFixDrc: (DrcIssue) -> Unit = {},
+    onAutoFixAllDrc: () -> Unit = {},
+    onOpenNetlist: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
     val result = uiState.simulationResult
+    val fixableCount = remember(uiState.drcIssues) { uiState.drcIssues.count { it.fixActionId != null } }
 
     Column(modifier = modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Animation Playback & Flow Controls
@@ -535,6 +539,20 @@ fun SimulationConsolePanel(
                 onClick = { onToggleElectronFlow(!electronFlowMode) },
                 label = { Text(if (electronFlowMode) "Electron Flow (-→+)" else "Conventional (+→-)") }
             )
+            AssistChip(
+                onClick = onOpenNetlist,
+                leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("Netlist") },
+                modifier = Modifier.testTag("console_netlist_btn")
+            )
+            if (fixableCount > 0) {
+                AssistChip(
+                    onClick = onAutoFixAllDrc,
+                    leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp), tint = labColors.logicHigh) },
+                    label = { Text("Fix All ($fixableCount)") },
+                    modifier = Modifier.testTag("drc_fix_all_btn")
+                )
+            }
         }
 
         if (result != null) {
@@ -566,7 +584,7 @@ fun SimulationConsolePanel(
 
         // DRC & Solver Logs
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(uiState.drcIssues) { issue ->
+            items(uiState.drcIssues, key = { it.id }) { issue ->
                 val c = when (issue.severity) {
                     DrcSeverity.ERROR -> labColors.faultColor
                     DrcSeverity.WARNING -> labColors.warningColor
@@ -574,11 +592,31 @@ fun SimulationConsolePanel(
                 }
                 Card(
                     onClick = { issue.componentId?.let(onSelectComponent) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.testTag("drc_issue_card_${issue.id}")
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                        Text("[${issue.severity}] ${issue.title}", color = c, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                        Text("${issue.description} Fix: ${issue.resolution}", style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("[${issue.severity}] ${issue.title}", color = c, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                            Text("${issue.description} Fix: ${issue.resolution}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (issue.fixActionId != null) {
+                            FilledTonalButton(
+                                onClick = { onAutoFixDrc(issue) },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("drc_autofix_${issue.id}")
+                            ) {
+                                Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(issue.fixLabel ?: "Auto-Fix", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }

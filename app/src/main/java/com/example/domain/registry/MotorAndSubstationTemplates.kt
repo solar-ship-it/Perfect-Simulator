@@ -14,7 +14,8 @@ internal object MotorAndSubstationTemplates {
         packageSubstation11KvTo400V(),
         dualIncomerSwitchgearBusCoupler(),
         substationEarthingLightningPanel(),
-        faultProtectionRelayFeeder()
+        faultProtectionRelayFeeder(),
+        substation11KvFactorySolarNetMetering()
     )
 
     // ── Motor Circuits with Timers ──────────────────────────────────────────
@@ -546,6 +547,61 @@ internal object MotorAndSubstationTemplates {
             annotations = listOf(
                 CircuitAnnotation("ann_fl1", "11kV/400V 1000kVA 5%Z -> 36kA ACB -> 50/51 & 87T", 3f, 1.5f),
                 CircuitAnnotation("ann_fl2", "IEC 60909 SHORT-CIRCUIT & EARTHING COORDINATION", 15f, 18.2f)
+            )
+        )
+    }
+
+    fun substation11KvFactorySolarNetMetering(): CircuitProject {
+        val mv = PlacedComponent("v3p", "three_phase_source", "GRID_11KV", customLabel = "11kV 3φ Grid", x = 3f, y = 7f, numericParams = mapOf("lineVoltageRms" to 11000.0, "frequency" to 50.0))
+        val la = PlacedComponent("la1", "lightning_arrester", "LA_11KV", customLabel = "11kV ZnO LA", x = 6f, y = 3f, numericParams = mapOf("clampV" to 12000.0))
+        val vcb = PlacedComponent("vcb1", "vcb", "VCB_11KV", customLabel = "11kV 630A 25kA VCB", x = 10f, y = 5f, numericParams = mapOf("ratedCurrent" to 630.0, "closed" to 1.0))
+        val tx = PlacedComponent("tx3p", "xfmr_3ph", "TX_1000KVA", customLabel = "1000kVA Dyn11 5%", x = 17f, y = 7f, numericParams = mapOf("primaryV" to 11000.0, "secondaryV" to 400.0, "zPercent" to 5.0))
+        val netm = PlacedComponent("netm1", "bidirectional_meter", "NET_METER", customLabel = "0.2S Net Meter", x = 24f, y = 5f)
+        val acb = PlacedComponent("acb1", "acb", "ACB_1600A", customLabel = "1600A 50kA Incomer", x = 29f, y = 5f, numericParams = mapOf("ratedCurrent" to 1600.0, "closed" to 1.0))
+
+        val pv = PlacedComponent("pv1", "pv_array", "PV_500KWP", customLabel = "500kWp Array", x = 21f, y = 14f, numericParams = mapOf("seriesCount" to 18.0, "parallelStrings" to 48.0, "irradiance" to 1000.0))
+        val inv = PlacedComponent("inv1", "solar_ongrid_3ph", "GTI_500KW", customLabel = "500kW 3φ Inverter", x = 27f, y = 14f, numericParams = mapOf("ratedKw" to 500.0, "acVll" to 400.0, "efficiency" to 98.6))
+        val cbPv = PlacedComponent("cb_pv", "mccb", "MCCB_800A", customLabel = "800A Solar Feeder", x = 33f, y = 14f, numericParams = mapOf("ratedCurrent" to 800.0, "closed" to 1.0))
+
+        val pfi = PlacedComponent("pfi1", "capacitor", "APFC_300KVAR", customLabel = "300 kVAR PFI", x = 35f, y = 5f, numericParams = mapOf("capacitance" to 0.002))
+        val load = PlacedComponent("rl1", "resistor", "FACTORY_LOAD", customLabel = "400V 600kW Plant", x = 41f, y = 7f, numericParams = mapOf("resistance" to 0.27, "powerRating" to 600000.0))
+        val ear = PlacedComponent("ear1", "earthing_sys", "SUB_EARTH", customLabel = "Earth Mesh 0.8Ω", x = 17f, y = 18f, numericParams = mapOf("earthR" to 0.8))
+        val osc = PlacedComponent("osc1", "oscilloscope_4ch", "OSC_SUB", x = 39f, y = 15f)
+        val gnd = PlacedComponent("gnd1", "ground", "GND_SRC", x = 3f, y = 12f)
+
+        return CircuitProject(
+            id = "tpl_substation_11kv_net_metering",
+            name = "11kV Factory Substation with Solar Net-Metering & VCB",
+            description = "Industrial 11kV/400V 1000kVA Dyn11 factory substation featuring 11kV VCB, 0.2S Class bidirectional net-metering, 1600A LT ACB, 500kWp rooftop solar PV string inverter, 300kVAR APFC, and substation earthing mesh.",
+            folder = "Substations & Switchgear",
+            isTemplate = true,
+            components = listOf(mv, la, vcb, tx, netm, acb, pv, inv, cbPv, pfi, load, ear, osc, gnd),
+            wires = listOf(
+                WireSegment("w1", "v3p", "n", "gnd1", "gnd"),
+                WireSegment("w2", "v3p", "l1", "la1", "p1"),
+                WireSegment("w3", "la1", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(6f, 18f))),
+                WireSegment("w4", "v3p", "l1", "vcb1", "p1"),
+                WireSegment("w5", "vcb1", "p2", "tx3p", "p1"),
+                WireSegment("w6", "v3p", "l2", "tx3p", "p2"),
+                WireSegment("w7", "v3p", "l3", "tx3p", "p3"),
+                WireSegment("w8", "tx3p", "s1", "netm1", "p1"),
+                WireSegment("w9", "netm1", "p2", "acb1", "p1"),
+                WireSegment("w10", "acb1", "p2", "pfi1", "p1"),
+                WireSegment("w11", "pfi1", "p2", "rl1", "p1"),
+                WireSegment("w12", "pv1", "pos", "inv1", "dcp"),
+                WireSegment("w13", "pv1", "neg", "inv1", "dcn"),
+                WireSegment("w14", "inv1", "u", "cb_pv", "p1"),
+                WireSegment("w15", "cb_pv", "p2", "acb1", "p2", waypoints = listOf(GridPoint(33f, 10f), GridPoint(32f, 10f), GridPoint(32f, 5f))),
+                WireSegment("w16", "rl1", "p2", "ear1", "gnd", waypoints = listOf(GridPoint(44f, 7f), GridPoint(44f, 18f))),
+                WireSegment("w17", "acb1", "p2", "osc1", "ch1", waypoints = listOf(GridPoint(32f, 5f), GridPoint(32f, 12f), GridPoint(38f, 12f))),
+                WireSegment("w18", "inv1", "u", "osc1", "ch2", waypoints = listOf(GridPoint(30f, 16f))),
+                WireSegment("w19", "tx3p", "s2", "osc1", "ch3", waypoints = listOf(GridPoint(20f, 12f), GridPoint(37f, 12f))),
+                WireSegment("w20", "ear1", "gnd", "osc1", "ch4")
+            ),
+            annotations = listOf(
+                CircuitAnnotation("ann_sub1", "11kV GRID -> 11kV VCB -> 1000kVA DYN11 TRANSFORMER -> 1600A ACB", 3f, 1.5f),
+                CircuitAnnotation("ann_sub2", "500kWp ROOFTOP SOLAR PV + 3-PHASE INVERTER TIED TO LT BUS", 21f, 12.5f),
+                CircuitAnnotation("ann_sub3", "BI-DIRECTIONAL NET METERING & SUBSTATION EARTH PIT MESH < 1Ω", 15f, 20f)
             )
         )
     }

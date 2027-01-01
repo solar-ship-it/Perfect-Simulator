@@ -34,6 +34,7 @@ import com.example.domain.calculators.ElectricalUnitConverters
 import com.example.domain.calculators.EngineeringCalculators
 import com.example.domain.model.CircuitProject
 import com.example.domain.reference.ElectricalDictionary
+import com.example.domain.reference.SolarEquipmentCatalog
 import com.example.domain.registry.CircuitTemplates
 import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.domain.registry.HouseAndBoardTemplates
@@ -78,6 +79,7 @@ fun HomeScreen(
 
     val domainModules = remember {
         listOf(
+            DomainLabModule("11kV Net-Meter", "Substation, VCB & 500kW PV", Icons.Default.Transform, SimulationMode.TRANSIENT, MotorAndSubstationTemplates.substation11KvFactorySolarNetMetering()),
             DomainLabModule("HT Panel", "11kV VCB, CT/PT & 50/51", Icons.Default.ElectricalServices, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.htSwitchgearPanel11Kv()),
             DomainLabModule("LT Panel", "400V 1600A ACB & ATS MCC", Icons.Default.ViewWeek, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.ltMainSwitchboard400V()),
             DomainLabModule("PFI Panel", "APFC Detuned Cap Bank", Icons.Default.Tune, SimulationMode.TRANSIENT, PanelsAndBatteryTemplates.pfiApfcCapacitorPanel1Ph()),
@@ -366,7 +368,7 @@ fun HomeScreen(
         // Minimal 2x3 Quick Launch Grid
         item {
             val calcCount = remember {
-                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 9
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 31
             }
             val convCount = remember {
                 ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
@@ -427,6 +429,18 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f).testTag("home_nav_dictionary")
                     )
                 }
+                val datasheetCount = remember {
+                    SolarEquipmentCatalog.panels.size + SolarEquipmentCatalog.inverters.size
+                }
+                QuickLaunchTile(
+                    title = "Datasheet Directory",
+                    subtitle = "$datasheetCount PV panels, inverters & SREDA status",
+                    icon = Icons.Default.SolarPower,
+                    tint = MaterialTheme.colorScheme.primary,
+                    showChevron = true,
+                    onClick = { onOpenToolKey("calc:solar_datasheet_lab") },
+                    modifier = Modifier.fillMaxWidth().testTag("home_nav_datasheet_directory")
+                )
             }
         }
 
@@ -694,7 +708,8 @@ private fun QuickLaunchTile(
     icon: ImageVector,
     tint: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showChevron: Boolean = false
 ) {
     Surface(
         onClick = onClick,
@@ -713,6 +728,14 @@ private fun QuickLaunchTile(
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (showChevron) {
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -720,6 +743,28 @@ private fun QuickLaunchTile(
 private fun resolveToolDisplayTitle(toolKey: String): String {
     val id = toolKey.substringAfter(':')
     return when (id) {
+        "substation_protection_lab" -> "Substation & Protection Relay"
+        "bess_dispatch_lab" -> "Dynamic BESS Peak Shaving"
+        "solar_boq_tender_lab" -> "Automated Tender BOQ Pricing"
+        "site_inspection_inspector_lab" -> "Site Photo Tag & Voice Inspector"
+        "scada_telemetry_lab" -> "IEC 61850 & Modbus SCADA"
+        "cloud_sync_markup_lab" -> "Cloud Project Sync & Markups"
+        "solar_3d_rooftop_lab" -> "3D Rooftop Solar Heatmap"
+        "thermal_drone_inspector_lab" -> "Thermal Drone Thermography"
+        "bd_solar_shadow_lab" -> "BD Solar Shadow & Weather"
+        "solar_datasheet_lab" -> "PV & Inverter Datasheets"
+        "solar_boq_lab" -> "Solar BOQ & Proposal PDF"
+        "solar_audit_lab" -> "Site Audit & Commissioning"
+        "dc_combiner_spd_lab" -> "DC Combiner, SPD & Earth"
+        "battery_bess_catalog_lab" -> "Battery & BESS Catalog"
+        "ev_charger_lab" -> "EV Charger & Site DLM"
+        "solar_pump_lab" -> "Solar Pump & VFD MPPT"
+        "iec_reference_lab" -> "IEC / NEC Quick Tables"
+        "mppt_lab" -> "MPPT & Solar Tracking"
+        "lighting_protection_lab" -> "Lighting & TCC Protection"
+        "three_phase_unbalance_lab" -> "3φ Unbalance & Neutral"
+        "busbar_tray_lab" -> "Busbar & Cable Tray"
+        "generator_ats_ups_lab" -> "Gen, ATS & UPS"
         "earthing_fault_lightning_lab" -> "Earthing, Lightning & Fault"
         "apfc_reactor_lab" -> "APFC & Detuned Reactor"
         "rlc_transient_lab" -> "RC, RL & RLC Transient"

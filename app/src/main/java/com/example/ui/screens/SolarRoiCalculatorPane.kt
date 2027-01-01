@@ -37,6 +37,8 @@ fun SolarRoiCalculatorPane(
     savedPresets: List<SavedLabPreset> = emptyList(),
     onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
     onDeletePreset: (String) -> Unit = {},
+    initialPrefill: Map<String, String> = emptyMap(),
+    onHandoffToLab: (targetLabId: String, prefill: Map<String, String>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val labColors = LocalLabColors.current
@@ -56,6 +58,39 @@ fun SolarRoiCalculatorPane(
     var degradationText by remember { mutableStateOf("0.5") }
     var omText by remember { mutableStateOf(currency.defaultAnnualOmCost.toInt().toString()) }
     var yearsText by remember { mutableStateOf("25") }
+    var handoffBanner by remember { mutableStateOf("") }
+    var lastShadePct by remember { mutableStateOf("0.0") }
+    var lastCity by remember { mutableStateOf("") }
+    var lastPanelModel by remember { mutableStateOf("") }
+    var lastInvModel by remember { mutableStateOf("") }
+
+    LaunchedEffect(initialPrefill) {
+        val badges = mutableListOf<String>()
+        initialPrefill["arrayKw"]?.let { kw ->
+            kwText = kw
+            badges += "${kw} kWp"
+            kw.toDoubleOrNull()?.let { k ->
+                val topoFactor = topology.defaultCostPerKw / SolarSystemTopology.ON_GRID.defaultCostPerKw
+                costText = (k * activeCurrency.defaultSolarCostPerKw * topoFactor).toInt().toString()
+            }
+        }
+        initialPrefill["installCost"]?.let { costText = it; badges += "BOQ cost" }
+        initialPrefill["psh"]?.let { pshText = it; badges += "PSH $it" }
+        initialPrefill["city"]?.let { lastCity = it; badges += it }
+        initialPrefill["panelModel"]?.let { lastPanelModel = it; badges += it }
+        initialPrefill["invModel"]?.let { lastInvModel = it }
+        initialPrefill["prPct"]?.let { prText = it }
+        initialPrefill["shadeLossPct"]?.toDoubleOrNull()?.let { shade ->
+            lastShadePct = String.format(java.util.Locale.US, "%.1f", shade)
+            val basePr = initialPrefill["prPct"]?.toDoubleOrNull() ?: 80.0
+            val deratedPr = (basePr * (1.0 - shade.coerceIn(0.0, 60.0) / 100.0)).coerceIn(40.0, 95.0)
+            prText = String.format(java.util.Locale.US, "%.1f", deratedPr)
+            badges += "Shade ${lastShadePct}% (PR ${prText}%)"
+        }
+        if (badges.isNotEmpty()) {
+            handoffBanner = "Applied: ${badges.joinToString(" · ")}"
+        }
+    }
 
     fun applyCurrencyDefaults(newCurrency: AppCurrency) {
         val kw = kwText.toDoubleOrNull() ?: 10.0
@@ -148,6 +183,22 @@ fun SolarRoiCalculatorPane(
                                 textToCopy = "Solar PV ${kwText} kWp (${topology.label}, ${activeCurrency.code}): Payback=${String.format("%.1f", result.paybackYears)} yrs, ${input.lifespanYears}-Yr ROI=${String.format("%.0f", result.roiPercent)}%, Net Profit=${activeCurrency.formatSigned(result.lifetimeNetProfit)}, Gen=${String.format("%,.0f", result.year1GenerationKwh)} kWh/yr, CO2=${String.format("%.1f", result.co2OffsetTonsYear)} t/yr",
                                 contentDescription = "Copy solar ROI summary",
                                 testTag = "copy_solar_result_btn"
+                            )
+                        }
+                    }
+
+                    if (handoffBanner.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = labColors.logicHigh.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth().testTag("solar_roi_handoff_banner")
+                        ) {
+                            Text(
+                                handoffBanner,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = labColors.logicHigh,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -290,6 +341,41 @@ fun SolarRoiCalculatorPane(
                             modifier = Modifier.weight(1f).testTag("open_net_metering_tpl_btn")
                         ) {
                             Text("Net Metering", maxLines = 1, softWrap = false)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                onHandoffToLab(
+                                    "mppt_lab",
+                                    mapOf("tab" to "CLIPPING_LOSS", "arrayKw" to kwText)
+                                )
+                            },
+                            modifier = Modifier.weight(1f).testTag("solar_roi_open_mppt_btn")
+                        ) {
+                            Icon(Icons.Default.SolarPower, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("MPPT Suite", maxLines = 1, softWrap = false)
+                        }
+                        Button(
+                            onClick = {
+                                onHandoffToLab(
+                                    "solar_boq_lab",
+                                    buildMap {
+                                        put("arrayKw", kwText)
+                                        put("psh", pshText)
+                                        put("shadeLossPct", lastShadePct)
+                                        if (lastCity.isNotBlank()) put("city", lastCity)
+                                        if (lastPanelModel.isNotBlank()) put("panelModel", lastPanelModel)
+                                        if (lastInvModel.isNotBlank()) put("invModel", lastInvModel)
+                                    }
+                                )
+                            },
+                            modifier = Modifier.weight(1f).testTag("solar_roi_open_boq_btn")
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("BOQ & PDF", maxLines = 1, softWrap = false)
                         }
                     }
                 }

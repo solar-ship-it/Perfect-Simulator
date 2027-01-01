@@ -44,9 +44,16 @@ fun EarthingFaultLightningLabPane(
     onSavePreset: (labKey: String, label: String, summary: String, data: String) -> Unit = { _, _, _, _ -> },
     onDeletePreset: (String) -> Unit = {},
     onReportSnapshot: (List<Pair<String, String>>, String) -> Unit = { _, _ -> },
+    initialPrefill: Map<String, String> = emptyMap(),
     modifier: Modifier = Modifier
 ) {
     var tabName by rememberSaveable { mutableStateOf(EflTab.EARTHING.name) }
+    LaunchedEffect(initialPrefill) {
+        val hint = initialPrefill["tab"]
+        if (hint != null && EflTab.entries.any { it.name == hint }) {
+            tabName = hint
+        }
+    }
     val activeTab = EflTab.entries.firstOrNull { it.name == tabName } ?: EflTab.EARTHING
     val labPresets = savedPresets.filter { it.labKey == EFL_LAB_KEY }
 

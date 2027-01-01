@@ -86,6 +86,8 @@ fun DesignerScreen(
     var showWireBrushDialog by remember { mutableStateOf(false) }
     var showSpiceImportDialog by remember { mutableStateOf(false) }
     var showBomDialog by remember { mutableStateOf(false) }
+    var showNetlistDialog by remember { mutableStateOf(false) }
+    var showTemplatePickerDialog by remember { mutableStateOf(false) }
     var showModeMenu by remember { mutableStateOf(false) }
     var exportStyle by remember { mutableStateOf(DiagramExportStyle.PRINT_LIGHT) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -296,10 +298,22 @@ fun DesignerScreen(
                                 modifier = Modifier.testTag("menu_auto_route_btn")
                             )
                             DropdownMenuItem(
+                                text = { Text("Load Circuit Template") },
+                                leadingIcon = { Icon(Icons.Default.DashboardCustomize, contentDescription = null) },
+                                onClick = { showMoreMenu = false; showTemplatePickerDialog = true },
+                                modifier = Modifier.testTag("menu_templates_btn")
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Bill of Materials (BOM)") },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
                                 onClick = { showMoreMenu = false; showBomDialog = true },
                                 modifier = Modifier.testTag("menu_bom_btn")
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Netlist & DRC Inspector") },
+                                leadingIcon = { Icon(Icons.Default.AccountTree, contentDescription = null) },
+                                onClick = { showMoreMenu = false; showNetlistDialog = true },
+                                modifier = Modifier.testTag("menu_netlist_btn")
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
@@ -544,7 +558,18 @@ fun DesignerScreen(
                                     onTogglePlayPause = { viewModel.togglePlayPause() },
                                     onStep = { viewModel.stepAnimation(it) },
                                     onSpeedChange = { viewModel.setAnimationSpeed(it) },
-                                    onSelectComponent = { viewModel.selectComponent(it, false) }
+                                    onSelectComponent = { viewModel.selectComponent(it, false) },
+                                    onAutoFixDrc = { issue ->
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val msg = viewModel.applyDrcAutoFix(issue)
+                                        if (msg != null) showActionToast(msg, "Undo") { triggerUndoWithToast() }
+                                    },
+                                    onAutoFixAllDrc = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val n = viewModel.autoFixAllDrc()
+                                        if (n > 0) showActionToast("Auto-fixed $n DRC issue(s)", "Undo") { triggerUndoWithToast() }
+                                    },
+                                    onOpenNetlist = { showNetlistDialog = true }
                                 )
                             }
                         }
@@ -831,7 +856,18 @@ fun DesignerScreen(
                                 onTogglePlayPause = { viewModel.togglePlayPause() },
                                 onStep = { viewModel.stepAnimation(it) },
                                 onSpeedChange = { viewModel.setAnimationSpeed(it) },
-                                onSelectComponent = { viewModel.selectComponent(it, false) }
+                                onSelectComponent = { viewModel.selectComponent(it, false) },
+                                onAutoFixDrc = { issue ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val msg = viewModel.applyDrcAutoFix(issue)
+                                    if (msg != null) showActionToast(msg, "Undo") { triggerUndoWithToast() }
+                                },
+                                onAutoFixAllDrc = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val n = viewModel.autoFixAllDrc()
+                                    if (n > 0) showActionToast("Auto-fixed $n DRC issue(s)", "Undo") { triggerUndoWithToast() }
+                                },
+                                onOpenNetlist = { showNetlistDialog = true }
                             )
                         }
                     }
@@ -1017,82 +1053,88 @@ fun DesignerScreen(
     }
 
     if (showBomDialog) {
-        val bomItems = remember(uiState.activeProject) {
-            BomExporter.generateBom(uiState.activeProject)
-        }
-        val totalQty = remember(bomItems) { bomItems.sumOf { it.quantity } }
-        AlertDialog(
-            onDismissRequest = { showBomDialog = false },
-            title = {
-                Column {
-                    Text("Bill of Materials (BOM)")
-                    Text(
-                        "$totalQty parts • ${bomItems.size} unique line items",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = labColors.voltagePositive
-                    )
-                }
+        DesignerBomDialog(
+            project = uiState.activeProject,
+            currency = settings.currency,
+            onDismiss = { showBomDialog = false },
+            onSelectComponent = { compId ->
+                viewModel.selectComponent(compId, multiSelect = false)
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (bomItems.isEmpty()) {
-                        Text(
-                            "No components on this project yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(bomItems, key = { "${it.typeId}_${it.valueLabel}_${it.refDesList}" }) { item ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(item.refDesList, style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            Text("${item.quantity}x", style = MaterialTheme.typography.labelMedium, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                            Text(item.valueLabel, style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFontFamily)
-                                        }
-                                    }
+            onShareCsv = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.exportBomCsv()
+            },
+            onSharePdf = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.exportBomPdf()
+            },
+            onCopiedToast = { msg ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showActionToast(msg)
+            }
+        )
+    }
+
+    if (showTemplatePickerDialog) {
+        var tplSearch by remember { mutableStateOf("") }
+        val allTemplates = remember { com.example.domain.registry.CircuitTemplates.getAllTemplates() }
+        val filteredTemplates = remember(tplSearch, allTemplates) {
+            val q = tplSearch.trim()
+            if (q.isEmpty()) allTemplates
+            else allTemplates.filter {
+                it.name.contains(q, true) || it.folder.contains(q, true) || it.description.contains(q, true)
+            }
+        }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showTemplatePickerDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+                modifier = Modifier.widthIn(min = 280.dp, max = 460.dp).padding(16.dp).testTag("designer_templates_dialog")
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Load Circuit Template (${allTemplates.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = tplSearch,
+                        onValueChange = { tplSearch = it },
+                        placeholder = { Text("Search solar, combiner, ATS, UPS...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("designer_template_search_input")
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filteredTemplates, key = { it.id }) { tpl ->
+                            Surface(
+                                onClick = {
+                                    viewModel.loadTemplate(tpl)
+                                    lastAutoFittedKey = ""
+                                    showTemplatePickerDialog = false
+                                    showActionToast("Loaded ${tpl.name}")
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth().testTag("designer_tpl_${tpl.id}")
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(tpl.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${tpl.folder} • ${tpl.components.size} parts • ${tpl.wires.size} wires", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilledTonalButton(
-                            onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); viewModel.exportBomCsv() },
-                            enabled = bomItems.isNotEmpty(),
-                            modifier = Modifier.weight(1f).testTag("bom_export_csv_btn")
-                        ) {
-                            Text("Share CSV", maxLines = 1)
-                        }
-                        Button(
-                            onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); viewModel.exportBomPdf() },
-                            enabled = bomItems.isNotEmpty(),
-                            modifier = Modifier.weight(1f).testTag("bom_export_pdf_btn")
-                        ) {
-                            Text("Share PDF", maxLines = 1)
-                        }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { showTemplatePickerDialog = false }) { Text("Close") }
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showBomDialog = false }) { Text("Close") } },
-            modifier = Modifier.testTag("bom_dialog")
-        )
+            }
+        }
     }
 
     if (showSpiceImportDialog) {
@@ -1179,6 +1221,34 @@ fun DesignerScreen(
             },
             confirmButton = { Button(onClick = { viewModel.addSubSheet(sheetName); showSheetDialog = false }) { Text("Create") } },
             dismissButton = { TextButton(onClick = { showSheetDialog = false }) { Text("Close") } }
+        )
+    }
+
+    if (showNetlistDialog) {
+        DesignerNetlistDialog(
+            uiState = uiState,
+            onDismiss = { showNetlistDialog = false },
+            onSelectComponent = { viewModel.selectComponent(it, false) },
+            onAutoRouteWires = { triggerAutoRoute() },
+            onAutoRenumber = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.autoRenumberComponents()
+                showActionToast("Auto-numbered RefDes", "Undo") { triggerUndoWithToast() }
+            },
+            onAutoFixAllDrc = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                val n = viewModel.autoFixAllDrc()
+                if (n > 0) showActionToast("Auto-fixed $n DRC issue(s)", "Undo") { triggerUndoWithToast() }
+                else showActionToast("No auto-fixable DRC issues")
+            },
+            onShareSpice = {
+                showNetlistDialog = false
+                viewModel.exportSpiceNetlist()
+            },
+            onCopiedSpice = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                showActionToast("Copied SPICE .cir netlist")
+            }
         )
     }
 }

@@ -44,6 +44,8 @@ import com.example.simulation.SimulationConfig
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
+import com.example.data.storage.SingleLineDiagramPdfExporter
+import com.example.data.storage.SldProjectMeta
 import com.example.ui.viewmodel.ExportFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -154,6 +156,7 @@ fun ProjectsScreen(
                         DropdownMenuItem(text = { Text("Share PNG Diagram") }, onClick = { showQuickExportMenu = false; onExportProject(ExportFormat.PNG) })
                         DropdownMenuItem(text = { Text("Save PDF Report") }, onClick = { showQuickExportMenu = false; onSaveProjectExport(ExportFormat.PDF) })
                         DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showQuickExportMenu = false; onExportProject(ExportFormat.PDF) })
+                        DropdownMenuItem(text = { Text("Share CAD Substation SLD (PDF)") }, onClick = { showQuickExportMenu = false; SingleLineDiagramPdfExporter.shareSldPdf(context, SldProjectMeta(projectName = activeProject.name)) })
                     }
                 }
                 IconButton(
@@ -326,6 +329,7 @@ fun ProjectsScreen(
                                             DropdownMenuItem(text = { Text("Save PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onSaveProjectExport(ExportFormat.PDF) })
                                             DropdownMenuItem(text = { Text("Share PDF Report") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PDF) })
                                             DropdownMenuItem(text = { Text("Share .psim.json") }, onClick = { showCardExport = false; onOpenProject(proj); onExportProject(ExportFormat.PROJECT_JSON) })
+                                            DropdownMenuItem(text = { Text("Share CAD Substation SLD") }, onClick = { showCardExport = false; onOpenProject(proj); SingleLineDiagramPdfExporter.shareSldPdf(context, SldProjectMeta(projectName = proj.name)) })
                                         }
                                     }
                                     IconButton(
@@ -525,6 +529,8 @@ fun SettingsScreen(
     onRenameLabPreset: (id: String, newLabel: String) -> Unit = { _, _ -> },
     onDeleteLabPreset: (String) -> Unit = {},
     onClearLabPresets: (labKey: String?) -> Unit = {},
+    onImportLabPresets: (List<com.example.data.settings.SavedLabPreset>) -> Int = { 0 },
+    onOpenLabPreset: (labKey: String) -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -720,8 +726,14 @@ fun SettingsScreen(
                 presets = settings.savedLabPresets,
                 onRenamePreset = onRenameLabPreset,
                 onDeletePreset = onDeleteLabPreset,
-                onClearPresets = onClearLabPresets
+                onClearPresets = onClearLabPresets,
+                onImportPresets = onImportLabPresets,
+                onOpenLab = onOpenLabPreset
             )
+        }
+
+        item {
+            CompanyBrandingCard()
         }
 
         item {

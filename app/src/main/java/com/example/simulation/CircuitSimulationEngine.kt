@@ -1663,24 +1663,68 @@ object CircuitSimulationEngine {
             if (c.typeId == "polarized_capacitor" && dv < -0.5) {
                 faultFlag = true
                 faultMsg = "Reverse polarity (${String.format("%.2f", dv)}V) on electrolytic ${c.refDes}"
-                runtimeIssues.add(DrcIssue("rev_${c.instanceId}", DrcSeverity.ERROR, "Reverse Polarity on ${c.refDes}", faultMsg, "Flip ${c.refDes} so + faces higher potential.", c.instanceId))
+                runtimeIssues.add(
+                    DrcIssue(
+                        id = "rev_${c.instanceId}",
+                        severity = DrcSeverity.ERROR,
+                        title = "Reverse Polarity on ${c.refDes}",
+                        description = faultMsg,
+                        resolution = "Flip ${c.refDes} so + faces higher potential.",
+                        componentId = c.instanceId,
+                        fixActionId = "flip_polarity:${c.instanceId}",
+                        fixLabel = "Flip 180°"
+                    )
+                )
             }
             if (c.typeId == "resistor" && power > c.getParam("powerRating", 0.5)) {
                 faultFlag = true
                 faultMsg = "Overpower: ${String.format("%.2f", power)}W > ${c.getParam("powerRating", 0.5)}W"
-                runtimeIssues.add(DrcIssue("pwr_${c.instanceId}", DrcSeverity.WARNING, "${c.refDes} Overloaded", faultMsg, "Increase resistance or power rating.", c.instanceId))
+                runtimeIssues.add(
+                    DrcIssue(
+                        id = "pwr_${c.instanceId}",
+                        severity = DrcSeverity.WARNING,
+                        title = "${c.refDes} Overloaded",
+                        description = faultMsg,
+                        resolution = "Increase resistance or power rating.",
+                        componentId = c.instanceId,
+                        fixActionId = "upgrade_res_power:${c.instanceId}",
+                        fixLabel = "Upgrade W"
+                    )
+                )
             }
             if (c.typeId == "led" && current > c.getParam("maxCurrent", 0.03)) {
                 faultFlag = true
                 faultMsg = "LED Overcurrent: ${DomainSimulators.formatEng(current, "A")}"
-                runtimeIssues.add(DrcIssue("led_${c.instanceId}", DrcSeverity.WARNING, "${c.refDes} Overcurrent", faultMsg, "Add a current-limiting series resistor.", c.instanceId))
+                runtimeIssues.add(
+                    DrcIssue(
+                        id = "led_${c.instanceId}",
+                        severity = DrcSeverity.WARNING,
+                        title = "${c.refDes} Overcurrent",
+                        description = faultMsg,
+                        resolution = "Add a current-limiting series resistor.",
+                        componentId = c.instanceId,
+                        fixActionId = "limit_led:${c.instanceId}",
+                        fixLabel = "Add Series R"
+                    )
+                )
             }
             if (c.typeId in setOf("bbt_trunking", "bbt_tapoff", "bbt_end_feed", "bbt_tee")) {
                 val ratedA = c.getParam("ratedCurrent", if (c.typeId == "bbt_tapoff") 160.0 else 1600.0)
                 if (abs(current) > ratedA) {
                     faultFlag = true
                     faultMsg = "BBT Overload: ${DomainSimulators.formatEng(abs(current), "A")} > ${ratedA.toInt()}A"
-                    runtimeIssues.add(DrcIssue("bbt_${c.instanceId}", DrcSeverity.WARNING, "${c.refDes} Ampacity Exceeded", faultMsg, "Upgrade BBT busbar rating or split load across an additional tap-off box.", c.instanceId))
+                    runtimeIssues.add(
+                        DrcIssue(
+                            id = "bbt_${c.instanceId}",
+                            severity = DrcSeverity.WARNING,
+                            title = "${c.refDes} Ampacity Exceeded",
+                            description = faultMsg,
+                            resolution = "Upgrade BBT busbar rating or split load across an additional tap-off box.",
+                            componentId = c.instanceId,
+                            fixActionId = "upgrade_bbt:${c.instanceId}",
+                            fixLabel = "Upgrade A"
+                        )
+                    )
                 }
             }
 

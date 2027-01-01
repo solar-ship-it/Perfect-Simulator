@@ -3,10 +3,12 @@ package com.example.data.storage
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import com.example.domain.model.AppCurrency
 import com.example.domain.model.CircuitProject
 import com.example.domain.registry.ComponentLibraryRegistry
 import com.example.simulation.DomainSimulators
 import java.io.File
+import java.util.Locale
 
 data class BomItem(
     val refDesList: String,
@@ -15,7 +17,9 @@ data class BomItem(
     val valueLabel: String,
     val typeId: String,
     val categoryName: String,
-    val datasheetSummary: String
+    val datasheetSummary: String,
+    val unitCostUsd: Double = 0.0,
+    val componentIds: List<String> = emptyList()
 )
 
 /**
@@ -60,9 +64,100 @@ object BomExporter {
                 valueLabel = valStr,
                 typeId = typeId,
                 categoryName = spec?.category?.displayName ?: "General",
-                datasheetSummary = spec?.datasheetSummary.orEmpty()
+                datasheetSummary = spec?.datasheetSummary.orEmpty(),
+                unitCostUsd = defaultUnitCostUsd(typeId),
+                componentIds = list.sortedBy { it.refDes }.map { it.instanceId }
             )
         }.sortedWith(compareBy<BomItem> { it.categoryName }.thenBy { it.name }.thenBy { it.valueLabel })
+    }
+
+    fun currencyFromUsdRate(currency: AppCurrency): Double = when (currency) {
+        AppCurrency.BDT -> 120.0
+        AppCurrency.INR -> 85.0
+        AppCurrency.PKR -> 278.0
+        AppCurrency.USD -> 1.0
+        AppCurrency.EUR -> 0.92
+    }
+
+    fun defaultUnitCostUsd(typeId: String): Double = when {
+        typeId in setOf("resistor", "var_resistor", "potentiometer", "thermistor", "ldr", "mov") -> 0.25
+        typeId in setOf("capacitor", "var_capacitor", "polarized_capacitor") -> 0.65
+        typeId in setOf("inductor", "var_inductor") -> 1.40
+        typeId in setOf("pn_diode", "zener_diode", "schottky_diode", "led", "photodiode") -> 0.35
+        typeId in setOf("bjt_npn", "bjt_pnp", "mosfet_n", "mosfet_p", "jfet", "ujt", "optocoupler") -> 1.80
+        typeId in setOf("opamp", "comparator", "timer_555", "voltage_regulator", "linear_regulator", "adjustable_regulator", "current_regulator") -> 2.40
+        typeId in setOf("fuse", "switch_spst", "switch_spdt", "push_button") -> 3.50
+        typeId in setOf("relay", "timer_relay", "thermal_overload_relay") -> 18.0
+        typeId in setOf("mcb", "rcbo", "rccb", "elcb") -> 14.0
+        typeId in setOf("contactor", "isolator", "fuse_switch", "spd") -> 32.0
+        typeId in setOf("mccb", "motor_starter_dol", "star_delta_starter") -> 145.0
+        typeId in setOf("acb", "ats_changeover", "switchgear") -> 1150.0
+        typeId in setOf("vcb") -> 3200.0
+        typeId in setOf("overcurrent_relay", "earth_fault_relay", "diff_relay", "uv_ov_relay", "motor_prot_relay") -> 280.0
+        typeId in setOf("busbar", "bbt_trunking", "bbt_end_feed", "bbt_tee", "dist_board") -> 160.0
+        typeId in setOf("bbt_tapoff") -> 95.0
+        typeId in setOf("ct_sensor", "pt_sensor", "energy_meter", "bidirectional_meter") -> 45.0
+        typeId in setOf("xfmr_1ph", "transformer", "autotransformer") -> 65.0
+        typeId in setOf("xfmr_3ph") -> 4800.0
+        typeId in setOf("motor_1ph_ind", "motor_dc", "motor_universal") -> 190.0
+        typeId in setOf("motor_3ph_ind", "motor_sync", "vfd_drive", "soft_starter") -> 620.0
+        typeId in setOf("diesel_generator", "gen_sync") -> 8500.0
+        typeId in setOf("solar_module", "pv_array") -> 160.0
+        typeId in setOf("battery", "lead_acid_battery", "li_ion_battery") -> 180.0
+        typeId in setOf("battery_bank", "bess", "bess_cabinet") -> 4200.0
+        typeId in setOf("bess_container") -> 48000.0
+        typeId in setOf("string_inverter", "ongrid_inverter", "offgrid_inverter", "hybrid_inverter") -> 950.0
+        typeId in setOf("solar_ongrid_3ph", "solar_offgrid_3ph", "solar_hybrid_3ph", "bess_pcs") -> 3400.0
+        typeId in setOf("dc_combiner_box") -> 240.0
+        typeId in setOf("earthing_sys", "lightning_arrester") -> 85.0
+        typeId in setOf("dmm", "voltmeter_analog", "voltmeter_digital", "ammeter_dc", "ammeter_ac", "wattmeter", "pf_meter", "freq_meter", "oscilloscope_2ch", "oscilloscope_4ch") -> 35.0
+        else -> 12.0
+    }
+
+    fun formatCsvWithCost(
+        items: List<BomItem>,
+        unitCostOverrides: Map<String, Double>,
+        currency: AppCurrency
+    ): String = buildString {
+        val rate = currencyFromUsdRate(currency)
+        appendLine("Qty,Designators,Part Name,Value / Rating,Category,Unit Cost (${currency.code}),Subtotal (${currency.code}),Notes")
+        var grandTotal = 0.0
+        items.forEach { item ->
+            val key = "${item.typeId}_${item.valueLabel}"
+            val unitCost = unitCostOverrides[key] ?: (item.unitCostUsd * rate)
+            val subtotal = unitCost * item.quantity
+            grandTotal += subtotal
+            append(item.quantity).append(',')
+            append(csvEscape(item.refDesList)).append(',')
+            append(csvEscape(item.name)).append(',')
+            append(csvEscape(item.valueLabel)).append(',')
+            append(csvEscape(item.categoryName)).append(',')
+            append(String.format(Locale.US, "%.2f", unitCost)).append(',')
+            append(String.format(Locale.US, "%.2f", subtotal)).append(',')
+            appendLine(csvEscape(item.datasheetSummary))
+        }
+        appendLine(",,,,,TOTAL (${currency.code}),${String.format(Locale.US, "%.2f", grandTotal)},")
+    }
+
+    fun formatMarkdownBom(
+        projectName: String,
+        items: List<BomItem>,
+        unitCostOverrides: Map<String, Double>,
+        currency: AppCurrency
+    ): String = buildString {
+        val rate = currencyFromUsdRate(currency)
+        appendLine("# Bill of Materials — $projectName")
+        appendLine("| Qty | Designators | Part | Value | Unit (${currency.code}) | Subtotal (${currency.code}) |")
+        appendLine("|---:|---|---|---|---:|---:|")
+        var total = 0.0
+        items.forEach { item ->
+            val key = "${item.typeId}_${item.valueLabel}"
+            val unitCost = unitCostOverrides[key] ?: (item.unitCostUsd * rate)
+            val sub = unitCost * item.quantity
+            total += sub
+            appendLine("| ${item.quantity} | ${item.refDesList} | ${item.name} | ${item.valueLabel} | ${currency.formatCompact(unitCost)} | ${currency.formatCompact(sub)} |")
+        }
+        appendLine("**Total Parts:** ${items.sumOf { it.quantity }} • **Estimated Total:** ${currency.formatAmount(total, if (currency == AppCurrency.USD || currency == AppCurrency.EUR) 2 else 0)}")
     }
 
     private fun primaryValueLabel(

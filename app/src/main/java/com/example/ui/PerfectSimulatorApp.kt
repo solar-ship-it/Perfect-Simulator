@@ -367,6 +367,11 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                 onRenameLabPreset = { id, label -> viewModel.renameLabPreset(id, label) },
                                 onDeleteLabPreset = { viewModel.deleteLabPreset(it) },
                                 onClearLabPresets = { viewModel.clearLabPresets(it) },
+                                onImportLabPresets = { list -> viewModel.importLabPresets(list) },
+                                onOpenLabPreset = { labKey ->
+                                    pendingCalcToolId = labKey
+                                    navigateTo("calculators")
+                                },
                                 onBack = {
                                     if (!navController.popBackStack()) navigateTo("home")
                                 }

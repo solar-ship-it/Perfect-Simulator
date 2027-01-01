@@ -175,6 +175,46 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(drcIssues = net.drcIssues) }
     }
 
+    fun applyDrcAutoFix(issue: DrcIssue): String? {
+        val st = _uiState.value
+        val outcome = DrcAutoFixEngine.applyFix(
+            project = st.activeProject,
+            issue = issue,
+            sheetId = st.activeSheetId,
+            simResult = st.simulationResult
+        )
+        if (!outcome.applied) {
+            _uiState.update { it.copy(statusBanner = outcome.summary) }
+            return null
+        }
+        mutateProject(recordUndo = true) { outcome.project }
+        _uiState.update { it.copy(statusBanner = outcome.summary) }
+        if (st.simulationResult != null) {
+            runSimulation()
+        }
+        return outcome.summary
+    }
+
+    fun autoFixAllDrc(): Int {
+        val st = _uiState.value
+        val (updated, fixedCount) = DrcAutoFixEngine.applyAllSafeFixes(
+            project = st.activeProject,
+            issues = st.drcIssues,
+            sheetId = st.activeSheetId,
+            simResult = st.simulationResult
+        )
+        if (fixedCount > 0) {
+            mutateProject(recordUndo = true) { updated }
+            _uiState.update { it.copy(statusBanner = "Auto-fixed $fixedCount DRC issue(s)") }
+            if (st.simulationResult != null) {
+                runSimulation()
+            }
+        } else {
+            _uiState.update { it.copy(statusBanner = "No auto-fixable DRC issues") }
+        }
+        return fixedCount
+    }
+
     fun undo() {
         if (undoStack.isEmpty()) return
         val prev = undoStack.removeLast()
@@ -1137,6 +1177,12 @@ class SimulatorViewModel(application: Application) : AndroidViewModel(applicatio
     fun toggleFavoriteIc(icId: String) { viewModelScope.launch { settingsStore.toggleFavoriteIc(icId) } }
     fun saveLabPreset(labKey: String, label: String, summary: String, data: String) {
         viewModelScope.launch { settingsStore.saveLabPreset(labKey, label, summary, data) }
+    }
+    fun importLabPresets(imported: List<com.example.data.settings.SavedLabPreset>): Int {
+        val currentSigs = settings.value.savedLabPresets.map { "${it.labKey}|${it.label}|${it.data}" }.toSet()
+        val expectedNew = imported.count { "${it.labKey}|${it.label}|${it.data}" !in currentSigs }
+        viewModelScope.launch { settingsStore.importLabPresets(imported) }
+        return expectedNew
     }
     fun deleteLabPreset(id: String) { viewModelScope.launch { settingsStore.deleteLabPreset(id) } }
     fun renameLabPreset(id: String, newLabel: String) {

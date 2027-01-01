@@ -319,7 +319,9 @@ object ThermalSimulationEngine {
                         title = "${c.refDes} Thermal Limit Exceeded",
                         description = "Projected steady-state ${tSteady.roundToInt()}°C > ${m.maxTempC.roundToInt()}°C max (P=${DomainSimulators.formatEng(pAvg, "W")}, θJA=${m.rThetaJa.roundToInt()}°C/W).",
                         resolution = "Add heatsink / reduce θJA, increase power rating, or lower dissipation on ${c.refDes}.",
-                        componentId = id
+                        componentId = id,
+                        fixActionId = "improve_heatsink:$id",
+                        fixLabel = "Lower θJA"
                     )
                 )
             }

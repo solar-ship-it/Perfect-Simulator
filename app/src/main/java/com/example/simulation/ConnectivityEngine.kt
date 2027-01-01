@@ -12,7 +12,9 @@ data class DrcIssue(
     val title: String,
     val description: String,
     val resolution: String,
-    val componentId: String? = null
+    val componentId: String? = null,
+    val fixActionId: String? = null,
+    val fixLabel: String? = null
 )
 
 data class CompiledNetlist(
@@ -249,7 +251,9 @@ object ConnectivityEngine {
                     severity = DrcSeverity.WARNING,
                     title = "Missing Ground (0V Reference)",
                     description = "No explicit Ground component is connected. Solver auto-referenced the negative source terminal.",
-                    resolution = "Place a Ground (GND) component from Category A and wire it to your return node."
+                    resolution = "Place a Ground (GND) component from Category A and wire it to your return node.",
+                    fixActionId = "add_ground",
+                    fixLabel = "Add GND"
                 )
             )
         }
@@ -288,7 +292,9 @@ object ConnectivityEngine {
                         title = "Unconnected Terminal on ${comp.refDes}",
                         description = "${comp.refDes} (${spec.name}) has floating pin(s): ${floatingPins.joinToString { it.name }}.",
                         resolution = "Wire ${floatingPins.joinToString { it.name }} to complete the circuit path.",
-                        componentId = comp.instanceId
+                        componentId = comp.instanceId,
+                        fixActionId = "connect_open:${comp.instanceId}",
+                        fixLabel = "Auto-Wire"
                     )
                 )
             }
@@ -306,7 +312,9 @@ object ConnectivityEngine {
                             title = if (isSource) "Short Circuit Across ${comp.refDes}" else "${comp.refDes} Terminals Shorted",
                             description = "Both terminals of ${comp.refDes} (${spec.name}) are connected to Node $n1.",
                             resolution = if (isSource) "Insert a load resistor or open the shorted wire across ${comp.refDes}." else "Separate the wires connected to ${comp.refDes}.",
-                            componentId = comp.instanceId
+                            componentId = comp.instanceId,
+                            fixActionId = "unshort:${comp.instanceId}",
+                            fixLabel = "Break Short"
                         )
                     )
                 }
@@ -321,7 +329,9 @@ object ConnectivityEngine {
                         title = "Invalid Resistance on ${comp.refDes}",
                         description = "Resistance must be strictly greater than 0 Ω.",
                         resolution = "Set resistance > 0 Ω in the Properties panel.",
-                        componentId = comp.instanceId
+                        componentId = comp.instanceId,
+                        fixActionId = "fix_resistance:${comp.instanceId}",
+                        fixLabel = "Set 100 Ω"
                     )
                 )
             }
@@ -344,7 +354,9 @@ object ConnectivityEngine {
                         title = "Parallel Voltage Sources (${sourceNodes[key]} & ${src.refDes})",
                         description = "Two low-impedance voltage sources share the exact same node pair ($p, $n).",
                         resolution = "Add series internal resistance or isolate sources with diodes/resistors.",
-                        componentId = src.instanceId
+                        componentId = src.instanceId,
+                        fixActionId = "disable_par_src:${src.instanceId}",
+                        fixLabel = "Turn Off"
                     )
                 )
             } else {

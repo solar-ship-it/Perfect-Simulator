@@ -269,6 +269,50 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun importLabPresets(imported: List<SavedLabPreset>): Int {
+        if (imported.isEmpty()) return 0
+        fun clean(s: String) = s.trim().replace("\n", " ").replace("\t", " ")
+        var addedCount = 0
+        context.dataStore.edit { prefs ->
+            val currentLines = prefs[Keys.SAVED_LAB_PRESETS]
+                ?.split('\n')
+                ?.filter { it.split('\t').size >= 5 }
+                ?.toMutableList()
+                ?: mutableListOf()
+
+            val existingSignatures = currentLines.mapNotNull { line ->
+                val cols = line.split('\t')
+                if (cols.size >= 5) "${cols[1]}|${cols[2]}|${cols[4]}" else null
+            }.toMutableSet()
+            val existingIds = currentLines.map { it.substringBefore('\t') }.toMutableSet()
+
+            val newLines = mutableListOf<String>()
+            imported.forEachIndexed { idx, p ->
+                val labKey = clean(p.labKey)
+                val label = clean(p.label)
+                val summary = clean(p.summary)
+                val data = clean(p.data)
+                if (labKey.isNotEmpty() && label.isNotEmpty() && data.isNotEmpty()) {
+                    val sig = "$labKey|$label|$data"
+                    if (existingSignatures.add(sig)) {
+                        var candidateId = clean(p.id).ifEmpty { "${labKey}_${System.currentTimeMillis()}_$idx" }
+                        if (!existingIds.add(candidateId)) {
+                            candidateId = "${labKey}_${System.currentTimeMillis()}_imp_$idx"
+                            existingIds.add(candidateId)
+                        }
+                        newLines.add(listOf(candidateId, labKey, label, summary, data).joinToString("\t"))
+                        addedCount++
+                    }
+                }
+            }
+            if (newLines.isNotEmpty()) {
+                val combined = (newLines + currentLines).take(100)
+                prefs[Keys.SAVED_LAB_PRESETS] = combined.joinToString("\n")
+            }
+        }
+        return addedCount
+    }
+
     suspend fun deleteLabPreset(id: String) {
         context.dataStore.edit { prefs ->
             val current = prefs[Keys.SAVED_LAB_PRESETS]
@@ -279,3 +323,60 @@ class SettingsStore(private val context: Context) {
         }
     }
 }
+
+object PresetBackupCodec {
+    fun exportToJson(presets: List<SavedLabPreset>): String {
+        val array = org.json.JSONArray()
+        presets.forEach { preset ->
+            val obj = org.json.JSONObject()
+            obj.put("id", preset.id)
+            obj.put("labKey", preset.labKey)
+            obj.put("label", preset.label)
+            obj.put("summary", preset.summary)
+            obj.put("data", preset.data)
+            array.put(obj)
+        }
+        val root = org.json.JSONObject()
+        root.put("version", 1)
+        root.put("app", "PerfectSimulator")
+        root.put("presets", array)
+        return root.toString(2)
+    }
+
+    fun parseFromJson(rawJson: String): Result<List<SavedLabPreset>> = runCatching {
+        val trimmed = rawJson.trim()
+        require(trimmed.isNotEmpty()) { "JSON text is empty." }
+        val array = when {
+            trimmed.startsWith("[") -> org.json.JSONArray(trimmed)
+            trimmed.startsWith("{") -> {
+                val root = org.json.JSONObject(trimmed)
+                require(root.has("presets")) { "Missing 'presets' array in JSON." }
+                root.getJSONArray("presets")
+            }
+            else -> throw IllegalArgumentException("Invalid JSON format.")
+        }
+        val parsed = mutableListOf<SavedLabPreset>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val labKey = obj.optString("labKey", "").trim().replace("\n", " ").replace("\t", " ")
+            val label = obj.optString("label", "").trim().replace("\n", " ").replace("\t", " ")
+            val summary = obj.optString("summary", "").trim().replace("\n", " ").replace("\t", " ")
+            val data = obj.optString("data", "").trim().replace("\n", " ").replace("\t", " ")
+            val id = obj.optString("id", "").trim().replace("\n", " ").replace("\t", " ")
+            if (labKey.isNotEmpty() && label.isNotEmpty() && data.isNotEmpty()) {
+                parsed.add(
+                    SavedLabPreset(
+                        id = id.ifEmpty { "${labKey}_imp_$i" },
+                        labKey = labKey,
+                        label = label,
+                        summary = summary.ifEmpty { label },
+                        data = data
+                    )
+                )
+            }
+        }
+        require(parsed.isNotEmpty()) { "No valid lab presets found in JSON." }
+        parsed
+    }
+}
+
