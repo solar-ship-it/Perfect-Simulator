@@ -57,6 +57,16 @@ fun SolarDatasheetLabPane(
     var inverterBrand by rememberSaveable { mutableStateOf("All") }
     var inverterKindFilter by rememberSaveable { mutableStateOf("All") }
     var phaseFilter by rememberSaveable { mutableStateOf("All") }
+    var panelWattRange by rememberSaveable { mutableStateOf("All W") }
+    var inverterKwRange by rememberSaveable { mutableStateOf("All kW") }
+    var panelSortName by rememberSaveable { mutableStateOf(PanelSortColumn.DEFAULT.name) }
+    var panelSortAsc by rememberSaveable { mutableStateOf(true) }
+    var invSortName by rememberSaveable { mutableStateOf(InverterSortColumn.DEFAULT.name) }
+    var invSortAsc by rememberSaveable { mutableStateOf(true) }
+    var tableView by rememberSaveable { mutableStateOf(true) }
+
+    val panelSortColumn = PanelSortColumn.entries.firstOrNull { it.name == panelSortName } ?: PanelSortColumn.DEFAULT
+    val invSortColumn = InverterSortColumn.entries.firstOrNull { it.name == invSortName } ?: InverterSortColumn.DEFAULT
 
     var selectedPanelId by rememberSaveable { mutableStateOf(SolarEquipmentCatalog.panels.first().id) }
     var selectedInverterId by rememberSaveable { mutableStateOf(SolarEquipmentCatalog.inverters.first().id) }
@@ -71,27 +81,69 @@ fun SolarDatasheetLabPane(
 
     val activeTab = SolarDirectoryTab.entries.firstOrNull { it.name == tabName } ?: SolarDirectoryTab.PANELS
 
-    val filteredPanels = remember(search, panelBrand, sredaOnly) {
+    val filteredPanels = remember(search, panelBrand, sredaOnly, panelWattRange, panelSortColumn, panelSortAsc) {
         val q = search.trim()
-        SolarEquipmentCatalog.panels.filter { p ->
+        val base = SolarEquipmentCatalog.panels.filter { p ->
+            val wattMatch = when (panelWattRange) {
+                "< 560W" -> p.pmaxW < 560.0
+                "560–615W" -> p.pmaxW in 560.0..615.0
+                "620–650W" -> p.pmaxW in 620.0..650.0
+                "650W+" -> p.pmaxW > 650.0
+                else -> true
+            }
             (panelBrand == "All" || p.brand == panelBrand) &&
+                wattMatch &&
                 (!sredaOnly || p.sredaStatus == SredaStatus.LISTED_BRAND) &&
                 (q.isEmpty() || p.brand.contains(q, true) || p.model.contains(q, true) ||
                     p.series.contains(q, true) || p.cellTech.contains(q, true) || "${p.pmaxW.toInt()}w".contains(q, true))
         }
+        val sorted = when (panelSortColumn) {
+            PanelSortColumn.DEFAULT -> base
+            PanelSortColumn.BRAND -> base.sortedBy { it.brand.lowercase() }
+            PanelSortColumn.MODEL -> base.sortedBy { it.model.lowercase() }
+            PanelSortColumn.PMAX -> base.sortedBy { it.pmaxW }
+            PanelSortColumn.VOC -> base.sortedBy { it.vocV }
+            PanelSortColumn.VMP -> base.sortedBy { it.vmpV }
+            PanelSortColumn.ISC -> base.sortedBy { it.iscA }
+            PanelSortColumn.IMP -> base.sortedBy { it.impA }
+            PanelSortColumn.EFF -> base.sortedBy { it.efficiencyPct }
+            PanelSortColumn.WEIGHT -> base.sortedBy { it.weightKg }
+        }
+        if (panelSortColumn != PanelSortColumn.DEFAULT && !panelSortAsc) sorted.reversed() else sorted
     }
 
-    val filteredInverters = remember(search, inverterBrand, inverterKindFilter, phaseFilter, sredaOnly) {
+    val filteredInverters = remember(search, inverterBrand, inverterKindFilter, phaseFilter, sredaOnly, inverterKwRange, invSortColumn, invSortAsc) {
         val q = search.trim()
-        SolarEquipmentCatalog.inverters.filter { inv ->
+        val base = SolarEquipmentCatalog.inverters.filter { inv ->
+            val kwMatch = when (inverterKwRange) {
+                "≤ 6kW" -> inv.ratedAcKw <= 6.0
+                "8–25kW" -> inv.ratedAcKw in 8.0..25.0
+                "30–60kW" -> inv.ratedAcKw in 30.0..60.0
+                "100kW+" -> inv.ratedAcKw >= 100.0
+                else -> true
+            }
             (inverterBrand == "All" || inv.brand == inverterBrand) &&
                 (inverterKindFilter == "All" || inv.kind.label == inverterKindFilter) &&
                 (phaseFilter == "All" || inv.phaseLabel == phaseFilter) &&
+                kwMatch &&
                 (!sredaOnly || inv.sredaStatus == SredaStatus.LISTED_BRAND) &&
                 (q.isEmpty() || inv.brand.contains(q, true) || inv.model.contains(q, true) ||
                     inv.series.contains(q, true) || inv.kind.label.contains(q, true) ||
                     inv.ipRating.contains(q, true) || "${inv.ratedAcKw.toInt()}k".contains(q, true))
         }
+        val sorted = when (invSortColumn) {
+            InverterSortColumn.DEFAULT -> base
+            InverterSortColumn.BRAND -> base.sortedBy { it.brand.lowercase() }
+            InverterSortColumn.MODEL -> base.sortedBy { it.model.lowercase() }
+            InverterSortColumn.AC_KW -> base.sortedBy { it.ratedAcKw }
+            InverterSortColumn.MAX_PV -> base.sortedBy { it.maxPvKw }
+            InverterSortColumn.MAX_DC -> base.sortedBy { it.maxDcInputV }
+            InverterSortColumn.STARTUP -> base.sortedBy { it.startupV }
+            InverterSortColumn.MPPTS -> base.sortedBy { it.mpptCount }
+            InverterSortColumn.IMAX -> base.sortedBy { it.maxInputCurrentPerMpptA }
+            InverterSortColumn.EFF -> base.sortedBy { it.maxEfficiencyPct }
+        }
+        if (invSortColumn != InverterSortColumn.DEFAULT && !invSortAsc) sorted.reversed() else sorted
     }
 
     val matchPanel = SolarEquipmentCatalog.panels.firstOrNull { it.id == selectedPanelId } ?: SolarEquipmentCatalog.panels.first()
@@ -162,6 +214,14 @@ fun SolarDatasheetLabPane(
                 label = { Text("SREDA Only", maxLines = 1, softWrap = false) },
                 modifier = Modifier.testTag("sd_sreda_only_chip")
             )
+            if (activeTab != SolarDirectoryTab.SREDA_MATCH) {
+                FilterChip(
+                    selected = tableView,
+                    onClick = { tableView = !tableView },
+                    label = { Text(if (tableView) "Table View" else "Card View", maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("sd_toggle_table_view")
+                )
+            }
         }
 
         if (activeTab != SolarDirectoryTab.SREDA_MATCH) {
@@ -204,13 +264,47 @@ fun SolarDatasheetLabPane(
                             )
                         }
                     }
+                    // Wattage range filter chips
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("All W", "< 560W", "560–615W", "620–650W", "650W+").forEach { range ->
+                            val tagSuffix = range.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                            FilterChip(
+                                selected = panelWattRange == range,
+                                onClick = { panelWattRange = range },
+                                label = { Text(range, maxLines = 1) },
+                                modifier = Modifier.testTag("sd_panel_watt_$tagSuffix")
+                            )
+                        }
+                    }
+                    val sortHint = if (panelSortColumn != PanelSortColumn.DEFAULT) {
+                        " · Sorted by ${panelSortColumn.label} (${if (panelSortAsc) "asc" else "desc"})"
+                    } else ""
                     Text(
-                        "${filteredPanels.size} solar modules • Tap card for full datasheet or load in MPPT Lab",
+                        "${filteredPanels.size} solar modules$sortHint",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant
                     )
                     if (filteredPanels.isEmpty()) {
                         SdEmptyState("No solar panels match your filter.")
+                    } else if (tableView) {
+                        PanelDatasheetTable(
+                            panels = filteredPanels,
+                            onOpenDetail = { detailPanel = it },
+                            onSelectForMatch = { panel ->
+                                selectedPanelId = panel.id
+                                tabName = SolarDirectoryTab.SREDA_MATCH.name
+                            },
+                            sortColumn = panelSortColumn,
+                            sortAscending = panelSortAsc,
+                            onSortColumn = { col ->
+                                if (panelSortColumn == col) {
+                                    panelSortAsc = !panelSortAsc
+                                } else {
+                                    panelSortName = col.name
+                                    panelSortAsc = true
+                                }
+                            }
+                        )
                     } else {
                         filteredPanels.forEach { panel ->
                             PanelDatasheetCard(
@@ -252,13 +346,47 @@ fun SolarDatasheetLabPane(
                             )
                         }
                     }
+                    // kW range filter chips
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("All kW", "≤ 6kW", "8–25kW", "30–60kW", "100kW+").forEach { range ->
+                            val tagSuffix = range.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                            FilterChip(
+                                selected = inverterKwRange == range,
+                                onClick = { inverterKwRange = range },
+                                label = { Text(range, maxLines = 1) },
+                                modifier = Modifier.testTag("sd_inv_kw_$tagSuffix")
+                            )
+                        }
+                    }
+                    val invSortHint = if (invSortColumn != InverterSortColumn.DEFAULT) {
+                        " · Sorted by ${invSortColumn.label} (${if (invSortAsc) "asc" else "desc"})"
+                    } else ""
                     Text(
-                        "${filteredInverters.size} inverters across ${SolarEquipmentCatalog.inverterBrands.size} BD brands",
+                        "${filteredInverters.size} inverters across ${SolarEquipmentCatalog.inverterBrands.size} BD brands$invSortHint",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant
                     )
                     if (filteredInverters.isEmpty()) {
                         SdEmptyState("No inverters match your filter.")
+                    } else if (tableView) {
+                        InverterDatasheetTable(
+                            inverters = filteredInverters,
+                            onOpenDetail = { detailInverter = it },
+                            onSelectForMatch = { inv ->
+                                selectedInverterId = inv.id
+                                tabName = SolarDirectoryTab.SREDA_MATCH.name
+                            },
+                            sortColumn = invSortColumn,
+                            sortAscending = invSortAsc,
+                            onSortColumn = { col ->
+                                if (invSortColumn == col) {
+                                    invSortAsc = !invSortAsc
+                                } else {
+                                    invSortName = col.name
+                                    invSortAsc = true
+                                }
+                            }
+                        )
                     } else {
                         filteredInverters.forEach { inv ->
                             InverterDatasheetCard(
@@ -374,54 +502,13 @@ fun SolarDatasheetLabPane(
                         }
                     }
 
-                    // SREDA Compliance Matrix
+                    // SREDA Compliance Matrix & Full Official Registry Sync
                     Text("Bangladesh SREDA Enlistment Overview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(SolarEquipmentCatalog.SREDA_PORTAL_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "Modules" to SredaApprovedModels.URL_APPROVED_MODULES,
-                            "1Φ Inverters" to SredaApprovedModels.URL_APPROVED_1PH_INVERTERS,
-                            "3Φ Inverters" to SredaApprovedModels.URL_APPROVED_3PH_INVERTERS
-                        ).forEach { (label, url) ->
-                            OutlinedButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                        )
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f).testTag("sd_open_sreda_${label.lowercase().replace(Regex("[^a-z0-9]+"), "_")}")
-                            ) {
-                                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
+                    SredaOfficialRegistrySection()
 
-                    SolarEquipmentCatalog.brandComplianceSummary.forEach { row ->
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f)),
-                            modifier = Modifier.fillMaxWidth().testTag("sd_sreda_row_${row.brand.lowercase().replace(' ', '_')}")
-                        ) {
-                            Row(
-                                Modifier.padding(10.dp).fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("${row.brand} · ${row.category} (${row.modelCount})", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(row.note, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                SredaBadge(row.sredaStatus)
-                            }
-                        }
-                    }
+                    Text("Scroll table sideways for all columns", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    BrandComplianceTable(rows = SolarEquipmentCatalog.brandComplianceSummary)
                 }
             }
         }
@@ -435,16 +522,19 @@ fun SolarDatasheetLabPane(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SredaBadge(p.sredaStatus)
                     Text("${p.series} • ${p.cellTech} • ${p.cellCount} cells", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    HorizontalDivider()
-                    SdDetailRow("Pmax (STC)", "${sdFmt(p.pmaxW, 0)} W")
-                    SdDetailRow("Voc / Vmp", "${sdFmt(p.vocV, 2)} V / ${sdFmt(p.vmpV, 2)} V")
-                    SdDetailRow("Isc / Imp", "${sdFmt(p.iscA, 2)} A / ${sdFmt(p.impA, 2)} A")
-                    SdDetailRow("Efficiency", "${sdFmt(p.efficiencyPct, 2)} %")
-                    SdDetailRow("Temp Coeff Voc / Pmp", "${sdFmt(p.tempCoeffVocPctPerC, 2)} / ${sdFmt(p.tempCoeffPmpPctPerC, 2)} %/°C")
-                    SdDetailRow("Dimensions / Weight", "${p.dimensionsMm} mm · ${sdFmt(p.weightKg, 1)} kg")
-                    SdDetailRow("Max System Voltage", "${p.maxSystemV} V DC")
-                    SdDetailRow("Bifacial / Warranty", "${if (p.bifacial) "Yes" else "No"} · ${p.warrantyProductYr}y / ${p.warrantyPerfYr}y")
-                    SdDetailRow("Standards", p.standards)
+                    SpecKeyValueTable(
+                        rows = listOf(
+                            "Pmax (STC)" to "${sdFmt(p.pmaxW, 0)} W",
+                            "Voc / Vmp" to "${sdFmt(p.vocV, 2)} V / ${sdFmt(p.vmpV, 2)} V",
+                            "Isc / Imp" to "${sdFmt(p.iscA, 2)} A / ${sdFmt(p.impA, 2)} A",
+                            "Efficiency" to "${sdFmt(p.efficiencyPct, 2)} %",
+                            "Temp Coeff Voc / Pmp" to "${sdFmt(p.tempCoeffVocPctPerC, 2)} / ${sdFmt(p.tempCoeffPmpPctPerC, 2)} %/°C",
+                            "Dimensions / Weight" to "${p.dimensionsMm} mm · ${sdFmt(p.weightKg, 1)} kg",
+                            "Max System Voltage" to "${p.maxSystemV} V DC",
+                            "Bifacial / Warranty" to "${if (p.bifacial) "Yes" else "No"} · ${p.warrantyProductYr}y / ${p.warrantyPerfYr}y",
+                            "Standards" to p.standards
+                        )
+                    )
                     Text(p.bdOriginNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     Text(p.sredaStatus.detail, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }
@@ -479,16 +569,19 @@ fun SolarDatasheetLabPane(
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SredaBadge(inv.sredaStatus)
                     Text("${inv.series} • ${inv.kind.label} • ${inv.phaseLabel}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    HorizontalDivider()
-                    SdDetailRow("Rated AC / Max PV", "${sdFmt(inv.ratedAcKw, 1)} kW / ${sdFmt(inv.maxPvKw, 1)} kWp")
-                    SdDetailRow("Max DC / Startup", "${sdFmt(inv.maxDcInputV, 0)} V / ${sdFmt(inv.startupV, 0)} V")
-                    SdDetailRow("MPPT Window", "${sdFmt(inv.mpptMinV, 0)}–${sdFmt(inv.mpptMaxV, 0)} V")
-                    SdDetailRow("MPPTs / Strings", "${inv.mpptCount} MPPT (${inv.stringsPerMppt} str each)")
-                    SdDetailRow("Max Input Current", "${sdFmt(inv.maxInputCurrentPerMpptA, 1)} A / MPPT")
-                    SdDetailRow("Max Efficiency", "${sdFmt(inv.maxEfficiencyPct, 1)} %")
-                    SdDetailRow("Battery", inv.batteryVoltageNote)
-                    SdDetailRow("Enclosure / Warranty", "${inv.ipRating} · ${inv.warrantyYr} yr")
-                    SdDetailRow("Standards", inv.standards)
+                    SpecKeyValueTable(
+                        rows = listOf(
+                            "Rated AC / Max PV" to "${sdFmt(inv.ratedAcKw, 1)} kW / ${sdFmt(inv.maxPvKw, 1)} kWp",
+                            "Max DC / Startup" to "${sdFmt(inv.maxDcInputV, 0)} V / ${sdFmt(inv.startupV, 0)} V",
+                            "MPPT Window" to "${sdFmt(inv.mpptMinV, 0)}–${sdFmt(inv.mpptMaxV, 0)} V",
+                            "MPPTs / Strings" to "${inv.mpptCount} MPPT (${inv.stringsPerMppt} str each)",
+                            "Max Input Current" to "${sdFmt(inv.maxInputCurrentPerMpptA, 1)} A / MPPT",
+                            "Max Efficiency" to "${sdFmt(inv.maxEfficiencyPct, 1)} %",
+                            "Battery" to inv.batteryVoltageNote,
+                            "Enclosure / Warranty" to "${inv.ipRating} · ${inv.warrantyYr} yr",
+                            "Standards" to inv.standards
+                        )
+                    )
                     Text(inv.bdAvailabilityNote, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     Text(inv.sredaStatus.detail, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }

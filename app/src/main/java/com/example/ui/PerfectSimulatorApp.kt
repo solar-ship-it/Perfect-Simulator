@@ -144,7 +144,14 @@ fun PerfectSimulatorApp(viewModel: SimulatorViewModel = viewModel()) {
                                             contentDescription = dest.label
                                         )
                                     },
-                                    label = { Text(dest.label, maxLines = 1) },
+                                    label = {
+                                        Text(
+                                            dest.label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
                                     modifier = Modifier.testTag("rail_${dest.route}")
                                 )
                             }

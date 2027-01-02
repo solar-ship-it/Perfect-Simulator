@@ -66,16 +66,48 @@ fun DcCombinerSpdLabPane(
     var rodDiaText by rememberSaveable { mutableStateOf("16") }
     var targetEarthText by rememberSaveable { mutableStateOf("5.0") }
     var statusText by remember { mutableStateOf("") }
+    var handoffBanner by remember { mutableStateOf("") }
+    var prefilledArrayKw by remember { mutableStateOf<String?>(null) }
+    var prefilledPanelWatts by remember { mutableStateOf("585") }
     var showSave by remember { mutableStateOf(false) }
     var saveName by remember { mutableStateOf("") }
 
     LaunchedEffect(initialPrefill) {
         if (initialPrefill.isNotEmpty()) {
-            initialPrefill["voc"]?.let { vocText = it }
-            initialPrefill["isc"]?.let { iscText = it }
-            initialPrefill["ns"]?.let { nsText = it }
-            initialPrefill["np"]?.let { npText = it }
-            initialPrefill["betaVoc"]?.let { betaText = it }
+            val kw = initialPrefill["arrayKw"]?.toDoubleOrNull()
+            val wp = initialPrefill["panelWatts"]?.toDoubleOrNull() ?: 585.0
+            val modCnt = initialPrefill["moduleCount"]?.toIntOrNull() ?: 0
+            if (kw != null) prefilledArrayKw = dcFmt(kw, 1)
+            prefilledPanelWatts = dcFmt(wp, 0)
+
+            val missingStrings = initialPrefill["ns"].isNullOrBlank() || initialPrefill["np"].isNullOrBlank()
+            if (kw != null && missingStrings) {
+                val plan = com.example.domain.reference.SolarEquipmentCatalog.recommendStringAndInverterForArray(
+                    targetKwp = kw,
+                    panelWatts = wp,
+                    moduleCount = modCnt
+                )
+                nsText = plan.nsPerString.toString()
+                npText = plan.totalStrings.toString()
+                vocText = dcFmt(plan.panel.vocV, 1)
+                iscText = dcFmt(plan.panel.iscA, 1)
+                betaText = dcFmt(plan.panel.tempCoeffVocPctPerC, 2)
+            }
+
+            (initialPrefill["voc"] ?: initialPrefill["modVoc"])?.takeIf { it.isNotBlank() }?.let { vocText = it }
+            (initialPrefill["isc"] ?: initialPrefill["modIsc"])?.takeIf { it.isNotBlank() }?.let { iscText = it }
+            initialPrefill["ns"]?.takeIf { it.isNotBlank() }?.let { nsText = it }
+            (initialPrefill["npTotal"] ?: initialPrefill["np"])?.takeIf { it.isNotBlank() }?.let { npText = it }
+            initialPrefill["betaVoc"]?.takeIf { it.isNotBlank() }?.let { betaText = it }
+            initialPrefill["minTemp"]?.takeIf { it.isNotBlank() }?.let { minTempText = it }
+            val src = initialPrefill["source"]?.takeIf { it.isNotBlank() }
+                ?: initialPrefill["jobCode"]?.takeIf { it.isNotBlank() }
+                ?: "RCC / Job Handoff"
+            handoffBanner = buildString {
+                append("Auto-filled from $src: ")
+                kw?.let { append("${dcFmt(it, 1)} kWp · ") }
+                append("${nsText}S × ${npText}P strings")
+            }
         }
     }
 
@@ -129,6 +161,23 @@ fun DcCombinerSpdLabPane(
             .testTag("dc_combiner_spd_lab_pane"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (handoffBanner.isNotBlank()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = cs.primaryContainer.copy(alpha = 0.35f),
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth().testTag("dc_comb_handoff_banner")
+            ) {
+                Text(
+                    handoffBanner,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+        }
+
         // Quick options
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -241,18 +290,56 @@ fun DcCombinerSpdLabPane(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
-                    val estKw = ((nsText.toIntOrNull() ?: 18) * (npText.toIntOrNull() ?: 4) * (vocText.toDoubleOrNull() ?: 51.8) * (iscText.toDoubleOrNull() ?: 14.1) * 0.78) / 1000.0
+                    val estKw = prefilledArrayKw?.toDoubleOrNull()
+                        ?: (((nsText.toIntOrNull() ?: 18) * (npText.toIntOrNull() ?: 4) * (vocText.toDoubleOrNull() ?: 51.8) * (iscText.toDoubleOrNull() ?: 14.1) * 0.78) / 1000.0)
                     onHandoffToLab(
                         "solar_boq_lab",
-                        mapOf("arrayKw" to dcFmt(estKw.coerceAtLeast(1.0), 1))
+                        mapOf(
+                            "arrayKw" to dcFmt(estKw.coerceAtLeast(1.0), 1),
+                            "panelWatts" to prefilledPanelWatts
+                        )
                     )
                 },
-                modifier = Modifier.weight(1.4f).testTag("dc_comb_handoff_boq_btn")
+                modifier = Modifier.weight(1.3f).minimumInteractiveComponentSize().testTag("dc_comb_handoff_boq_btn")
             ) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Send to Solar BOQ", maxLines = 1)
+                Spacer(Modifier.width(5.dp))
+                Text("Proposal BOQ", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            FilledTonalButton(
+                onClick = {
+                    val estKw = prefilledArrayKw?.toDoubleOrNull()
+                        ?: (((nsText.toIntOrNull() ?: 18) * (npText.toIntOrNull() ?: 4) * (vocText.toDoubleOrNull() ?: 51.8) * (iscText.toDoubleOrNull() ?: 14.1) * 0.78) / 1000.0)
+                    onHandoffToLab(
+                        "solar_boq_tender_lab",
+                        mapOf(
+                            "arrayKw" to dcFmt(estKw.coerceAtLeast(1.0), 1),
+                            "panelWatts" to prefilledPanelWatts
+                        )
+                    )
+                },
+                modifier = Modifier.weight(1.1f).minimumInteractiveComponentSize().testTag("dc_comb_handoff_tender_btn")
+            ) {
+                Text("Tender BOQ", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    onHandoffToLab(
+                        "mppt_lab",
+                        mapOf(
+                            "source" to "DC Combiner",
+                            "ns" to nsText,
+                            "np" to npText,
+                            "modVoc" to vocText,
+                            "modIsc" to iscText,
+                            "betaVoc" to betaText
+                        )
+                    )
+                },
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("dc_comb_handoff_mppt_btn")
+            ) { Text("MPPT Strings", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             OutlinedButton(
                 onClick = {
                     val summaryTxt = buildString {

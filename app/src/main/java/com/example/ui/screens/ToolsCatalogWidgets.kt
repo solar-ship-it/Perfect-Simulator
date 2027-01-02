@@ -283,10 +283,10 @@ fun EngineeringGridCard(
             width = if (isFeatured) 1.5.dp else 1.dp,
             color = if (isFeatured) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
         ),
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 132.dp)
+        modifier = modifier.fillMaxWidth().heightIn(min = 132.dp)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(13.dp),
+            modifier = Modifier.fillMaxWidth().padding(13.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -308,6 +308,7 @@ fun EngineeringGridCard(
                         )
                     }
                 }
+                Spacer(Modifier.width(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -548,15 +549,15 @@ internal fun SampleUnderlineInputRow(
     ) {
         Text(
             text = if (label.endsWith(":")) label else "$label:",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(0.38f)
+            modifier = Modifier.weight(0.36f)
         )
 
         Column(
-            modifier = Modifier.weight(0.40f),
+            modifier = Modifier.weight(0.36f),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             BasicTextField(
@@ -566,6 +567,7 @@ internal fun SampleUnderlineInputRow(
                 textStyle = TextStyle(
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = MaterialTheme.typography.titleMedium.fontSize,
+                    lineHeight = MaterialTheme.typography.titleMedium.lineHeight,
                     fontWeight = FontWeight.Medium,
                     fontFamily = JetBrainsMonoFontFamily,
                     textAlign = TextAlign.Center
@@ -596,7 +598,7 @@ internal fun SampleUnderlineInputRow(
         }
 
         Box(
-            modifier = Modifier.weight(0.22f),
+            modifier = Modifier.weight(0.28f),
             contentAlignment = Alignment.CenterEnd
         ) {
             if (unitOptions.size > 1) {
@@ -612,11 +614,12 @@ internal fun SampleUnderlineInputRow(
                     ) {
                         Text(
                             text = selectedUnitSymbol,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,
@@ -648,11 +651,12 @@ internal fun SampleUnderlineInputRow(
             } else if (unitText.isNotBlank()) {
                 Text(
                     text = unitText,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(end = 6.dp)
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.padding(end = 4.dp)
                 )
             }
         }
@@ -684,7 +688,7 @@ internal fun SampleActionButton(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                softWrap = false
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -939,7 +943,10 @@ fun SingleFormulaCalculatorView(
                             text = selectedOhmsPair.label,
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 4.dp)
                         )
                         Icon(
                             imageVector = Icons.Default.KeyboardArrowDown,

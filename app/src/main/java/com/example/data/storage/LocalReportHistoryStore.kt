@@ -43,7 +43,32 @@ data class AuditCheckItem(
     val section: String,
     val title: String,
     val status: AuditCheckStatus = AuditCheckStatus.PASS,
-    val note: String = ""
+    val note: String = "",
+    val weight: Int = 2,
+    val critical: Boolean = false
+)
+
+enum class AuditVerdict(val label: String) {
+    PASS("PASS"),
+    CONDITIONAL("CONDITIONAL PASS"),
+    FAIL("FAIL - HOLD")
+}
+
+data class SiteAuditScoreSummary(
+    val checklistScorePct: Int,
+    val overallScorePct: Int,
+    val earnedPoints: Double,
+    val maxPoints: Double,
+    val passCount: Int,
+    val attnCount: Int,
+    val failCount: Int,
+    val naCount: Int,
+    val criticalFailCount: Int,
+    val flaggedStringCount: Int,
+    val electricalChecksPassed: Int,
+    val electricalChecksTotal: Int,
+    val electricalFailures: List<String>,
+    val verdict: AuditVerdict
 )
 
 data class StringTestRow(
@@ -254,6 +279,8 @@ object LocalReportHistoryStore {
                         put("title", c.title)
                         put("status", c.status.name)
                         put("note", c.note)
+                        put("weight", c.weight)
+                        put("critical", c.critical)
                     }
                 )
             }
@@ -320,7 +347,9 @@ object LocalReportHistoryStore {
                         section = co.optString("section", "General"),
                         title = co.optString("title", ""),
                         status = st,
-                        note = co.optString("note", "")
+                        note = co.optString("note", ""),
+                        weight = co.optInt("weight", 2).coerceIn(1, 3),
+                        critical = co.optBoolean("critical", false)
                     )
                 )
             }
@@ -369,5 +398,86 @@ object LocalReportHistoryStore {
             )
         }
         return out
+    }
+
+    fun evaluateAuditScore(record: SavedSiteAuditRecord): SiteAuditScoreSummary {
+        var maxPts = 0.0
+        var earnedPts = 0.0
+        var passCnt = 0
+        var attnCnt = 0
+        var failCnt = 0
+        var naCnt = 0
+        var critFailCnt = 0
+
+        record.checklist.forEach { item ->
+            val w = item.weight.coerceIn(1, 3).toDouble()
+            when (item.status) {
+                AuditCheckStatus.PASS -> {
+                    passCnt++
+                    maxPts += w
+                    earnedPts += w
+                }
+                AuditCheckStatus.ATTENTION -> {
+                    attnCnt++
+                    maxPts += w
+                    earnedPts += w * 0.5
+                }
+                AuditCheckStatus.FAIL -> {
+                    failCnt++
+                    maxPts += w
+                    if (item.critical) critFailCnt++
+                }
+                AuditCheckStatus.NA -> {
+                    naCnt++
+                }
+            }
+        }
+
+        val checklistPct = if (maxPts > 0.0) ((earnedPts / maxPts) * 100.0).toInt().coerceIn(0, 100) else 100
+
+        val avgVoc = record.strings.map { it.vocV }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
+        val flaggedStrings = record.strings.count { s ->
+            val spread = if (avgVoc > 1.0) kotlin.math.abs(s.vocV - avgVoc) / avgVoc * 100.0 else 0.0
+            !s.polarityOk || s.insulationMOhm < 1.0 || spread > 5.0
+        }
+
+        val failures = buildList {
+            if (record.earthPitOhm > 5.0) add("Earth pit ${String.format(java.util.Locale.US, "%.1f", record.earthPitOhm)} Ω > 5 Ω")
+            if (record.insulationMOhm < 1.0) add("AC IR ${String.format(java.util.Locale.US, "%.1f", record.insulationMOhm)} MΩ < 1 MΩ")
+            if (record.rcdTripMs > 300.0) add("RCD trip ${String.format(java.util.Locale.US, "%.0f", record.rcdTripMs)} ms > 300 ms")
+            if (flaggedStrings > 0) add("$flaggedStrings PV string(s) flagged")
+        }
+        val elecTotal = 4
+        val elecPassed = (elecTotal - failures.size).coerceIn(0, elecTotal)
+        val elecPct = ((elecPassed.toDouble() / elecTotal) * 100.0).toInt()
+
+        val overallPct = if (maxPts > 0.0) {
+            (checklistPct * 0.75 + elecPct * 0.25).toInt().coerceIn(0, 100)
+        } else {
+            elecPct
+        }
+
+        val verdict = when {
+            critFailCnt > 0 || failures.isNotEmpty() || overallPct < 60 -> AuditVerdict.FAIL
+            failCnt > 0 || attnCnt > 0 || overallPct < 85 -> AuditVerdict.CONDITIONAL
+            else -> AuditVerdict.PASS
+        }
+
+        return SiteAuditScoreSummary(
+            checklistScorePct = checklistPct,
+            overallScorePct = overallPct,
+            earnedPoints = earnedPts,
+            maxPoints = maxPts,
+            passCount = passCnt,
+            attnCount = attnCnt,
+            failCount = failCnt,
+            naCount = naCnt,
+            criticalFailCount = critFailCnt,
+            flaggedStringCount = flaggedStrings,
+            electricalChecksPassed = elecPassed,
+            electricalChecksTotal = elecTotal,
+            electricalFailures = failures,
+            verdict = verdict
+        )
     }
 }

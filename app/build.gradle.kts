@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.perfectsim.k9x4m2"
     minSdk = 24
     targetSdk = 36
-    versionCode = 15
-    versionName = "7.8.6.1"
+    versionCode = 16
+    versionName = "7.8.6.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

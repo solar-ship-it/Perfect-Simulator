@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
@@ -29,10 +30,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.settings.SavedLabPreset
+import com.example.data.storage.ClientJobStore
+import com.example.data.storage.CompanyBrandingStore
+import com.example.data.storage.NetMeteringApplicationMeta
+import com.example.data.storage.NetMeteringApprovalPdfExporter
 import com.example.data.storage.SingleLineDiagramPdfExporter
 import com.example.data.storage.SldProjectMeta
 import com.example.domain.calculators.SubstationProtectionEngine
 import com.example.domain.calculators.SubstationProtectionInput
+import com.example.domain.reference.SolarEquipmentCatalog
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 import java.util.Locale
@@ -53,6 +59,15 @@ fun SubstationProtectionLabPane(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
 
+    var activeJob by remember { mutableStateOf(ClientJobStore.getActiveJob(context)) }
+    var jobCode by rememberSaveable { mutableStateOf(activeJob?.jobCode ?: "SLD-UTL-001") }
+    var clientName by rememberSaveable { mutableStateOf(activeJob?.clientName ?: "Industrial Plant") }
+    var siteAddress by rememberSaveable { mutableStateOf(activeJob?.siteLocation ?: "Dhaka, Bangladesh") }
+    var utilityName by rememberSaveable { mutableStateOf(activeJob?.utilityProvider ?: "DESCO / BPDB") }
+    var substationName by rememberSaveable { mutableStateOf(activeJob?.substationName?.takeIf { it.isNotBlank() } ?: "Tongi 132/33/11kV Grid Substation") }
+    var consumerAccount by rememberSaveable { mutableStateOf(activeJob?.consumerAccount?.takeIf { it.isNotBlank() } ?: "DESCO-CUST-889124") }
+    var inverterLabel by rememberSaveable { mutableStateOf(activeJob?.inverterModel ?: "3φ Grid-Tied String Inverter") }
+    var panelModel by rememberSaveable { mutableStateOf(activeJob?.panelModel ?: "N-Type TOPCon 585W") }
     var kvaText by rememberSaveable { mutableStateOf("1000") }
     var htKvText by rememberSaveable { mutableStateOf("11") }
     var ltVText by rememberSaveable { mutableStateOf("415") }
@@ -67,9 +82,18 @@ fun SubstationProtectionLabPane(
 
     LaunchedEffect(initialPrefill) {
         if (initialPrefill.isNotEmpty()) {
-            initialPrefill["kva"]?.let { kvaText = it }
-            initialPrefill["solarKwp"]?.let { solarKwpText = it }
-            initialPrefill["htKv"]?.let { htKvText = it }
+            initialPrefill["kva"]?.takeIf { it.isNotBlank() }?.let { kvaText = it }
+            (initialPrefill["solarKwp"] ?: initialPrefill["arrayKw"])?.takeIf { it.isNotBlank() }?.let { solarKwpText = it }
+            initialPrefill["htKv"]?.takeIf { it.isNotBlank() }?.let { htKvText = it }
+            initialPrefill["jobCode"]?.takeIf { it.isNotBlank() }?.let { jobCode = it }
+            initialPrefill["clientName"]?.takeIf { it.isNotBlank() }?.let { clientName = it }
+            initialPrefill["siteLocation"]?.takeIf { it.isNotBlank() }?.let { siteAddress = it }
+            initialPrefill["utility"]?.takeIf { it.isNotBlank() }?.let { utilityName = it }
+            initialPrefill["substationName"]?.takeIf { it.isNotBlank() }?.let { substationName = it }
+            initialPrefill["consumerAccount"]?.takeIf { it.isNotBlank() }?.let { consumerAccount = it }
+            initialPrefill["invModel"]?.takeIf { it.isNotBlank() }?.let { inverterLabel = it }
+            initialPrefill["panelModel"]?.takeIf { it.isNotBlank() }?.let { panelModel = it }
+            statusText = "Loaded ${clientName} (${solarKwpText} kWp / ${kvaText} kVA TX)."
         }
     }
 
@@ -115,6 +139,75 @@ fun SubstationProtectionLabPane(
             .testTag("substation_protection_lab_pane"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Active Client Job Sync Strip
+        activeJob?.let { job ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("sub_active_job_strip")
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${job.jobCode} · ${job.clientName}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "Solar ${subFmt(job.systemKwp, 1)} kWp · TX ${subFmt(if (job.transformerKva > 0) job.transformerKva else ClientJobStore.recommendTransformerKva(job.systemKwp), 0)} kVA · ${job.utilityProvider}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            val recTx = if (job.transformerKva > 0.0) job.transformerKva else ClientJobStore.recommendTransformerKva(job.systemKwp)
+                            kvaText = subFmt(recTx, 0)
+                            solarKwpText = subFmt(job.systemKwp, 1)
+                            jobCode = job.jobCode
+                            clientName = job.clientName
+                            siteAddress = job.siteLocation
+                            utilityName = job.utilityProvider
+                            if (job.substationName.isNotBlank()) substationName = job.substationName
+                            if (job.consumerAccount.isNotBlank()) consumerAccount = job.consumerAccount
+                            inverterLabel = job.inverterModel
+                            panelModel = job.panelModel
+                            statusText = "Loaded job ${job.jobCode} (${solarKwpText} kWp, ${kvaText} kVA TX)."
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("sub_load_job_btn")
+                    ) { Text("Load", maxLines = 1) }
+                    TextButton(
+                        onClick = {
+                            val txVal = kvaText.toDoubleOrNull() ?: 1000.0
+                            val summary = "${kvaText}kVA · ACB ${result.ltAcbRatingA}A · VCB ${result.vcbBreakingKa}kA"
+                            activeJob = ClientJobStore.syncSizingToActiveJob(
+                                context = context,
+                                systemKwp = solarKwpText.toDoubleOrNull(),
+                                transformerKva = txVal,
+                                linkedSubstationSummary = summary,
+                                consumerAccount = consumerAccount.trim(),
+                                substationName = substationName.trim(),
+                                utilityProvider = utilityName.trim()
+                            )
+                            statusText = "Synced ${kvaText} kVA substation & SLD to ${job.jobCode}."
+                        },
+                        modifier = Modifier.minimumInteractiveComponentSize().testTag("sub_sync_job_btn")
+                    ) { Text("Sync TX", maxLines = 1) }
+                }
+            }
+        }
+
         // Quick options
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -210,19 +303,35 @@ fun SubstationProtectionLabPane(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
+                    val txVal = kvaText.toDoubleOrNull() ?: 1000.0
+                    val kwpVal = solarKwpText.toDoubleOrNull() ?: 500.0
+                    val cleanDrawNo = "SLD-${jobCode.take(12).ifBlank { "UTL-${kvaText}" }}"
                     val meta = SldProjectMeta(
                         projectName = "${kvaText}kVA Substation & ${solarKwpText}kWp Solar",
-                        transformerKva = kvaText.toDoubleOrNull() ?: 1000.0,
-                        solarKwp = solarKwpText.toDoubleOrNull() ?: 500.0,
+                        clientName = clientName.ifBlank { "Industrial Plant" },
+                        siteAddress = siteAddress.ifBlank { "Dhaka, Bangladesh" },
+                        utilityName = utilityName.ifBlank { "DESCO / BPDB" },
+                        transformerKva = txVal,
+                        solarKwp = kwpVal,
                         primaryKv = htKvText.toDoubleOrNull() ?: 11.0,
                         secondaryV = ltVText.toDoubleOrNull() ?: 415.0,
+                        percentZ = zText.toDoubleOrNull() ?: 5.0,
                         acbRatingA = result.ltAcbRatingA,
                         vcbRatingA = 630,
-                        drawingNo = "SLD-SUB-${kvaText}"
+                        inverterLabel = inverterLabel,
+                        drawingNo = cleanDrawNo
                     )
-                    val res = SingleLineDiagramPdfExporter.shareSldPdf(context, meta)
+                    ClientJobStore.syncSizingToActiveJob(
+                        context = context,
+                        systemKwp = kwpVal,
+                        transformerKva = txVal,
+                        linkedSubstationSummary = "${kvaText}kVA · ACB ${result.ltAcbRatingA}A · VCB ${result.vcbBreakingKa}kA",
+                        substationName = substationName.trim(),
+                        consumerAccount = consumerAccount.trim()
+                    )?.let { activeJob = it }
+                    val res = SingleLineDiagramPdfExporter.shareSldPdf(context, meta, protection = result)
                     statusText = res.fold(
-                        onSuccess = { "CAD SLD PDF exported: ${it.name}" },
+                        onSuccess = { "2-page SLD & Schedule PDF exported: ${it.name}" },
                         onFailure = { "SLD export failed: ${it.message}" }
                     )
                 },
@@ -254,8 +363,47 @@ fun SubstationProtectionLabPane(
                 Icon(Icons.Default.BookmarkAdd, contentDescription = "Save substation preset")
             }
         }
+        FilledTonalButton(
+            onClick = {
+                val txVal = kvaText.toDoubleOrNull() ?: 1000.0
+                val kwpVal = solarKwpText.toDoubleOrNull() ?: 500.0
+                val branding = CompanyBrandingStore.load(context)
+                val catPlan = SolarEquipmentCatalog.recommendStringAndInverterForArray(kwpVal)
+                val resolvedInv = inverterLabel.takeIf { it.isNotBlank() && it != "Grid-Tied String Inverter" }
+                    ?: "${catPlan.inverterDisplayName} (VCB ${result.vcbBreakingKa}kA / ACB ${result.ltAcbRatingA}A)"
+                val resolvedPanel = panelModel.takeIf { it.isNotBlank() } ?: "${catPlan.panel.brand} ${catPlan.panel.model}"
+                val meta = NetMeteringApplicationMeta(
+                    applicantName = clientName.ifBlank { "Industrial Plant" },
+                    consumerAccountNumber = consumerAccount.trim().ifBlank { "PENDING-A/C" },
+                    utilityProvider = utilityName.trim().ifBlank { "DESCO / BPDB" },
+                    substationName = substationName.trim().ifBlank { "${kvaText}kVA Substation" },
+                    transformerCapacityKva = txVal,
+                    solarCapacityKwp = kwpVal,
+                    inverterBrandModel = resolvedInv,
+                    panelBrandModel = resolvedPanel,
+                    siteAddress = siteAddress.trim().ifBlank { "Dhaka, Bangladesh" },
+                    licensedEpcContractor = branding.companyName.trim().ifBlank { "Licensed Solar EPC Contractor (SREDA Class-A)" }
+                )
+                ClientJobStore.syncSizingToActiveJob(
+                    context = context,
+                    systemKwp = kwpVal,
+                    transformerKva = txVal,
+                    linkedSubstationSummary = "${kvaText}kVA · ACB ${result.ltAcbRatingA}A · VCB ${result.vcbBreakingKa}kA",
+                    substationName = meta.substationName,
+                    consumerAccount = meta.consumerAccountNumber,
+                    utilityProvider = meta.utilityProvider
+                )?.let { activeJob = it }
+                NetMeteringApprovalPdfExporter.sharePdf(context, meta)
+                statusText = "Net-Metering Application PDF exported from Substation (${subFmt(kwpVal, 0)} kWp / ${subFmt(txVal, 0)} kVA)."
+            },
+            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("sub_export_net_metering_btn")
+        ) {
+            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Export Net-Metering Approval PDF (Auto-Filled)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (statusText.isNotBlank()) {
-            Text(statusText, style = MaterialTheme.typography.labelSmall, color = cs.primary)
+            Text(statusText, style = MaterialTheme.typography.labelSmall, color = cs.primary, modifier = Modifier.testTag("sub_status_text"))
         }
 
         // Transformer & Grid Inputs
@@ -268,6 +416,22 @@ fun SubstationProtectionLabPane(
                 SubNum("Primary (kV)", htKvText, { htKvText = it }, Modifier.weight(1f))
                 SubNum("Secondary (V)", ltVText, { ltVText = it }, Modifier.weight(1f))
                 SubNum("Fault Time (s)", clearTimeText, { clearTimeText = it }, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = substationName,
+                    onValueChange = { substationName = it },
+                    label = { Text("Grid Substation") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.25f).testTag("sub_name_input")
+                )
+                OutlinedTextField(
+                    value = consumerAccount,
+                    onValueChange = { consumerAccount = it },
+                    label = { Text("Meter A/C No.") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).testTag("sub_consumer_ac_input")
+                )
             }
         }
 
@@ -282,24 +446,100 @@ fun SubstationProtectionLabPane(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
-                        onHandoffToLab("solar_boq_lab", mapOf("arrayKw" to solarKwpText))
+                        onHandoffToLab(
+                            "solar_boq_lab",
+                            mapOf(
+                                "arrayKw" to solarKwpText,
+                                "clientName" to clientName,
+                                "siteLocation" to siteAddress
+                            )
+                        )
                     },
                     modifier = Modifier.weight(1f).testTag("sub_handoff_boq_btn")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Handoff to BOQ", maxLines = 1)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Proposal BOQ", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = {
-                        onHandoffToLab("dc_combiner_spd_lab", emptyMap())
+                        val kwp = solarKwpText.toDoubleOrNull() ?: 500.0
+                        val acKw = (kwp / 1.1).coerceAtLeast(1.0)
+                        onHandoffToLab(
+                            "motor_vfd_cable_lab",
+                            mapOf(
+                                "tab" to "CABLE",
+                                "invKw" to subFmt(acKw, 1),
+                                "voltageV" to ltVText,
+                                "isThreePhase" to "true",
+                                "source" to "Substation PV Incomer"
+                            )
+                        )
+                    },
+                    modifier = Modifier.weight(1f).testTag("sub_handoff_ac_cable_btn")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("AC Feeder & MCCB", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        onHandoffToLab("dc_combiner_spd_lab", mapOf("arrayKw" to solarKwpText, "source" to "Substation $jobCode"))
                     },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("DC Combiner Lab", maxLines = 1)
+                    Spacer(Modifier.width(4.dp))
+                    Text("DC Combiner", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                OutlinedButton(
+                    onClick = {
+                        val kvaVal = kvaText.toDoubleOrNull() ?: 1000.0
+                        onHandoffToLab(
+                            "bess_dispatch_lab",
+                            mapOf(
+                                "solarKwp" to solarKwpText,
+                                "peakLoadKw" to subFmt(kvaVal * 0.72, 0),
+                                "clientName" to clientName,
+                                "jobCode" to jobCode,
+                                "source" to "Substation $jobCode"
+                            )
+                        )
+                    },
+                    modifier = Modifier.weight(1f).testTag("sub_handoff_bess_btn")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("BESS Shaving", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    onHandoffToLab(
+                        "solar_boq_tender_lab",
+                        mapOf(
+                            "arrayKw" to solarKwpText,
+                            "solarKwp" to solarKwpText,
+                            "kva" to kvaText,
+                            "transformerKva" to kvaText,
+                            "utility" to utilityName,
+                            "clientName" to clientName,
+                            "siteLocation" to siteAddress,
+                            "substationName" to substationName,
+                            "consumerAccount" to consumerAccount,
+                            "invModel" to inverterLabel,
+                            "panelModel" to panelModel,
+                            "source" to "Substation $jobCode"
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("sub_handoff_net_metering_btn")
+            ) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Open Tender & Net-Metering Approval", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 

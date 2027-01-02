@@ -130,26 +130,57 @@ fun ProjectsScreen(
         modifier = modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Minimal Header
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text("Files & Templates", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(
-                    "Active: ${activeProject.name}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        // Clean Two-Row Header (prevents title crushing on narrow phones)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        "Files & Templates",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Active: ${activeProject.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("projects_settings_btn")) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                    }
+                    FilledTonalButton(
+                        onClick = { showCreateDialog = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("projects_new_btn")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Box {
-                    IconButton(onClick = { showQuickExportMenu = true }, modifier = Modifier.testTag("projects_export_menu_btn")) {
-                        Icon(Icons.Default.IosShare, contentDescription = "Export Active Diagram")
+                    TextButton(
+                        onClick = { showQuickExportMenu = true },
+                        modifier = Modifier.testTag("projects_export_menu_btn")
+                    ) {
+                        Icon(Icons.Default.IosShare, contentDescription = "Export Active Diagram", modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Export", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     DropdownMenu(expanded = showQuickExportMenu, onDismissRequest = { showQuickExportMenu = false }) {
                         DropdownMenuItem(text = { Text("Save PNG Diagram") }, onClick = { showQuickExportMenu = false; onSaveProjectExport(ExportFormat.PNG) })
@@ -159,32 +190,31 @@ fun ProjectsScreen(
                         DropdownMenuItem(text = { Text("Share CAD Substation SLD (PDF)") }, onClick = { showQuickExportMenu = false; SingleLineDiagramPdfExporter.shareSldPdf(context, SldProjectMeta(projectName = activeProject.name)) })
                     }
                 }
-                IconButton(
+                TextButton(
                     onClick = onSyncActiveToCloud,
                     enabled = !isCloudSyncing,
                     modifier = Modifier.testTag("projects_cloud_sync_btn")
                 ) {
                     if (isCloudSyncing) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
-                        Icon(Icons.Default.CloudUpload, contentDescription = "Sync active project to cloud")
+                        Icon(Icons.Default.CloudUpload, contentDescription = "Sync active project to cloud", modifier = Modifier.size(18.dp))
                     }
-                }
-                IconButton(onClick = { showRenameDialog = true }) { Icon(Icons.Default.Edit, contentDescription = "Rename Active") }
-                IconButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.testTag("import_project_btn")) {
-                    Icon(Icons.Default.FileOpen, contentDescription = "Import JSON")
-                }
-                IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("projects_settings_btn")) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Settings")
-                }
-                FilledTonalButton(
-                    onClick = { showCreateDialog = true },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("projects_new_btn")
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New", maxLines = 1, softWrap = false)
+                    Text("Sync", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = { showRenameDialog = true }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Rename Active", modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Rename", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    modifier = Modifier.testTag("import_project_btn")
+                ) {
+                    Icon(Icons.Default.FileOpen, contentDescription = "Import JSON", modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Import", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -209,9 +239,9 @@ fun ProjectsScreen(
         }
 
         TabRow(selectedTabIndex = tabIndex) {
-            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Saved (${projects.size})", maxLines = 1) })
-            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Templates (${allTemplates.size})", maxLines = 1) })
-            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("History", maxLines = 1) })
+            Tab(selected = tabIndex == 0, onClick = { tabIndex = 0 }, text = { Text("Saved (${projects.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            Tab(selected = tabIndex == 1, onClick = { tabIndex = 1 }, text = { Text("Templates (${allTemplates.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            Tab(selected = tabIndex == 2, onClick = { tabIndex = 2 }, text = { Text("History", maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
 
         when (tabIndex) {
@@ -817,7 +847,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.about_linkedin),
                                 maxLines = 1,
-                                softWrap = false
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         OutlinedButton(
@@ -837,7 +867,7 @@ fun SettingsScreen(
                             Text(
                                 text = stringResource(R.string.about_github),
                                 maxLines = 1,
-                                softWrap = false
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -862,7 +892,8 @@ fun SettingsScreen(
                     Text(
                         text = stringResource(R.string.settings_version_label),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Text(
                         text = "Version ${BuildConfig.VERSION_NAME}",
@@ -870,6 +901,8 @@ fun SettingsScreen(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         color = labColors.voltagePositive,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("settings_version_text")
                     )
                 }
@@ -880,8 +913,16 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsToggleRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).padding(end = 12.dp)
+        )
         Switch(checked = checked, onCheckedChange = onToggle)
     }
 }

@@ -649,7 +649,7 @@ private fun SpectrumAnalyzerCanvas(
             }
             val layout = textMeasurer.measure(
                 yLabel,
-                TextStyle(color = labColors.logicLow, fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily),
+                TextStyle(color = labColors.logicLow, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 1
             )
             drawText(layout, topLeft = Offset((padLeft - layout.size.width - 4f).coerceAtLeast(0f), y - layout.size.height / 2f))
@@ -724,7 +724,7 @@ private fun SpectrumAnalyzerCanvas(
             )
             val orderLayout = textMeasurer.measure(
                 "H$order",
-                TextStyle(color = barColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = JetBrainsMonoFontFamily),
+                TextStyle(color = barColor, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 1
             )
             drawText(orderLayout, topLeft = Offset(cx - orderLayout.size.width / 2f, padTop + plotH + 4f))
@@ -740,7 +740,7 @@ private fun SpectrumAnalyzerCanvas(
                 }
                 val valLayout = textMeasurer.measure(
                     valText,
-                    TextStyle(color = valueLabelColor, fontSize = 8.sp, fontFamily = JetBrainsMonoFontFamily),
+                    TextStyle(color = valueLabelColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily),
                     maxLines = 1
                 )
                 drawText(

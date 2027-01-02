@@ -126,7 +126,19 @@ object SredaApprovedModels {
         // Lesso
         pv("lesso_595hbd", "Lesso", "182 Bifacial", "595C(HBD)72(182)", 595.0, 52.35, 43.45, 14.42, 13.70, 23.0, 144, "2278 × 1134 × 30", 32.0, note = "SREDA-enlisted Lesso module (BSTI tested)"),
         // Yingli
-        pv("yingli_410d", "Yingli", "YLM 2.0", "YL410D-36b 1/2", 410.0, 48.20, 40.30, 10.75, 10.17, 20.4, 144, "2000 × 1002 × 40", 22.5, "P-type PERC Mono", false, -0.29, -0.36)
+        pv("yingli_410d", "Yingli", "YLM 2.0", "YL410D-36b 1/2", 410.0, 48.20, 40.30, 10.75, 10.17, 20.4, 144, "2000 × 1002 × 40", 22.5, "P-type PERC Mono", false, -0.29, -0.36),
+        // GCL (verified on sreda.gov.bd)
+        pv("gcl_m10_550", "GCL", "M10 Half-Cell", "GCL M10/72H550", 550.0, 49.90, 41.80, 13.95, 13.16, 21.3, 144, "2278 × 1134 × 30", 27.9, "P-type PERC Mono", false, -0.27, -0.35, note = "SREDA BSTI DHK-CC-0591 (2023-05-07)"),
+        pv("gcl_nt12r_625", "GCL", "NT12R TOPCon", "GCL-NT12R/66GDF625", 625.0, 48.85, 40.70, 16.18, 15.36, 23.1, 132, "2382 × 1134 × 30", 32.5, note = "SREDA BSTI Ref# 413437 (2026-09-27)"),
+        pv("gcl_nt12_720", "GCL", "NT12 TOPCon", "GCL-NT12/66GDF720", 720.0, 49.15, 41.10, 18.50, 17.52, 23.2, 132, "2384 × 1303 × 33", 38.2, note = "SREDA BSTI Ref# 413438 (2026-09-27)"),
+        // Sunman (verified on sreda.gov.bd)
+        pv("sunman_smf520", "Sunman", "eArc Lightweight", "SMF520J-12X12UW", 520.0, 49.20, 41.10, 13.48, 12.66, 20.6, 144, "2246 × 1126 × 2", 8.2, "Mono PERC Flexible", false, -0.28, -0.35, note = "SREDA BSTI Ref# 24077 (lightweight glass-free module)"),
+        // Additional LONGi, Jinko & Trina SKUs verified on sreda.gov.bd
+        pv("longi_lr8_620hgd", "LONGi", "Hi-MO 8", "LR8-66HGD-620M", 620.0, 48.45, 40.75, 16.05, 15.22, 23.0, 132, "2382 × 1134 × 30", 33.5, "N-type HPDC Bifacial", true, -0.23, -0.28),
+        pv("jinko_585_vl", "Jinko Solar", "Tiger Neo", "JKM585N-72HL4-V-L", 585.0, 52.47, 43.52, 14.09, 13.44, 22.65, 144, "2278 × 1134 × 30", 27.5, "N-type TOPCon Mono", false, -0.25, -0.29),
+        pv("jinko_630_78hl4", "Jinko Solar", "Tiger Neo 78", "JKM630N-78HL4BDV", 630.0, 56.95, 47.25, 14.15, 13.34, 22.54, 156, "2465 × 1134 × 30", 34.0),
+        pv("trina_620neg19rc", "Trina Solar", "Vertex N", "TSM-620NEG19RC.70", 620.0, 48.60, 40.50, 16.16, 15.31, 22.9, 132, "2382 × 1134 × 30", 33.7),
+        pv("trina_630neg19rc", "Trina Solar", "Vertex N", "TSM-630NEG19RC.20", 630.0, 49.00, 40.85, 16.27, 15.42, 23.3, 132, "2382 × 1134 × 30", 33.7)
     )
 
     val extraInverters: List<SolarInverterDatasheet> = listOf(
@@ -151,7 +163,17 @@ object SredaApprovedModels {
         inv("crown_vmgi_5k_sp", "Crown", "VMGI 1Φ", "VMGI-5KW-SP", InverterKind.ON_GRID, "1Φ", 5.0, 6.5, 550.0, 100.0, 90.0, 500.0, 2, 1, 14.0, 97.6, note = "SREDA-approved Crown 1Φ grid-tied model"),
         inv("crown_vmgi_6k_sp", "Crown", "VMGI 1Φ", "VMGI-6KW-SP", InverterKind.ON_GRID, "1Φ", 6.0, 7.8, 550.0, 100.0, 90.0, 500.0, 2, 1, 14.0, 97.7, note = "SREDA-approved Crown 1Φ grid-tied model"),
         inv("crown_vmgi_8k_sp", "Crown", "VMGI 1Φ", "VMGI-8KW-SP", InverterKind.ON_GRID, "1Φ", 8.0, 10.4, 600.0, 120.0, 90.0, 550.0, 2, 1, 16.0, 97.8, note = "SREDA-approved Crown 1Φ grid-tied model"),
-        inv("sunways_sth_5k", "Sunways", "STH-LS", "STH-5KTL-LS", InverterKind.HYBRID, "1Φ", 5.0, 7.5, 600.0, 100.0, 90.0, 550.0, 2, 1, 15.0, 97.6, "48V LV (LFP BMS)"),
+        inv("sunways_sth_5k", "Sunways", "STH-LS", "STH-5KTL-LS", InverterKind.HYBRID, "1Φ", 5.0, 7.5, 600.0, 100.0, 90.0, 550.0, 2, 1, 15.0, 97.6, "48V LV (LFP BMS)", note = "SREDA BSTI Ref# 823281 (2026-09-16)"),
+        inv("goodwe_3k_xs30", "GoodWe", "XS G3", "GW3000-XS-30", InverterKind.ON_GRID, "1Φ", 3.0, 4.5, 600.0, 50.0, 40.0, 560.0, 1, 1, 15.0, 97.6, note = "SREDA BUET Ref# 638219 (2026-07-07)"),
+        inv("crown_vmgi_2k_sp", "Crown", "VMGI 1Φ", "VMGI-2KW-SP", InverterKind.ON_GRID, "1Φ", 2.0, 2.6, 500.0, 80.0, 70.0, 450.0, 1, 1, 13.0, 97.3, note = "SREDA-approved Crown 1Φ grid-tied model"),
+        inv("solax_x1_mini_1_5", "SolaX", "X1-MINI G4", "X1-MINI-1.5K-G4", InverterKind.ON_GRID, "1Φ", 1.5, 3.0, 450.0, 50.0, 40.0, 450.0, 1, 1, 16.0, 97.1, ip = "IP66"),
+        inv("solax_x1_mini_2_0", "SolaX", "X1-MINI G4", "X1-MINI-2.0K-G4", InverterKind.ON_GRID, "1Φ", 2.0, 4.0, 450.0, 50.0, 40.0, 450.0, 1, 1, 16.0, 97.2, ip = "IP66"),
+        inv("solax_x1_mini_3_0", "SolaX", "X1-MINI G4", "X1-MINI-3.0K-G4", InverterKind.ON_GRID, "1Φ", 3.0, 6.0, 550.0, 50.0, 40.0, 520.0, 1, 1, 16.0, 97.5, ip = "IP66"),
+        inv("deye_1_5k_g04p1", "Deye", "SUN-G04P1", "SUN-1.5K-G04P1-EU-AM1", InverterKind.ON_GRID, "1Φ", 1.5, 1.95, 500.0, 80.0, 70.0, 450.0, 1, 1, 13.0, 97.3),
+        inv("deye_2k_g04p1", "Deye", "SUN-G04P1", "SUN-2K-G04P1-EU-AM1", InverterKind.ON_GRID, "1Φ", 2.0, 2.6, 500.0, 80.0, 70.0, 450.0, 1, 1, 13.0, 97.4),
+        inv("growatt_mic_2k", "Growatt", "MIC TL-X", "MIC 2000TL-X", InverterKind.ON_GRID, "1Φ", 2.0, 2.8, 500.0, 50.0, 50.0, 500.0, 1, 1, 13.0, 97.6),
+        inv("inhenergy_si_1k", "Inhenergy", "SI-S2", "SI-1K-S2", InverterKind.ON_GRID, "1Φ", 1.0, 1.3, 500.0, 60.0, 50.0, 450.0, 1, 1, 12.5, 97.0, note = "SREDA-approved Inhenergy 1Φ inverter"),
+        inv("inhenergy_si_2k", "Inhenergy", "SI-S2", "SI-2K-S2", InverterKind.ON_GRID, "1Φ", 2.0, 2.6, 500.0, 60.0, 50.0, 450.0, 1, 1, 12.5, 97.2, note = "SREDA-approved Inhenergy 1Φ inverter"),
 
         // Three-Phase SREDA-approved
         inv("sungrow_sg15rt", "Sungrow", "SG RT-P2", "SG15RT-P2", InverterKind.ON_GRID, "3Φ", 15.0, 22.5, 1100.0, 180.0, 160.0, 1000.0, 2, 2, 25.0, 98.5),
@@ -208,6 +230,18 @@ object SredaApprovedModels {
         inv("crown_vmgi_15k", "Crown", "VMGI 3Φ", "VMGI-15KW", InverterKind.ON_GRID, "3Φ", 15.0, 21.0, 1000.0, 200.0, 180.0, 850.0, 2, 2, 26.0, 98.4, note = "SREDA-approved Crown 3Φ grid-tied model"),
         inv("crown_vmgi_20k", "Crown", "VMGI 3Φ", "VMGI-20KW", InverterKind.ON_GRID, "3Φ", 20.0, 28.0, 1100.0, 200.0, 180.0, 950.0, 2, 2, 26.0, 98.5, note = "SREDA-approved Crown 3Φ grid-tied model"),
         inv("crown_vmgi_25k", "Crown", "VMGI 3Φ", "VMGI-25KW", InverterKind.ON_GRID, "3Φ", 25.0, 35.0, 1100.0, 200.0, 180.0, 950.0, 2, 2, 30.0, 98.5, note = "SREDA-approved Crown 3Φ grid-tied model"),
-        inv("sunways_stt_40k", "Sunways", "STT-KTL", "STT-40KTL", InverterKind.ON_GRID, "3Φ", 40.0, 56.0, 1100.0, 200.0, 180.0, 1000.0, 4, 2, 26.0, 98.6)
+        inv("sunways_stt_40k", "Sunways", "STT-KTL", "STT-40KTL", InverterKind.ON_GRID, "3Φ", 40.0, 56.0, 1100.0, 200.0, 180.0, 1000.0, 4, 2, 26.0, 98.6),
+        // Additional Three-Phase models verified on sreda.gov.bd
+        inv("solis_gc3p_40k", "Solis", "S6-GC3P", "S6-GC3P40K04-NV-ND", InverterKind.ON_GRID, "3Φ", 40.0, 60.0, 1100.0, 195.0, 180.0, 1000.0, 4, 2, 40.0, 98.7, ip = "IP66"),
+        inv("growatt_mod_8k", "Growatt", "MOD KTL3-X", "MOD 8000TL3-X", InverterKind.ON_GRID, "3Φ", 8.0, 12.0, 1100.0, 160.0, 140.0, 1000.0, 2, 1, 16.0, 98.6, ip = "IP66"),
+        inv("deye_8k_g06", "Deye", "SUN-G06", "SUN-8K-G06", InverterKind.ON_GRID, "3Φ", 8.0, 10.4, 1000.0, 160.0, 140.0, 850.0, 2, 1, 13.0, 98.0),
+        inv("crown_vmgi_6k", "Crown", "VMGI 3Φ", "VMGI-6KW", InverterKind.ON_GRID, "3Φ", 6.0, 8.4, 1000.0, 180.0, 160.0, 850.0, 2, 1, 13.0, 97.9, note = "SREDA-approved Crown 3Φ grid-tied model"),
+        inv("crown_vmgi_125k", "Crown", "VMGI 3Φ", "VMGI-125KW", InverterKind.ON_GRID, "3Φ", 125.0, 175.0, 1100.0, 200.0, 180.0, 1000.0, 10, 2, 32.0, 98.7, ip = "IP66", note = "SREDA-approved Crown 3Φ grid-tied model"),
+        inv("saj_r6_25k", "SAJ", "R6 Series", "R6-25K-T2-32", InverterKind.ON_GRID, "3Φ", 25.0, 37.5, 1100.0, 180.0, 160.0, 1000.0, 2, 2, 32.0, 98.7, ip = "IP65", note = "SREDA-approved SAJ 3Φ inverter"),
+        inv("saj_r6_40k", "SAJ", "R6 Series", "R6-40K-T4-32", InverterKind.ON_GRID, "3Φ", 40.0, 60.0, 1100.0, 180.0, 160.0, 1000.0, 4, 2, 32.0, 98.8, ip = "IP65", note = "SREDA-approved SAJ 3Φ inverter"),
+        inv("saj_c6_100k", "SAJ", "C6 Series", "C6-100K-T9", InverterKind.ON_GRID, "3Φ", 100.0, 150.0, 1100.0, 200.0, 180.0, 1000.0, 9, 2, 32.0, 98.8, ip = "IP65", note = "SREDA-approved SAJ 3Φ C&I inverter"),
+        inv("chint_sca100k", "Chint Power", "SCA EU", "SCA100K-T-EU", InverterKind.ON_GRID, "3Φ", 100.0, 150.0, 1100.0, 200.0, 180.0, 1000.0, 10, 2, 30.0, 98.7, ip = "IP66", note = "SREDA-approved Chint Power 3Φ inverter"),
+        inv("chint_sca125k", "Chint Power", "SCA EU", "SCA125K-T-EU", InverterKind.ON_GRID, "3Φ", 125.0, 187.5, 1100.0, 200.0, 180.0, 1000.0, 12, 2, 30.0, 98.8, ip = "IP66", note = "SREDA-approved Chint Power 3Φ inverter"),
+        inv("kaco_bp_92", "KACO", "blueplanet TL3", "KACO blueplanet 92.0 TL3 M1", InverterKind.ON_GRID, "3Φ", 92.0, 138.0, 1500.0, 645.0, 580.0, 1300.0, 1, 12, 160.0, 98.9, ip = "IP65", note = "SREDA-approved KACO utility string inverter")
     )
 }

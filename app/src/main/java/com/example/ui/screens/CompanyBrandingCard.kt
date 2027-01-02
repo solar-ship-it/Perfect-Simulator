@@ -38,6 +38,10 @@ fun CompanyBrandingCard(modifier: Modifier = Modifier) {
     var email by remember(profile.email) { mutableStateOf(profile.email) }
     var address by remember(profile.address) { mutableStateOf(profile.address) }
     var licenseNo by remember(profile.licenseNo) { mutableStateOf(profile.licenseNo) }
+    var watermarkEnabled by remember(profile.watermarkEnabled) { mutableStateOf(profile.watermarkEnabled) }
+    var watermarkOpacityPct by remember(profile.watermarkOpacityPct) { mutableIntStateOf(profile.watermarkOpacityPct) }
+    var watermarkText by remember(profile.watermarkText) { mutableStateOf(profile.watermarkText) }
+    var pdfFooterNote by remember(profile.pdfFooterNote) { mutableStateOf(profile.pdfFooterNote) }
     var statusText by remember { mutableStateOf("") }
 
     val logoPicker = rememberLauncherForActivityResult(
@@ -48,7 +52,7 @@ fun CompanyBrandingCard(modifier: Modifier = Modifier) {
             res.onSuccess { updated ->
                 profile = updated
                 logoBitmap = CompanyBrandingStore.loadLogoBitmap(context, updated)
-                statusText = "Company logo saved for PDF exports."
+                statusText = "Company logo saved for PDF headers & watermarks."
             }.onFailure { err ->
                 statusText = "Logo import failed: ${err.message ?: "error"}"
             }
@@ -68,9 +72,9 @@ fun CompanyBrandingCard(modifier: Modifier = Modifier) {
             ) {
                 Icon(Icons.Default.Business, contentDescription = "Company branding", tint = MaterialTheme.colorScheme.primary)
                 Column {
-                    Text("PDF Company Profile & Logo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("PDF Company Profile, Watermark & Footer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Shown on Solar BOQ Proposals & Site Audit / Commissioning PDFs",
+                        "Applied to BOQ, Tender, RCC Layout, Site Audit, Thermal & Sign-Off PDFs",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -177,6 +181,63 @@ fun CompanyBrandingCard(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().testTag("branding_address_input")
             )
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("PDF Page Logo Watermark", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Faint centered logo & diagonal stamp on every exported PDF page",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = watermarkEnabled,
+                    onCheckedChange = { watermarkEnabled = it },
+                    modifier = Modifier.testTag("branding_watermark_toggle")
+                )
+            }
+
+            if (watermarkEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Opacity:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(6, 10, 15, 22).forEach { pct ->
+                        FilterChip(
+                            selected = watermarkOpacityPct == pct,
+                            onClick = { watermarkOpacityPct = pct },
+                            label = { Text("$pct%", maxLines = 1) },
+                            modifier = Modifier.testTag("branding_watermark_opacity_$pct")
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = watermarkText,
+                    onValueChange = { watermarkText = it },
+                    label = { Text("Watermark Stamp Text (Optional)") },
+                    placeholder = { Text("Defaults to Company Name if blank") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("branding_watermark_text_input")
+                )
+            }
+
+            OutlinedTextField(
+                value = pdfFooterNote,
+                onValueChange = { pdfFooterNote = it },
+                label = { Text("Custom PDF Footer Note") },
+                placeholder = { Text("e.g., Valid 15 days • Certified SREDA Net-Metering EPC") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("branding_footer_note_input")
+            )
+
             Button(
                 onClick = {
                     val toSave = CompanyBrandingProfile(
@@ -186,11 +247,15 @@ fun CompanyBrandingCard(modifier: Modifier = Modifier) {
                         email = email,
                         address = address,
                         licenseNo = licenseNo,
-                        logoFileName = profile.logoFileName
+                        logoFileName = profile.logoFileName,
+                        watermarkEnabled = watermarkEnabled,
+                        watermarkOpacityPct = watermarkOpacityPct,
+                        watermarkText = watermarkText,
+                        pdfFooterNote = pdfFooterNote
                     )
                     CompanyBrandingStore.save(context, toSave).onSuccess { saved ->
                         profile = saved
-                        statusText = "Company profile saved. All PDF exports will include this header."
+                        statusText = "Company profile, watermark & footer saved for all PDF exports."
                     }.onFailure { err ->
                         statusText = "Save failed: ${err.message ?: "error"}"
                     }

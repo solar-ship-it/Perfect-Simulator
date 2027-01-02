@@ -398,7 +398,7 @@ fun BjtBiasPane(
                     ) {
                         Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Center Q", maxLines = 1, softWrap = false)
+                        Text("Center Q", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 

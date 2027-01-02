@@ -372,7 +372,7 @@ fun ParametricSweepPanel(
                             val yLo = yMinRaw - ySpan * 0.08
                             val yHi = yMaxRaw + ySpan * 0.08
 
-                            val axisStyle = TextStyle(color = axisTextColor, fontSize = 8.5.sp, fontFamily = JetBrainsMonoFontFamily)
+                            val axisStyle = TextStyle(color = axisTextColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
                             for (g in 0..4) {
                                 val frac = g / 4f
                                 val gy = padT + h * frac

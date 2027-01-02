@@ -449,12 +449,17 @@ fun SmdComponentDecoderLabPane(
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Common SMD Packages (Imperial / Metric)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             SmdComponentDecoderEngine.packageSizes.forEach { pkg ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
                                         "${pkg.code} (${pkg.metric})",
                                         fontFamily = JetBrainsMonoFontFamily,
                                         style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Text(
                                         pkg.typicalRating,

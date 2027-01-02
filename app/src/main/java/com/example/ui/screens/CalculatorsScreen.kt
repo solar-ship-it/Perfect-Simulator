@@ -392,6 +392,38 @@ private sealed class CalculatorGridItem(
         isFeatured = true
     )
 
+    data object ReportToolsHub : CalculatorGridItem(
+        id = "report_tools_hub",
+        title = "Report Tools",
+        category = "System Labs",
+        subtitle = "All PDF, BOQ, audit, inspection & export tools",
+        isFeatured = true
+    )
+
+    data object RccSolarLayoutLab : CalculatorGridItem(
+        id = "rcc_solar_layout_lab",
+        title = "RCC Roof Layout & Shade",
+        category = "System Labs",
+        subtitle = "Panel packing, parapet/tank shadows, slab load & ballast BOM",
+        isFeatured = true
+    )
+
+    data object SolarDesignToolsHub : CalculatorGridItem(
+        id = "solar_design_tools_hub",
+        title = "Solar Design Tools",
+        category = "System Labs",
+        subtitle = "All 21 solar layout, shade, sizing, BESS, BOQ & audit tools",
+        isFeatured = true
+    )
+
+    data object ClientJobsHub : CalculatorGridItem(
+        id = "client_jobs_hub",
+        title = "Client Job Folders",
+        category = "System Labs",
+        subtitle = "Unified client dossiers linking layout, ROI, BOQ, audit & review",
+        isFeatured = true
+    )
+
     data class FormulaSpec(val spec: EngineeringCalculatorSpec) : CalculatorGridItem(
         id = spec.id,
         title = spec.title.removeSuffix(" Calculator"),
@@ -427,6 +459,16 @@ private fun calculatorIconAndColor(
     id == "resistor_code_lab" -> Icons.Default.ColorLens to warning
     id == "bjt_bias_lab" -> Icons.Default.Memory to current
     id == "tx_line_match_lab" -> Icons.Default.SettingsInputAntenna to logicHigh
+    id == "report_tools_hub" -> Icons.Default.Assessment to primary
+    id == "solar_design_tools_hub" -> Icons.Default.SolarPower to warning
+    id == "client_jobs_hub" -> Icons.Default.FolderShared to primary
+    id == "rcc_solar_layout_lab" -> Icons.Default.GridOn to logicHigh
+    id == "scada_telemetry_lab" -> Icons.Default.Dns to voltage
+    id == "cloud_sync_markup_lab" -> Icons.Default.FactCheck to logicHigh
+    id == "solar_3d_rooftop_lab" -> Icons.Default.ViewInAr to warning
+    id == "thermal_drone_inspector_lab" -> Icons.Default.Thermostat to warning
+    id == "solar_boq_tender_lab" -> Icons.Default.RequestQuote to warning
+    id == "site_inspection_inspector_lab" -> Icons.Default.PhotoCamera to current
     id == "bess_lab" || id.startsWith("bess") -> Icons.Default.BatteryChargingFull to voltage
     id == "solar_roi_lab" || id.contains("solar") || id == "mppt_sizing" -> Icons.Default.WbSunny to warning
     id == "load_lab" || category == "Cost & Efficiency" -> Icons.AutoMirrored.Filled.ReceiptLong to current
@@ -550,6 +592,10 @@ fun CalculatorsScreen(
             CalculatorGridItem.CloudSyncMarkupLab,
             CalculatorGridItem.Solar3dRooftopLab,
             CalculatorGridItem.ThermalDroneInspectorLab,
+            CalculatorGridItem.ClientJobsHub,
+            CalculatorGridItem.ReportToolsHub,
+            CalculatorGridItem.SolarDesignToolsHub,
+            CalculatorGridItem.RccSolarLayoutLab,
             CalculatorGridItem.SolarRoiLab,
             CalculatorGridItem.LoadLab
         )
@@ -1242,6 +1288,7 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     SolarAuditLabPane(
+                        initialPrefill = if (handoffPrefill?.first == "solar_audit_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
                         onReportSnapshot = { rows, formula ->
                             liveRows = rows
                             liveFormula = formula
@@ -1292,6 +1339,11 @@ fun CalculatorsScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
                     CloudSyncMarkupPane(
+                        initialPrefill = if (handoffPrefill?.first == "cloud_sync_markup_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1309,6 +1361,44 @@ fun CalculatorsScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
+                is CalculatorGridItem.ClientJobsHub -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ClientJobsHubPane(
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.ReportToolsHub -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    ReportToolsHubPane(
+                        onOpenLab = { id -> selectedId = id },
+                        onOpenDesigner = { onOpenBessTemplate(activeProject) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.RccSolarLayoutLab -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    RccSolarLayoutPane(
+                        initialPrefill = if (handoffPrefill?.first == "rcc_solar_layout_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onHandoffToLab = navigateToLabWithPrefill,
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                is CalculatorGridItem.SolarDesignToolsHub -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
+                ) {
+                    SolarDesignToolsHubPane(
+                        onOpenTool = { id -> selectedId = id },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 is CalculatorGridItem.BessDispatchLab -> Box(
                     modifier = Modifier.weight(1f).fillMaxWidth().testTag("active_calculator_card")
                 ) {
@@ -1317,6 +1407,12 @@ fun CalculatorsScreen(
                         savedPresets = savedLabPresets,
                         onSavePreset = onSaveLabPreset,
                         onDeletePreset = onDeleteLabPreset,
+                        initialPrefill = if (handoffPrefill?.first == "bess_dispatch_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
+                        onReportSnapshot = { rows, formula ->
+                            liveRows = rows
+                            liveFormula = formula
+                        },
+                        onHandoffToLab = navigateToLabWithPrefill,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1325,6 +1421,7 @@ fun CalculatorsScreen(
                 ) {
                     SolarBoqTenderPane(
                         currency = currency,
+                        initialPrefill = if (handoffPrefill?.first == "solar_boq_tender_lab") handoffPrefill?.second.orEmpty() else emptyMap(),
                         modifier = Modifier.fillMaxSize()
                     )
                 }

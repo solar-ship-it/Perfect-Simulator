@@ -432,7 +432,7 @@ fun PcbGerberGeneratorPane(
                     ) {
                         Icon(Icons.Default.Archive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Share Fab .ZIP", maxLines = 1, softWrap = false)
+                        Text("Share Fab .ZIP", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FilledTonalButton(
                         onClick = { saveZipLauncher.launch("${safeBase}_gerbers_netlists.zip") },
@@ -443,7 +443,7 @@ fun PcbGerberGeneratorPane(
                     ) {
                         Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Save .ZIP", maxLines = 1, softWrap = false)
+                        Text("Save .ZIP", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -785,7 +785,7 @@ private fun PcbBoardPreviewCanvas(
                 )
                 val layout = textMeasurer.measure(
                     fp.refDes,
-                    TextStyle(color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = JetBrainsMonoFontFamily),
+                    TextStyle(color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = JetBrainsMonoFontFamily),
                     maxLines = 1
                 )
                 drawText(layout, topLeft = Offset(sx(fp.centerXMm) - layout.size.width / 2f, (y1 - layout.size.height - 2f).coerceAtLeast(oy + 2f)))

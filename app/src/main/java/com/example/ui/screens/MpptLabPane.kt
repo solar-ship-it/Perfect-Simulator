@@ -155,26 +155,63 @@ private fun StringWindowSubPane(
     var invKw by rememberSaveable { mutableStateOf("10") }
     var showSave by remember { mutableStateOf(false) }
     var saveName by remember { mutableStateOf("") }
+    var handoffBanner by remember { mutableStateOf("") }
 
     LaunchedEffect(initialPrefill) {
-        initialPrefill["arrayKw"]?.toDoubleOrNull()?.let { kw ->
-            invKw = fmt(kw / 1.2, 1)
+        if (initialPrefill.isNotEmpty()) {
+            val kw = initialPrefill["arrayKw"]?.toDoubleOrNull()
+            val wp = initialPrefill["panelWatts"]?.toDoubleOrNull() ?: 585.0
+            val modCnt = initialPrefill["moduleCount"]?.toIntOrNull() ?: 0
+            val needsAutoPlan = kw != null && (initialPrefill["ns"].isNullOrBlank() || initialPrefill["invMin"].isNullOrBlank())
+            if (needsAutoPlan && kw != null) {
+                val plan = com.example.domain.reference.SolarEquipmentCatalog.recommendStringAndInverterForArray(
+                    targetKwp = kw,
+                    panelWatts = wp,
+                    moduleCount = modCnt
+                )
+                modVoc = fmt(plan.panel.vocV, 1)
+                modVmp = fmt(plan.panel.vmpV, 1)
+                modIsc = fmt(plan.panel.iscA, 1)
+                modImp = fmt(plan.panel.impA, 1)
+                modPmax = fmt(plan.panel.pmaxW, 0)
+                betaVoc = fmt(plan.panel.tempCoeffVocPctPerC, 2)
+                gammaPmp = fmt(plan.panel.tempCoeffPmpPctPerC, 2)
+                invStart = fmt(plan.inverter.startupV, 0)
+                invMin = fmt(plan.inverter.mpptMinV, 0)
+                invMax = fmt(plan.inverter.mpptMaxV, 0)
+                invAbsMax = fmt(plan.inverter.maxDcInputV, 0)
+                invMaxI = fmt(plan.inverter.maxInputCurrentPerMpptA, 1)
+                invKw = fmt(plan.inverter.ratedAcKw, 1)
+                ns = plan.nsPerString.toString()
+                np = plan.stringsPerInverter.toString()
+            } else if (kw != null) {
+                invKw = fmt(kw / 1.15, 1)
+            }
+            initialPrefill["modVoc"]?.takeIf { it.isNotBlank() }?.let { modVoc = it }
+            initialPrefill["modVmp"]?.takeIf { it.isNotBlank() }?.let { modVmp = it }
+            initialPrefill["modIsc"]?.takeIf { it.isNotBlank() }?.let { modIsc = it }
+            initialPrefill["modImp"]?.takeIf { it.isNotBlank() }?.let { modImp = it }
+            initialPrefill["modPmax"]?.takeIf { it.isNotBlank() }?.let { modPmax = it }
+            initialPrefill["betaVoc"]?.takeIf { it.isNotBlank() }?.let { betaVoc = it }
+            initialPrefill["gammaPmp"]?.takeIf { it.isNotBlank() }?.let { gammaPmp = it }
+            initialPrefill["invStart"]?.takeIf { it.isNotBlank() }?.let { invStart = it }
+            initialPrefill["invMin"]?.takeIf { it.isNotBlank() }?.let { invMin = it }
+            initialPrefill["invMax"]?.takeIf { it.isNotBlank() }?.let { invMax = it }
+            initialPrefill["invAbsMax"]?.takeIf { it.isNotBlank() }?.let { invAbsMax = it }
+            initialPrefill["invMaxI"]?.takeIf { it.isNotBlank() }?.let { invMaxI = it }
+            initialPrefill["invKw"]?.takeIf { it.isNotBlank() }?.let { invKw = it }
+            initialPrefill["ns"]?.takeIf { it.isNotBlank() }?.let { ns = it }
+            initialPrefill["np"]?.takeIf { it.isNotBlank() }?.let { np = it }
+            val src = initialPrefill["source"]?.takeIf { it.isNotBlank() }
+                ?: initialPrefill["jobCode"]?.takeIf { it.isNotBlank() }
+                ?: "RCC / Job Handoff"
+            val invLbl = initialPrefill["invModel"]?.takeIf { it.isNotBlank() } ?: "${invKw} kW Inverter"
+            handoffBanner = buildString {
+                append("Auto-loaded from $src: ")
+                kw?.let { append("${fmt(it, 1)} kWp · ") }
+                append("$invLbl · ${ns}S × ${np}P")
+            }
         }
-        initialPrefill["modVoc"]?.let { modVoc = it }
-        initialPrefill["modVmp"]?.let { modVmp = it }
-        initialPrefill["modIsc"]?.let { modIsc = it }
-        initialPrefill["modImp"]?.let { modImp = it }
-        initialPrefill["modPmax"]?.let { modPmax = it }
-        initialPrefill["betaVoc"]?.let { betaVoc = it }
-        initialPrefill["gammaPmp"]?.let { gammaPmp = it }
-        initialPrefill["invStart"]?.let { invStart = it }
-        initialPrefill["invMin"]?.let { invMin = it }
-        initialPrefill["invMax"]?.let { invMax = it }
-        initialPrefill["invAbsMax"]?.let { invAbsMax = it }
-        initialPrefill["invMaxI"]?.let { invMaxI = it }
-        initialPrefill["invKw"]?.let { invKw = it }
-        initialPrefill["ns"]?.let { ns = it }
-        initialPrefill["np"]?.let { np = it }
     }
 
     val result = remember(
@@ -213,6 +250,23 @@ private fun StringWindowSubPane(
                     "DC/AC Ratio" to "${fmt(result.dcAcRatio, 2)} (${fmt(result.arrayDcKw, 2)} kWp)"
                 ),
                 "Voc_cold = Voc_stc·Ns·(1 + β·(Tmin - 25)); Isc_des = 1.25·Np·Isc"
+            )
+        }
+    }
+
+    if (handoffBanner.isNotBlank()) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth().testTag("mppt_handoff_banner")
+        ) {
+            Text(
+                handoffBanner,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
             )
         }
     }
@@ -299,6 +353,37 @@ private fun StringWindowSubPane(
         )
 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HandoffButton("Send to DC Combiner", "mppt_handoff_dc_combiner") {
+                onHandoffToLab(
+                    "dc_combiner_spd_lab",
+                    mapOf(
+                        "source" to "MPPT & String Sizing",
+                        "ns" to ns,
+                        "np" to np,
+                        "voc" to modVoc,
+                        "isc" to modIsc,
+                        "betaVoc" to betaVoc,
+                        "minTemp" to minAmb,
+                        "arrayKw" to fmt(result.arrayDcKw, 2),
+                        "panelWatts" to modPmax
+                    )
+                )
+            }
+            HandoffButton("AC Breaker & Cable", "mppt_handoff_ac_cable") {
+                val acKw = invKw.toDoubleOrNull() ?: result.arrayDcKw.coerceAtLeast(1.0)
+                val is3p = acKw >= 8.0
+                onHandoffToLab(
+                    "motor_vfd_cable_lab",
+                    mapOf(
+                        "tab" to "CABLE",
+                        "source" to "MPPT String Lab",
+                        "invKw" to fmt(acKw, 1),
+                        "isThreePhase" to is3p.toString(),
+                        "voltageV" to if (is3p) "400" else "230",
+                        "pf" to "0.99"
+                    )
+                )
+            }
             HandoffButton("Send to Solar ROI", "mppt_handoff_solar_roi") {
                 onHandoffToLab("solar_roi_lab", mapOf("arrayKw" to fmt(result.arrayDcKw, 2)))
             }

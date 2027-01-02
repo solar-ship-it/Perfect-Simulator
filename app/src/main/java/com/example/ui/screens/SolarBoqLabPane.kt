@@ -119,13 +119,18 @@ fun SolarBoqLabPane(
     LaunchedEffect(initialPrefill) {
         if (initialPrefill.isNotEmpty()) {
             val tags = mutableListOf<String>()
+            initialPrefill["clientName"]?.takeIf { it.isNotBlank() }?.let { clientName = it; tags += it }
+            initialPrefill["siteLocation"]?.takeIf { it.isNotBlank() }?.let { siteLocation = it }
             initialPrefill["arrayKw"]?.let { systemKwText = it; tags += "${it} kWp" }
             initialPrefill["panelWatts"]?.let { panelWattsText = it }
             initialPrefill["panelModel"]?.let { panelModelText = it; tags += it }
             initialPrefill["invModel"]?.let { inverterModelText = it }
             initialPrefill["batteryKwh"]?.let { batteryKwhText = it; tags += "${it} kWh BESS" }
             initialPrefill["batteryModel"]?.let { batteryModelText = it }
-            initialPrefill["city"]?.let { siteLocation = "$it, Bangladesh"; tags += it }
+            initialPrefill["city"]?.takeIf { it.isNotBlank() }?.let {
+                if (initialPrefill["siteLocation"].isNullOrBlank()) siteLocation = "$it, Bangladesh"
+                tags += it
+            }
             initialPrefill["psh"]?.let { pshText = it; tags += "PSH $it" }
             initialPrefill["shadeLossPct"]?.let { shadeLossText = it; tags += "Shade $it%" }
             if (tags.isNotEmpty()) {
@@ -618,6 +623,8 @@ fun SolarBoqLabPane(
                 onHandoffToLab(
                     "solar_roi_lab",
                     mapOf(
+                        "clientName" to clientName,
+                        "siteLocation" to siteLocation,
                         "arrayKw" to systemKwText,
                         "psh" to pshText,
                         "shadeLossPct" to shadeLossText,
@@ -683,9 +690,28 @@ private fun BoqNum(label: String, value: String, onChange: (String) -> Unit, mod
 
 @Composable
 private fun BoqTotRow(label: String, value: String, bold: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
-        Text(value, style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMonoFontFamily, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold, color = if (bold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            value,
+            style = if (bold) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (bold) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

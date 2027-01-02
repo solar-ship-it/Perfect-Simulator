@@ -3,6 +3,11 @@ package com.example.data.storage
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import org.json.JSONObject
 import java.io.File
@@ -16,7 +21,11 @@ data class CompanyBrandingProfile(
     val email: String = "",
     val address: String = "",
     val licenseNo: String = "",
-    val logoFileName: String = ""
+    val logoFileName: String = "",
+    val watermarkEnabled: Boolean = true,
+    val watermarkOpacityPct: Int = 10,
+    val watermarkText: String = "",
+    val pdfFooterNote: String = ""
 ) {
     val hasBrandText: Boolean
         get() = companyName.isNotBlank() || phone.isNotBlank() || email.isNotBlank() || address.isNotBlank() || licenseNo.isNotBlank()
@@ -29,6 +38,9 @@ data class CompanyBrandingProfile(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .joinToString("  •  ")
+
+    fun resolvedWatermarkStamp(): String =
+        watermarkText.trim().ifBlank { companyName.trim() }
 }
 
 object CompanyBrandingStore {
@@ -65,7 +77,11 @@ object CompanyBrandingStore {
                 email = obj.optString("email", ""),
                 address = obj.optString("address", ""),
                 licenseNo = obj.optString("licenseNo", ""),
-                logoFileName = obj.optString("logoFileName", "")
+                logoFileName = obj.optString("logoFileName", ""),
+                watermarkEnabled = obj.optBoolean("watermarkEnabled", true),
+                watermarkOpacityPct = obj.optInt("watermarkOpacityPct", 10).coerceIn(4, 30),
+                watermarkText = obj.optString("watermarkText", ""),
+                pdfFooterNote = obj.optString("pdfFooterNote", "")
             )
         }.getOrDefault(CompanyBrandingProfile())
     }
@@ -78,7 +94,11 @@ object CompanyBrandingStore {
             email = profile.email.trim().take(80),
             address = profile.address.trim().take(140),
             licenseNo = profile.licenseNo.trim().take(60),
-            logoFileName = profile.logoFileName.trim().take(60)
+            logoFileName = profile.logoFileName.trim().take(60),
+            watermarkEnabled = profile.watermarkEnabled,
+            watermarkOpacityPct = profile.watermarkOpacityPct.coerceIn(4, 30),
+            watermarkText = profile.watermarkText.trim().take(60),
+            pdfFooterNote = profile.pdfFooterNote.trim().take(140)
         )
         val obj = JSONObject().apply {
             put("companyName", cleaned.companyName)
@@ -88,6 +108,10 @@ object CompanyBrandingStore {
             put("address", cleaned.address)
             put("licenseNo", cleaned.licenseNo)
             put("logoFileName", cleaned.logoFileName)
+            put("watermarkEnabled", cleaned.watermarkEnabled)
+            put("watermarkOpacityPct", cleaned.watermarkOpacityPct)
+            put("watermarkText", cleaned.watermarkText)
+            put("pdfFooterNote", cleaned.pdfFooterNote)
         }
         val dir = brandingDir(context)
         val tmp = File(dir, "$PROFILE_FILE.tmp")
@@ -158,5 +182,150 @@ object CompanyBrandingStore {
         val updated = current.copy(logoFileName = "")
         save(context, updated)
         return updated
+    }
+
+    fun drawPdfWatermark(
+        canvas: Canvas,
+        pageWidth: Float,
+        pageHeight: Float,
+        branding: CompanyBrandingProfile?,
+        logoBitmap: Bitmap?
+    ) {
+        if (branding == null || !branding.watermarkEnabled) return
+        val stampText = branding.resolvedWatermarkStamp()
+        val hasBitmap = logoBitmap != null && logoBitmap.width > 0 && logoBitmap.height > 0
+        if (!hasBitmap && stampText.isBlank()) return
+
+        val opacityPct = branding.watermarkOpacityPct.coerceIn(4, 30)
+        val bmpAlpha = (opacityPct * 255 / 100).coerceIn(10, 76)
+        val textAlpha = (bmpAlpha * 0.78f).toInt().coerceIn(8, 62)
+
+        val cx = pageWidth * 0.5f
+        val cy = pageHeight * 0.54f
+
+        if (hasBitmap && logoBitmap != null) {
+            val maxDim = minOf(pageWidth, pageHeight) * 0.36f
+            val scale = minOf(maxDim / logoBitmap.width, maxDim / logoBitmap.height)
+            val dw = logoBitmap.width * scale
+            val dh = logoBitmap.height * scale
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                alpha = bmpAlpha
+            }
+            val dest = RectF(cx - dw / 2f, cy - dh / 2f, cx + dw / 2f, cy + dh / 2f)
+            runCatching { canvas.drawBitmap(logoBitmap, null, dest, paint) }
+        }
+
+        if (stampText.isNotBlank()) {
+            val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(30, 41, 59)
+                alpha = textAlpha
+                textSize = if (pageWidth > 700f) 34f else 28f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.save()
+            val textY = if (hasBitmap) cy + minOf(pageWidth, pageHeight) * 0.23f else cy
+            canvas.rotate(-26f, cx, textY)
+            canvas.drawText(stampText.take(36), cx, textY, textPaint)
+            canvas.restore()
+        }
+    }
+
+    fun resolveFooterText(
+        branding: CompanyBrandingProfile?,
+        defaultDocTitle: String,
+        fallbackAppLabel: String = "Perfect Simulator"
+    ): String {
+        val customNote = branding?.pdfFooterNote?.trim().orEmpty()
+        val base = branding?.companyName?.trim()?.takeIf { it.isNotBlank() }?.let {
+            "$it • $defaultDocTitle"
+        } ?: "$fallbackAppLabel • $defaultDocTitle"
+        return if (customNote.isNotBlank()) "$customNote  |  $base" else base
+    }
+
+    /**
+     * Draws a crisp two-column Engineer Sign-Off & Client Acceptance block on PDFs.
+     * Returns total vertical height consumed (82f).
+     */
+    fun drawSignatureAcceptanceBlock(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        width: Float,
+        engineerName: String = "",
+        clientName: String = "",
+        dateStr: String = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.US).format(java.util.Date()),
+        branding: CompanyBrandingProfile? = null,
+        accentColor: Int = Color.rgb(15, 118, 110)
+    ): Float {
+        val blockH = 82f
+        val gap = 12f
+        val colW = ((width - gap) / 2f).coerceAtLeast(140f)
+        val rightX = x + colW + gap
+
+        val cNavy = Color.rgb(15, 23, 42)
+        val cSlate = Color.rgb(71, 85, 105)
+        val pBg = Paint().apply { color = Color.rgb(248, 250, 252) }
+        val pHeaderBar = Paint().apply { color = accentColor }
+        val pBorder = Paint().apply { color = Color.rgb(203, 213, 225); strokeWidth = 0.9f; style = Paint.Style.STROKE }
+        val pLine = Paint().apply { color = Color.rgb(148, 163, 184); strokeWidth = 0.9f }
+        val pHdrTxt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 7.6f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val pBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = cNavy
+            textSize = 8.0f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val pMuted = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = cSlate
+            textSize = 7.2f
+        }
+
+        // Left Column: Engineer Certification
+        canvas.drawRoundRect(RectF(x, y, x + colW, y + blockH), 5f, 5f, pBg)
+        canvas.drawRoundRect(RectF(x, y, x + colW, y + blockH), 5f, 5f, pBorder)
+        canvas.drawRect(x, y, x + colW, y + 17f, pHeaderBar)
+        canvas.drawText("PREPARED & CERTIFIED BY (ENGINEER)", x + 7f, y + 11.5f, pHdrTxt)
+
+        val resolvedEng = engineerName.trim().ifBlank { "Authorized Solar Design Engineer" }
+        val licPart = branding?.licenseNo?.trim()?.takeIf { it.isNotBlank() }?.let { " • Lic: $it" }.orEmpty()
+        canvas.drawText((resolvedEng + licPart).take(44), x + 7f, y + 30f, pBold)
+        canvas.drawText("EPC: ${(branding?.companyName?.trim()?.takeIf { it.isNotBlank() } ?: "Perfect Simulator Engineering").take(38)}", x + 7f, y + 41f, pMuted)
+        canvas.drawLine(x + 8f, y + 63f, x + colW - 8f, y + 63f, pLine)
+        canvas.drawText("Signature & Stamp", x + 8f, y + 74f, pMuted)
+        val dateLbl = "Date: $dateStr"
+        canvas.drawText(dateLbl, x + colW - 8f - pMuted.measureText(dateLbl), y + 74f, pMuted)
+
+        // Right Column: Client Acceptance
+        canvas.drawRoundRect(RectF(rightX, y, rightX + colW, y + blockH), 5f, 5f, pBg)
+        canvas.drawRoundRect(RectF(rightX, y, rightX + colW, y + blockH), 5f, 5f, pBorder)
+        canvas.drawRect(rightX, y, rightX + colW, y + 17f, pHeaderBar)
+        canvas.drawText("CLIENT ACCEPTANCE & APPROVAL", rightX + 7f, y + 11.5f, pHdrTxt)
+
+        val resolvedClient = clientName.trim().ifBlank { "Authorized Client Representative" }
+        canvas.drawText("Client / Owner: ${resolvedClient.take(30)}", rightX + 7f, y + 30f, pBold)
+
+        // Approval status checkboxes
+        val cbY = y + 36f
+        canvas.drawRect(rightX + 8f, cbY, rightX + 15f, cbY + 7f, pBorder)
+        canvas.drawText("Approved", rightX + 19f, cbY + 6.5f, pMuted)
+        val cb2X = rightX + 74f
+        canvas.drawRect(cb2X, cbY, cb2X + 7f, cbY + 7f, pBorder)
+        canvas.drawText("Approved w/ Notes", cb2X + 11f, cbY + 6.5f, pMuted)
+        val cb3X = rightX + 162f
+        if (cb3X + 46f < rightX + colW) {
+            canvas.drawRect(cb3X, cbY, cb3X + 7f, cbY + 7f, pBorder)
+            canvas.drawText("Revise", cb3X + 11f, cbY + 6.5f, pMuted)
+        }
+
+        canvas.drawLine(rightX + 8f, y + 63f, rightX + colW - 8f, y + 63f, pLine)
+        canvas.drawText("Authorized Signature & Name", rightX + 8f, y + 74f, pMuted)
+        val cDateLbl = "Date: ____/____/20__"
+        canvas.drawText(cDateLbl, rightX + colW - 8f - pMuted.measureText(cDateLbl), y + 74f, pMuted)
+
+        return blockH
     }
 }

@@ -710,7 +710,7 @@ private fun BodeMagnitudeCanvas(
             val lbl = "${dbVal.roundToInt()}dB"
             val layout = textMeasurer.measure(
                 lbl,
-                TextStyle(color = labColors.logicLow, fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily),
+                TextStyle(color = labColors.logicLow, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 1
             )
             drawText(layout, topLeft = Offset((padLeft - layout.size.width - 4f).coerceAtLeast(0f), y - layout.size.height / 2f))
@@ -726,7 +726,7 @@ private fun BodeMagnitudeCanvas(
             val decLabel = BodePlotEngine.formatFreqHz(fDec).replace(".00 ", " ").replace(".0 ", " ")
             val layout = textMeasurer.measure(
                 decLabel,
-                TextStyle(color = labColors.logicLow, fontSize = 8.sp, fontFamily = JetBrainsMonoFontFamily),
+                TextStyle(color = labColors.logicLow, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 1
             )
             drawText(layout, topLeft = Offset((gx - layout.size.width / 2f).coerceIn(padLeft, padLeft + plotW - layout.size.width), padTop + plotH + 4f))
@@ -840,7 +840,7 @@ private fun BodePhaseCanvas(
             )
             val layout = textMeasurer.measure(
                 "${deg.roundToInt()}°",
-                TextStyle(color = labColors.logicLow, fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily),
+                TextStyle(color = labColors.logicLow, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 1
             )
             drawText(layout, topLeft = Offset((padLeft - layout.size.width - 4f).coerceAtLeast(0f), y - layout.size.height / 2f))
@@ -856,7 +856,7 @@ private fun BodePhaseCanvas(
             val decLabel = BodePlotEngine.formatFreqHz(fDec).replace(".00 ", " ").replace(".0 ", " ")
             val layout = textMeasurer.measure(
                 decLabel,
-                TextStyle(color = labColors.logicLow, fontSize = 8.sp, fontFamily = JetBrainsMonoFontFamily),
+                TextStyle(color = labColors.logicLow, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily),
                 maxLines = 1
             )
             drawText(layout, topLeft = Offset((gx - layout.size.width / 2f).coerceIn(padLeft, padLeft + plotW - layout.size.width), padTop + plotH + 4f))

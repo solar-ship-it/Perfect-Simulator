@@ -91,11 +91,14 @@ object SiteAuditPdfExporter {
         var canvas = page.canvas
 
         fun drawFooter() {
+            CompanyBrandingStore.drawPdfWatermark(canvas, pageW.toFloat(), pageH.toFloat(), branding, logoBitmap)
             canvas.drawLine(margin, footerTop, pageW - margin, footerTop, linePaint)
-            val left = branding?.companyName?.takeIf { it.isNotBlank() }?.let {
-                "$it • Site Audit & Commissioning Report"
-            } ?: "Perfect Simulator v${BuildConfig.VERSION_NAME} • Site Audit & Commissioning Report"
-            canvas.drawText(left.take(78), margin, footerTop + 14f, mutedPaint)
+            val left = CompanyBrandingStore.resolveFooterText(
+                branding = branding,
+                defaultDocTitle = "Site Audit & Commissioning Report",
+                fallbackAppLabel = "Perfect Simulator v${BuildConfig.VERSION_NAME}"
+            )
+            canvas.drawText(left.take(86), margin, footerTop + 14f, mutedPaint)
             val pn = "Page $pageNum"
             canvas.drawText(pn, pageW - margin - mutedPaint.measureText(pn), footerTop + 14f, mutedPaint)
         }
@@ -147,8 +150,36 @@ object SiteAuditPdfExporter {
 
         var y = bannerH + 20f
 
+        val score = LocalReportHistoryStore.evaluateAuditScore(record)
+        val verdictColor = when (score.verdict) {
+            AuditVerdict.PASS -> passCol
+            AuditVerdict.CONDITIONAL -> attnCol
+            AuditVerdict.FAIL -> failCol
+        }
+
+        // Readiness Score & Verdict Card
+        canvas.drawText("1. AUDIT SCORE & COMMISSIONING VERDICT", margin, y, sectionPaint)
+        y += 8f
+        canvas.drawRect(margin, y, pageW - margin, y + 36f, bgCard)
+        canvas.drawLine(margin, y, pageW - margin, y, linePaint)
+        val vBox = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = verdictColor }
+        canvas.drawRoundRect(RectF(margin + 8f, y + 7f, margin + 128f, y + 29f), 4f, 4f, vBox)
+        canvas.drawText(
+            "${score.verdict.label} (${score.overallScorePct}%)",
+            margin + 14f,
+            y + 21f,
+            badgePaint
+        )
+        canvas.drawText(
+            "Checklist ${score.checklistScorePct}% (${score.passCount} Pass, ${score.attnCount} Attn, ${score.failCount} Fail, ${score.criticalFailCount} Crit)  •  Electrical ${score.electricalChecksPassed}/${score.electricalChecksTotal}",
+            margin + 138f,
+            y + 21f,
+            monoPaint
+        )
+        y += 48f
+
         // Site Summary Card
-        canvas.drawText("1. SITE SURVEY METADATA", margin, y, sectionPaint)
+        canvas.drawText("2. SITE SURVEY METADATA", margin, y, sectionPaint)
         y += 8f
         canvas.drawRect(margin, y, pageW - margin, y + 54f, bgCard)
         canvas.drawLine(margin, y, pageW - margin, y, linePaint)
@@ -162,15 +193,15 @@ object SiteAuditPdfExporter {
         y += 68f
 
         // Pre-Install Checklist
-        val passCnt = record.checklist.count { it.status == AuditCheckStatus.PASS }
-        val failCnt = record.checklist.count { it.status == AuditCheckStatus.FAIL }
-        val attnCnt = record.checklist.count { it.status == AuditCheckStatus.ATTENTION }
-        canvas.drawText("2. PRE-INSTALLATION & SAFETY CHECKLIST (Pass: $passCnt • Attn: $attnCnt • Fail: $failCnt)", margin, y, sectionPaint)
+        val passCnt = score.passCount
+        val failCnt = score.failCount
+        val attnCnt = score.attnCount
+        canvas.drawText("3. PRE-INSTALLATION & SAFETY CHECKLIST (Pass: $passCnt • Attn: $attnCnt • Fail: $failCnt • Score: ${score.checklistScorePct}%)", margin, y, sectionPaint)
         y += 8f
         canvas.drawRect(margin, y, pageW - margin, y + 18f, bgPrimary)
         boldPaint.color = Color.WHITE
-        canvas.drawText("Section", margin + 6f, y + 12f, boldPaint)
-        canvas.drawText("Inspection Item", margin + 96f, y + 12f, boldPaint)
+        canvas.drawText("Section / Wt", margin + 6f, y + 12f, boldPaint)
+        canvas.drawText("Inspection Item & Defect Note", margin + 96f, y + 12f, boldPaint)
         canvas.drawText("Status", pageW - margin - 52f, y + 12f, boldPaint)
         boldPaint.color = dark
         y += 18f
@@ -178,7 +209,8 @@ object SiteAuditPdfExporter {
         record.checklist.forEachIndexed { idx, item ->
             if (y + 20f > bodyBottom) y = newPage()
             if (idx % 2 == 1) canvas.drawRect(margin, y, pageW - margin, y + 18f, bgZebra)
-            canvas.drawText(item.section.take(15), margin + 6f, y + 12f, mutedPaint)
+            val secLabel = if (item.critical) "${item.section.take(10)} [CRIT]" else "${item.section.take(11)} W${item.weight}"
+            canvas.drawText(secLabel, margin + 6f, y + 12f, mutedPaint)
             val txt = if (item.note.isNotBlank()) "${item.title} (${item.note})" else item.title
             canvas.drawText(txt.take(66), margin + 96f, y + 12f, bodyPaint)
             val bColor = when (item.status) {
@@ -200,7 +232,7 @@ object SiteAuditPdfExporter {
         if (y + 90f > bodyBottom) y = newPage()
 
         // PV String Commissioning Log
-        canvas.drawText("3. PV STRING COMMISSIONING LOG (IEC 62446)", margin, y, sectionPaint)
+        canvas.drawText("4. PV STRING COMMISSIONING LOG (IEC 62446)", margin, y, sectionPaint)
         y += 8f
         canvas.drawRect(margin, y, pageW - margin, y + 18f, bgPrimary)
         boldPaint.color = Color.WHITE
@@ -251,7 +283,7 @@ object SiteAuditPdfExporter {
         if (y + 92f > bodyBottom) y = newPage()
 
         // Earthing, AC & RCD Tests
-        canvas.drawText("4. EARTHING, AC VOLTAGE & RCD VERIFICATION", margin, y, sectionPaint)
+        canvas.drawText("5. EARTHING, AC VOLTAGE & RCD VERIFICATION", margin, y, sectionPaint)
         y += 8f
         canvas.drawRect(margin, y, pageW - margin, y + 48f, bgCard)
         canvas.drawLine(margin, y, pageW - margin, y, linePaint)
@@ -276,12 +308,18 @@ object SiteAuditPdfExporter {
             y += 22f
         }
 
-        if (y + 52f > bodyBottom) y = newPage()
-        y += 26f
-        canvas.drawLine(margin, y, margin + 175f, y, linePaint)
-        canvas.drawText("Commissioning Engineer & Signature", margin, y + 12f, mutedPaint)
-        canvas.drawLine(pageW - margin - 175f, y, pageW - margin, y, linePaint)
-        canvas.drawText("Client / Utility Witness & Date", pageW - margin - 175f, y + 12f, mutedPaint)
+        if (y + 94f > bodyBottom) y = newPage()
+        y += 8f
+        CompanyBrandingStore.drawSignatureAcceptanceBlock(
+            canvas = canvas,
+            x = margin,
+            y = y,
+            width = contentW,
+            engineerName = record.inspectorName,
+            clientName = record.clientName,
+            branding = branding,
+            accentColor = primary
+        )
 
         drawFooter()
         doc.finishPage(page)

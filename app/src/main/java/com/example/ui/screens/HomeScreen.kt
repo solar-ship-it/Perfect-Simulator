@@ -18,12 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.data.storage.ClientJobStore
 import com.example.domain.reference.GlobalAppSearch
 import com.example.domain.reference.GlobalSearchHit
 import com.example.domain.reference.GlobalSearchKind
@@ -133,7 +135,8 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
@@ -350,7 +353,7 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Open Studio", maxLines = 1)
+                            Text("Open Studio", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         FilledTonalButton(
                             onClick = { showNewDialog = true },
@@ -358,7 +361,7 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("New Circuit", maxLines = 1)
+                            Text("New Circuit", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -368,7 +371,7 @@ fun HomeScreen(
         // Minimal 2x3 Quick Launch Grid
         item {
             val calcCount = remember {
-                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 31
+                EngineeringCalculators.all.count { it.category != "Electrical Conversions" } + 34
             }
             val convCount = remember {
                 ElectricalConversionCalculators.all.count { it.category == "Electrical Conversions" } +
@@ -429,17 +432,47 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f).testTag("home_nav_dictionary")
                     )
                 }
-                val datasheetCount = remember {
-                    SolarEquipmentCatalog.panels.size + SolarEquipmentCatalog.inverters.size
-                }
+                val homeContext = LocalContext.current
+                val activeJob = remember(activeProject.id) { ClientJobStore.getActiveJob(homeContext) }
+                QuickLaunchTile(
+                    title = "Client Job Folders",
+                    subtitle = if (activeJob != null) {
+                        "Active: ${activeJob.jobCode} · ${activeJob.clientName} (${String.format(java.util.Locale.US, "%.0f", activeJob.systemKwp)} kWp)"
+                    } else {
+                        "Link solar layout, ROI, BOQ, audit & sign-off markups per client"
+                    },
+                    icon = Icons.Default.FolderShared,
+                    tint = MaterialTheme.colorScheme.primary,
+                    showChevron = true,
+                    onClick = { onOpenToolKey("calc:client_jobs_hub") },
+                    modifier = Modifier.fillMaxWidth().testTag("home_nav_client_jobs")
+                )
+                QuickLaunchTile(
+                    title = "Solar Design Tools",
+                    subtitle = "21 layout, shade, datasheets, sizing, BESS, BOQ & audit tools",
+                    icon = Icons.Default.SolarPower,
+                    tint = labColors.warningColor,
+                    showChevron = true,
+                    onClick = { onOpenToolKey("calc:solar_design_tools_hub") },
+                    modifier = Modifier.fillMaxWidth().testTag("home_nav_solar_design_tools")
+                )
                 QuickLaunchTile(
                     title = "Datasheet Directory",
-                    subtitle = "$datasheetCount PV panels, inverters & SREDA status",
-                    icon = Icons.Default.SolarPower,
-                    tint = MaterialTheme.colorScheme.primary,
+                    subtitle = "${SolarEquipmentCatalog.panels.size} panels & ${SolarEquipmentCatalog.inverters.size} inverters · SREDA match",
+                    icon = Icons.Default.Verified,
+                    tint = labColors.currentFlow,
                     showChevron = true,
                     onClick = { onOpenToolKey("calc:solar_datasheet_lab") },
                     modifier = Modifier.fillMaxWidth().testTag("home_nav_datasheet_directory")
+                )
+                QuickLaunchTile(
+                    title = "Report Tools",
+                    subtitle = "12 PDF, BOQ, audit, inspection & export tools",
+                    icon = Icons.Default.Assessment,
+                    tint = labColors.logicHigh,
+                    showChevron = true,
+                    onClick = { onOpenToolKey("calc:report_tools_hub") },
+                    modifier = Modifier.fillMaxWidth().testTag("home_nav_report_tools")
                 )
             }
         }
@@ -456,7 +489,8 @@ fun HomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
                             Icon(
                                 Icons.Default.Star,
@@ -464,7 +498,7 @@ fun HomeScreen(
                                 tint = labColors.warningColor,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Text("Pinned Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Pinned Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(
                             "${favoriteToolKeys.size} saved",
@@ -501,7 +535,7 @@ fun HomeScreen(
                                         tint = labColors.warningColor,
                                         modifier = Modifier.size(18.dp)
                                     )
-                                    Column {
+                                    Column(Modifier.weight(1f, fill = false)) {
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.labelLarge,
@@ -512,7 +546,9 @@ fun HomeScreen(
                                         Text(
                                             text = if (isConv) "Converter" else "Calculator",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -534,7 +570,8 @@ fun HomeScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         ) {
                             Icon(
                                 Icons.Default.History,
@@ -542,7 +579,7 @@ fun HomeScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Text("Recent Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text("Recent Tools", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         TextButton(
                             onClick = onClearRecentTools,
@@ -607,10 +644,11 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(mod.icon, contentDescription = null, tint = labColors.voltagePositive, modifier = Modifier.size(20.dp))
-                                Text(mod.mode.shortName, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall, color = labColors.currentFlow)
+                                Spacer(Modifier.width(6.dp))
+                                Text(mod.mode.shortName, fontFamily = JetBrainsMonoFontFamily, style = MaterialTheme.typography.labelSmall, color = labColors.currentFlow, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(mod.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(mod.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(mod.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(mod.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -724,9 +762,9 @@ private fun QuickLaunchTile(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (showChevron) {
                 Icon(
@@ -743,12 +781,16 @@ private fun QuickLaunchTile(
 private fun resolveToolDisplayTitle(toolKey: String): String {
     val id = toolKey.substringAfter(':')
     return when (id) {
+        "client_jobs_hub" -> "Client Job Folders"
+        "report_tools_hub" -> "Report Tools"
+        "solar_design_tools_hub" -> "Solar Design Tools"
+        "rcc_solar_layout_lab" -> "RCC Roof Layout & Shade"
         "substation_protection_lab" -> "Substation & Protection Relay"
         "bess_dispatch_lab" -> "Dynamic BESS Peak Shaving"
         "solar_boq_tender_lab" -> "Automated Tender BOQ Pricing"
         "site_inspection_inspector_lab" -> "Site Photo Tag & Voice Inspector"
         "scada_telemetry_lab" -> "IEC 61850 & Modbus SCADA"
-        "cloud_sync_markup_lab" -> "Cloud Project Sync & Markups"
+        "cloud_sync_markup_lab" -> "Project Review & PDF Sign-Off"
         "solar_3d_rooftop_lab" -> "3D Rooftop Solar Heatmap"
         "thermal_drone_inspector_lab" -> "Thermal Drone Thermography"
         "bd_solar_shadow_lab" -> "BD Solar Shadow & Weather"

@@ -63,9 +63,13 @@ fun SolarRoiCalculatorPane(
     var lastCity by remember { mutableStateOf("") }
     var lastPanelModel by remember { mutableStateOf("") }
     var lastInvModel by remember { mutableStateOf("") }
+    var lastClientName by remember { mutableStateOf("") }
+    var lastSiteLocation by remember { mutableStateOf("") }
 
     LaunchedEffect(initialPrefill) {
         val badges = mutableListOf<String>()
+        initialPrefill["clientName"]?.takeIf { it.isNotBlank() }?.let { lastClientName = it; badges += it }
+        initialPrefill["siteLocation"]?.takeIf { it.isNotBlank() }?.let { lastSiteLocation = it }
         initialPrefill["arrayKw"]?.let { kw ->
             kwText = kw
             badges += "${kw} kWp"
@@ -320,13 +324,13 @@ fun SolarRoiCalculatorPane(
                             onClick = { onOpenSolarTemplate(CircuitTemplates.solarOnGridSystem()) },
                             modifier = Modifier.weight(1f).testTag("open_ongrid_tpl_btn")
                         ) {
-                            Text("On-Grid", maxLines = 1, softWrap = false)
+                            Text("On-Grid", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         FilledTonalButton(
                             onClick = { onOpenSolarTemplate(CircuitTemplates.solarOffGridSystem()) },
                             modifier = Modifier.weight(1f).testTag("open_offgrid_tpl_btn")
                         ) {
-                            Text("Off-Grid", maxLines = 1, softWrap = false)
+                            Text("Off-Grid", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -334,13 +338,13 @@ fun SolarRoiCalculatorPane(
                             onClick = { onOpenSolarTemplate(CircuitTemplates.solarHybridSystem()) },
                             modifier = Modifier.weight(1f).testTag("open_hybrid_tpl_btn")
                         ) {
-                            Text("Hybrid PV", maxLines = 1, softWrap = false)
+                            Text("Hybrid PV", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = { onOpenSolarTemplate(CircuitTemplates.solarNetMeteringDiagram()) },
                             modifier = Modifier.weight(1f).testTag("open_net_metering_tpl_btn")
                         ) {
-                            Text("Net Metering", maxLines = 1, softWrap = false)
+                            Text("Net Metering", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,7 +359,7 @@ fun SolarRoiCalculatorPane(
                         ) {
                             Icon(Icons.Default.SolarPower, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("MPPT Suite", maxLines = 1, softWrap = false)
+                            Text("MPPT Suite", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = {
@@ -365,6 +369,8 @@ fun SolarRoiCalculatorPane(
                                         put("arrayKw", kwText)
                                         put("psh", pshText)
                                         put("shadeLossPct", lastShadePct)
+                                        if (lastClientName.isNotBlank()) put("clientName", lastClientName)
+                                        if (lastSiteLocation.isNotBlank()) put("siteLocation", lastSiteLocation)
                                         if (lastCity.isNotBlank()) put("city", lastCity)
                                         if (lastPanelModel.isNotBlank()) put("panelModel", lastPanelModel)
                                         if (lastInvModel.isNotBlank()) put("invModel", lastInvModel)
@@ -375,7 +381,7 @@ fun SolarRoiCalculatorPane(
                         ) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("BOQ & PDF", maxLines = 1, softWrap = false)
+                            Text("BOQ & PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

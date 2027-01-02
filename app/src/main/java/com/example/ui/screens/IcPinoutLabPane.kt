@@ -279,7 +279,7 @@ fun IcPinoutLabPane(
                             Text(
                                 text = ic.name,
                                 maxLines = 1,
-                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
                             )
                         },

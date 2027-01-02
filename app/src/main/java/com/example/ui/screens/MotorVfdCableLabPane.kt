@@ -22,8 +22,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.settings.SavedLabPreset
 import com.example.domain.calculators.MotorVfdCableEngine
@@ -545,17 +547,77 @@ private fun CableDropSubPane(
     var isThreePhase by rememberSaveable { mutableStateOf(true) }
     var isCopper by rememberSaveable { mutableStateOf(true) }
     var isXlpe by rememberSaveable { mutableStateOf(true) }
+    var invKwText by rememberSaveable { mutableStateOf("") }
     var currentText by rememberSaveable { mutableStateOf("45") }
     var voltageText by rememberSaveable { mutableStateOf("400") }
     var lengthText by rememberSaveable { mutableStateOf("40") }
     var pfText by rememberSaveable { mutableStateOf("0.85") }
     var maxDropText by rememberSaveable { mutableStateOf("3") }
+    var handoffBanner by rememberSaveable { mutableStateOf("") }
     var showSaveDialog by remember { mutableStateOf(false) }
     var saveName by remember { mutableStateOf("") }
 
+    fun applyInverterKw(kwStr: String, threePhase: Boolean, voltStr: String, pfStr: String) {
+        val kw = kwStr.toDoubleOrNull() ?: return
+        if (kw <= 0.0) return
+        val v = (voltStr.toDoubleOrNull() ?: if (threePhase) 400.0 else 230.0).coerceAtLeast(100.0)
+        val pfVal = (pfStr.toDoubleOrNull() ?: 0.99).coerceIn(0.5, 1.0)
+        val calcA = if (threePhase) {
+            (kw * 1000.0) / (kotlin.math.sqrt(3.0) * v * pfVal)
+        } else {
+            (kw * 1000.0) / (v * pfVal)
+        }
+        currentText = MotorVfdCableEngine.formatNum(calcA, 1)
+    }
+
     LaunchedEffect(initialPrefill) {
-        initialPrefill["currentA"]?.takeIf { it.isNotBlank() }?.let { currentText = it }
-        initialPrefill["voltageV"]?.takeIf { it.isNotBlank() }?.let { voltageText = it }
+        if (initialPrefill.isEmpty()) return@LaunchedEffect
+        val phaseHint = initialPrefill["isThreePhase"]?.toBooleanStrictOrNull()
+        if (phaseHint != null) {
+            isThreePhase = phaseHint
+        }
+        val voltHint = initialPrefill["voltageV"]?.takeIf { it.isNotBlank() }
+        if (voltHint != null) {
+            voltageText = voltHint
+        } else if (phaseHint != null) {
+            voltageText = if (phaseHint) "400" else "230"
+        }
+        val pfHint = initialPrefill["pf"]?.takeIf { it.isNotBlank() }
+        if (pfHint != null) {
+            pfText = pfHint
+        } else if (initialPrefill["invKw"] != null || initialPrefill["totalAcKw"] != null) {
+            pfText = "0.99"
+        }
+        initialPrefill["lengthM"]?.takeIf { it.isNotBlank() }?.let { lengthText = it }
+        val kwHint = initialPrefill["totalAcKw"]?.takeIf { it.isNotBlank() }
+            ?: initialPrefill["invKw"]?.takeIf { it.isNotBlank() }
+        val curHint = initialPrefill["currentA"]?.takeIf { it.isNotBlank() }
+        if (kwHint != null) {
+            invKwText = kwHint
+            if (curHint != null) {
+                currentText = curHint
+            } else {
+                applyInverterKw(kwHint, isThreePhase, voltageText, pfText)
+            }
+        } else if (curHint != null) {
+            currentText = curHint
+        }
+        val src = initialPrefill["source"]?.takeIf { it.isNotBlank() }
+            ?: initialPrefill["clientName"]?.takeIf { it.isNotBlank() }
+        val invModel = initialPrefill["invModel"]?.takeIf { it.isNotBlank() }
+        if (src != null || kwHint != null || curHint != null) {
+            handoffBanner = listOfNotNull(
+                src?.let { "From $it" },
+                kwHint?.let { "$it kW AC" },
+                invModel?.take(26),
+                "I = $currentText A @ ${voltageText}V"
+            ).joinToString(" • ")
+        }
+    }
+
+    val currentVal = currentText.toDoubleOrNull() ?: 0.0
+    val breakerRec = remember(currentVal, isThreePhase) {
+        if (currentVal > 0.0) MotorVfdCableEngine.recommendBreakerForCurrent(currentVal, isThreePhase) else null
     }
 
     val res = remember(isThreePhase, isCopper, isXlpe, currentText, voltageText, lengthText, pfText, maxDropText) {
@@ -571,19 +633,21 @@ private fun CableDropSubPane(
         )
     }
 
-    LaunchedEffect(res, isCopper, isXlpe) {
+    LaunchedEffect(res, breakerRec, isCopper, isXlpe) {
         if (res.isValid) {
             val mat = "${if (isCopper) "Cu" else "Al"} ${if (isXlpe) "XLPE" else "PVC"}"
+            val brkText = breakerRec?.let { "${it.breakerType} ${it.ratingA} A ${it.polesLabel}" } ?: "—"
             onReportSnapshot(
                 listOf(
                     "Cable Type" to "$mat (${if (isThreePhase) "3φ" else "1φ"})",
                     "Load / Run" to "${currentText} A @ ${voltageText} V, ${lengthText} m",
+                    "Recommended AC Breaker" to brkText,
                     "Recommended Size" to "${if (res.parallelRuns > 1) "${res.parallelRuns}× " else ""}${MotorVfdCableEngine.formatNum(res.recommendedMm2, 1)} mm²",
                     "Voltage Drop" to "${MotorVfdCableEngine.formatNum(res.voltageDropV, 2)} V (${MotorVfdCableEngine.formatNum(res.voltageDropPct, 2)}%)",
                     "Cable Loss" to "${MotorVfdCableEngine.formatNum(res.powerLossW, 1)} W",
                     "Limiting Factor" to res.limitingFactor
                 ),
-                "ΔV = k·I·L·(R·cosφ + X·sinφ) | k = √3 (3φ) or 2 (1φ)"
+                "ΔV = k·I·L·(R·cosφ + X·sinφ) | Breaker ≥ 1.25×I_rated"
             )
         }
     }
@@ -637,9 +701,43 @@ private fun CableDropSubPane(
         }
     }
 
+    if (handoffBanner.isNotBlank()) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().testTag("cable_handoff_banner")
+        ) {
+            Text(
+                text = handoffBanner,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+            )
+        }
+    }
+
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected = isThreePhase, onClick = { isThreePhase = true }, label = { Text("3-Phase") })
-        FilterChip(selected = !isThreePhase, onClick = { isThreePhase = false }, label = { Text("1-Phase") })
+        FilterChip(
+            selected = isThreePhase,
+            onClick = {
+                isThreePhase = true
+                if (voltageText == "230") voltageText = "400"
+                applyInverterKw(invKwText, true, voltageText, pfText)
+            },
+            label = { Text("3-Phase") }
+        )
+        FilterChip(
+            selected = !isThreePhase,
+            onClick = {
+                isThreePhase = false
+                if (voltageText == "400") voltageText = "230"
+                applyInverterKw(invKwText, false, voltageText, pfText)
+            },
+            label = { Text("1-Phase") }
+        )
         FilterChip(selected = isCopper, onClick = { isCopper = true }, label = { Text("Copper") })
         FilterChip(selected = !isCopper, onClick = { isCopper = false }, label = { Text("Aluminum") })
         FilterChip(selected = isXlpe, onClick = { isXlpe = true }, label = { Text("XLPE 90°C") })
@@ -647,11 +745,20 @@ private fun CableDropSubPane(
     }
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MotorNumField(
+            value = invKwText,
+            onValueChange = {
+                invKwText = it
+                applyInverterKw(it, isThreePhase, voltageText, pfText)
+            },
+            label = "Inv / Load (kW)",
+            modifier = Modifier.weight(1f).testTag("cable_inv_kw_input")
+        )
         MotorNumField(currentText, { currentText = it }, "Current (A)", Modifier.weight(1f).testTag("cable_current_input"))
         MotorNumField(voltageText, { voltageText = it }, "Voltage (V)", Modifier.weight(1f))
-        MotorNumField(lengthText, { lengthText = it }, "Length (m)", Modifier.weight(1f))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MotorNumField(lengthText, { lengthText = it }, "Length (m)", Modifier.weight(1f))
         MotorNumField(pfText, { pfText = it }, "PF (cosφ)", Modifier.weight(1f))
         MotorNumField(maxDropText, { maxDropText = it }, "Max Drop (%)", Modifier.weight(1f))
     }
@@ -684,6 +791,14 @@ private fun CableDropSubPane(
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                breakerRec?.let { brk ->
+                    Box(modifier = Modifier.semantics(mergeDescendants = true) {}.testTag("cable_ac_breaker_row")) {
+                        CopyableMonoRow(
+                            "Recommended AC Breaker",
+                            "${brk.breakerType} ${brk.ratingA} A ${brk.polesLabel} (1.25× In = ${MotorVfdCableEngine.formatNum(brk.designCurrentA, 1)} A)"
+                        )
+                    }
+                }
                 CopyableMonoRow("Cable Ampacity", "${MotorVfdCableEngine.formatNum(res.ampacityA, 0)} A")
                 CopyableMonoRow("Voltage Drop", "${MotorVfdCableEngine.formatNum(res.voltageDropV, 2)} V (${MotorVfdCableEngine.formatNum(res.voltageDropPct, 2)}%)")
                 CopyableMonoRow("Receiving End Voltage", "${MotorVfdCableEngine.formatNum(res.endVoltageV, 1)} V")

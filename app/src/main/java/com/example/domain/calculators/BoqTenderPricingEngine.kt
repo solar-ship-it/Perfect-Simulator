@@ -25,7 +25,8 @@ data class TenderBoqLineItem(
     val qty: Double,
     val unit: String,
     val unitRateBdt: Double,
-    val totalBdt: Double
+    val totalBdt: Double,
+    val id: String = ""
 )
 
 data class TenderBoqResult(
@@ -140,25 +141,53 @@ object BoqTenderPricingEngine {
             )
         )
 
-        val subtotal = panelTotal + invTotal + battTotal + txTotal + structTotal + cablingTotal + laborTotal
-        val vat = subtotal * (input.vatRatePct / 100.0)
-        val contingency = subtotal * (input.contingencyPct / 100.0)
-        val epcMargin = subtotal * (input.epcMarginPct / 100.0)
+        val withIds = items.mapIndexed { idx, item ->
+            if (item.id.isBlank()) item.copy(id = "boq_${idx + 1}") else item
+        }
+        return recalculateFromItems(
+            items = withIds,
+            systemCapacityKwp = input.systemCapacityKwp,
+            vatRatePct = input.vatRatePct,
+            contingencyPct = input.contingencyPct,
+            epcMarginPct = input.epcMarginPct
+        )
+    }
+
+    fun recalculateFromItems(
+        items: List<TenderBoqLineItem>,
+        systemCapacityKwp: Double,
+        vatRatePct: Double,
+        contingencyPct: Double,
+        epcMarginPct: Double
+    ): TenderBoqResult {
+        val wp = (systemCapacityKwp * 1000.0).coerceAtLeast(1.0)
+        val normalized = items.mapIndexed { idx, it ->
+            val safeQty = it.qty.coerceAtLeast(0.0)
+            val safeRate = it.unitRateBdt.coerceAtLeast(0.0)
+            it.copy(
+                id = it.id.ifBlank { "boq_${idx + 1}" },
+                qty = safeQty,
+                unitRateBdt = safeRate,
+                totalBdt = safeQty * safeRate
+            )
+        }
+        val subtotal = normalized.sumOf { it.totalBdt }
+        val vat = subtotal * (vatRatePct.coerceIn(0.0, 50.0) / 100.0)
+        val contingency = subtotal * (contingencyPct.coerceIn(0.0, 50.0) / 100.0)
+        val epcMargin = subtotal * (epcMarginPct.coerceIn(0.0, 60.0) / 100.0)
         val grandTotal = subtotal + vat + contingency + epcMargin
 
-        val costPerW = if (wp > 0) grandTotal / wp else 0.0
-        val usdRate = 117.5 // 1 USD = 117.5 BDT approx
-        val costPerWpUsd = costPerW / usdRate
-
+        val costPerW = grandTotal / wp
+        val usdRate = 117.5
         return TenderBoqResult(
-            items = items,
+            items = normalized,
             subtotalBdt = subtotal,
             vatBdt = vat,
             contingencyBdt = contingency,
             epcMarginBdt = epcMargin,
             grandTotalBdt = grandTotal,
             costPerWattBdt = costPerW,
-            costPerWpUsd = costPerWpUsd
+            costPerWpUsd = costPerW / usdRate
         )
     }
 }

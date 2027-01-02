@@ -66,13 +66,15 @@ fun ComponentLibraryScreen(
                     "Part Library ($totalCount)",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     "Tap any component to place on canvas",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             OutlinedButton(
@@ -82,7 +84,7 @@ fun ComponentLibraryScreen(
             ) {
                 Icon(Icons.Default.Extension, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Custom", maxLines = 1, softWrap = false)
+                Text("Custom", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 

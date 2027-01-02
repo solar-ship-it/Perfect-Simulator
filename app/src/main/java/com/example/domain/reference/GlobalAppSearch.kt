@@ -25,11 +25,19 @@ data class GlobalSearchHit(
 object GlobalAppSearch {
 
     private val featuredCalculators = listOf(
+        Triple("client_jobs_hub", "Client Job Folders", "Unified client project folders linking RCC layout, ROI, BOQ, site audits, review markups, copy & email dossiers"),
+        Triple("report_tools_hub", "Report Tools", "All PDF proposals, tender BOQ, site audits, inspections, thermography, CAD exports & analysis reports in one hub"),
+        Triple("solar_design_tools_hub", "Solar Design Tools", "All 21 solar layout, shade, RCC roof, MPPT, datasheets, pump, BESS, BOQ, ROI & audit tools in one hub"),
+        Triple("rcc_solar_layout_lab", "RCC Roof Layout & Shade", "RCC flat building solar panel layout calculator, parapet & water tank shadows, wind uplift ballast load & mounting BOM"),
+        Triple("scada_telemetry_lab", "IEC 61850 & Modbus SCADA", "Substation automation telemetry, Modbus TCP holding registers 40001-40005, alarms and remote 11kV VCB control"),
+        Triple("cloud_sync_markup_lab", "Project Review & Markup Log", "Engineering review markups, blockers, resolution notes, branded Sign-Off PDF export, copy summary & email share"),
+        Triple("solar_3d_rooftop_lab", "3D Rooftop Solar Heatmap", "Interactive rooftop geometry, tilt, azimuth, inter-row pitch, shading loss and PR yield estimation"),
+        Triple("thermal_drone_inspector_lab", "Thermal Drone Thermography", "Infrared hotspot inspection, bypass diode fault detection, delta-T analysis and corrective actions"),
         Triple("bess_dispatch_lab", "Dynamic BESS Peak Shaving", "24-hr microgrid load dispatch, battery SoC, peak shaving reduction & monthly tariff savings in BDT/USD"),
         Triple("solar_boq_tender_lab", "Automated Tender BOQ Pricing", "Itemized equipment, VAT, contingency, EPC margin, unit cost/Wp & net-metering application PDF"),
         Triple("site_inspection_inspector_lab", "Site Photo Tag & Voice Inspector", "Offline field evidence photo tagging, voice memo transcripts and defect severity logging"),
         Triple("bd_solar_shadow_lab", "BD Solar Shadow & Weather", "Bangladesh 10-city shadow analysis, sun-path, solar calendar & live Open-Meteo GHI"),
-        Triple("solar_datasheet_lab", "PV & Inverter Datasheets", "SREDA BD enlisted LONGi, Jinko, TW, JA, Omera, Trina, Canadian Solar, Astronergy, Risen, Yingli, Solis, Growatt, Deye, GoodWe, SolaX, Gospower, Huawei, Hopetrek, Lesso, Crown, Sungrow, Sofar, SMA, Fronius, Sunways"),
+        Triple("solar_datasheet_lab", "PV & Inverter Datasheets", "SREDA BD enlisted LONGi, Jinko, TW, JA, Omera, Trina, Canadian Solar, Astronergy, Risen, Yingli, GCL, Sunman, Solis, Growatt, Deye, GoodWe, SolaX, Gospower, Huawei, Hopetrek, Lesso, Crown, Sungrow, Sofar, SMA, Fronius, Sunways, SAJ, Chint Power, KACO, Inhenergy"),
         Triple("solar_boq_lab", "Solar BOQ & Proposal PDF", "Turnkey solar pricing, BDT/USD/EUR bill of quantities, VAT, margin & A4 PDF proposal"),
         Triple("solar_audit_lab", "Site Audit & Commissioning", "Solar site survey checklist, IEC 62446 PV string Voc/Isc/IR test log, earthing, RCD, local history & branded PDF"),
         Triple("dc_combiner_spd_lab", "DC Combiner, SPD & Earth", "gPV string fuse 1.56x Isc, DC isolator, Cu/Al cable V-drop, Type I+II SPD, PE bonding & Dwight earth pits"),

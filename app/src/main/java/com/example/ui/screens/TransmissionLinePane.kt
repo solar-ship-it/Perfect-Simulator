@@ -486,7 +486,7 @@ fun TransmissionLinePane(
                         ) {
                             Icon(Icons.Default.FileDownload, contentDescription = "Export Touchstone S2P", modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Export .s2p", maxLines = 1, softWrap = false)
+                            Text("Export .s2p", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

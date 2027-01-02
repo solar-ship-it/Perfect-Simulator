@@ -6,10 +6,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.example.domain.reference.DictionaryLabLinks
 import com.example.domain.reference.ElectricalDictionary
 import com.example.domain.reference.GlobalAppSearch
 import com.example.domain.reference.SolarEquipmentCatalog
+import com.example.domain.reference.SredaLiveRegistrySync
+import com.example.domain.reference.SredaRegistryCategory
 import com.example.domain.reference.SredaStatus
 import com.example.domain.registry.CircuitTemplates
 import com.example.ui.screens.CalculatorsScreen
@@ -76,6 +79,16 @@ class SolarDatasheetLabTest {
         }
         assertTrue(SolarEquipmentCatalog.inverters.any { it.brand == "Crown" && it.model == "VMGI-5KW-SP" && it.sredaStatus == SredaStatus.LISTED_BRAND })
         assertTrue(SolarEquipmentCatalog.inverters.any { it.brand == "Crown" && it.model == "VMGI-25KW" && it.sredaStatus == SredaStatus.LISTED_BRAND })
+        listOf("GCL", "Sunman").forEach { brand ->
+            assertTrue("Missing SREDA panel brand $brand", SolarEquipmentCatalog.panels.any { it.brand == brand })
+        }
+        listOf("SAJ", "Chint Power", "KACO", "Inhenergy").forEach { brand ->
+            assertTrue("Missing SREDA inverter brand $brand", SolarEquipmentCatalog.inverters.any { it.brand == brand })
+        }
+        assertTrue(SolarEquipmentCatalog.panels.any { it.model == "GCL-NT12R/66GDF625" })
+        assertTrue(SolarEquipmentCatalog.panels.any { it.model == "SMF520J-12X12UW" })
+        assertTrue(SolarEquipmentCatalog.inverters.any { it.model == "GW3000-XS-30" && it.phaseLabel == "1Φ" })
+        assertTrue(SolarEquipmentCatalog.inverters.any { it.model == "SCA125K-T-EU" && it.phaseLabel == "3Φ" })
     }
 
     @Test
@@ -167,8 +180,9 @@ class SolarDatasheetLabTest {
         assertNotNull(handoffPrefill["invMax"])
         assertNotNull(handoffPrefill["ns"])
 
-        composeTestRule.onNodeWithTag("sd_sreda_row_omera_solar").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("sd_sreda_row_huawei").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sd_brand_compliance_table").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sd_sreda_row_omera_solar").assertExists()
+        composeTestRule.onNodeWithTag("sd_sreda_row_huawei").assertExists()
     }
 
     @Test
@@ -203,7 +217,81 @@ class SolarDatasheetLabTest {
         }
 
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_nav_datasheet_directory").performClick()
+        composeTestRule.onNodeWithTag("home_nav_datasheet_directory").performScrollTo().performClick()
         assertEquals("calc:solar_datasheet_lab", openedToolKey)
+        composeTestRule.onNodeWithTag("home_nav_solar_design_tools").performScrollTo().performClick()
+        assertEquals("calc:solar_design_tools_hub", openedToolKey)
+    }
+
+    @Test
+    fun sredaLiveRegistrySync_parsesHtmlAndDelimitedTables() {
+        val sampleHtml = """
+            <table>
+              <tr><th>SL</th><th>Brand Name</th><th>Model Number</th><th>Capacity (Wp)</th><th>Fulfilled Standards</th><th>Lab Info</th></tr>
+              <tr><td>1</td><td>GCL</td><td>GCL-NT12R/66GDF625</td><td>625 Wp</td><td>BDS IEC 61215 &amp; 61730</td><td>BSTI Ref# 413437</td></tr>
+              <tr><td>2</td><td>Sunman</td><td>SMF520J-12X12UW</td><td>520 Wp</td><td>BDS IEC 61215</td><td>BSTI Ref# 24077</td></tr>
+            </table>
+        """.trimIndent()
+        val htmlParsed = SredaLiveRegistrySync.parseHtmlTable(sampleHtml, SredaRegistryCategory.MODULE)
+        assertEquals(2, htmlParsed.size)
+        assertEquals("GCL", htmlParsed[0].brand)
+        assertEquals("GCL-NT12R/66GDF625", htmlParsed[0].model)
+        assertEquals("BDS IEC 61215 & 61730", htmlParsed[0].standards)
+
+        val tsv = """
+            SL	Brand Name	Model Number	Capacity	Standards	Lab
+            1	GoodWe	GW3000-XS-30	3 kW	BDS IEC 61727	BUET Ref# 638219
+            2	Solis	S6-EH1P6K-L-PLUS	6 kW	BDS IEC 61727	BUET Ref# 60102
+        """.trimIndent()
+        val tsvParsed = SredaLiveRegistrySync.parseDelimitedTable(tsv, SredaRegistryCategory.INVERTER_1PH)
+        assertEquals(2, tsvParsed.size)
+        assertEquals("GW3000-XS-30", tsvParsed[0].model)
+        assertEquals(SredaRegistryCategory.INVERTER_1PH, tsvParsed[0].category)
+    }
+
+    @Test
+    fun solarDatasheetLabPane_showsOfficialRegistrySyncControlsAndImportsRows() {
+        composeTestRule.setContent {
+            PerfectSimulatorTheme {
+                SolarDatasheetLabPane()
+            }
+        }
+        composeTestRule.onNodeWithTag("sd_panels_table").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sd_toggle_table_view").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_toggle_table_view").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_tab_inverters").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_inverters_table").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sd_tab_sreda_match").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_brand_compliance_table").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sreda_official_registry_section").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sreda_sync_all_btn").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sreda_import_table_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sreda_import_text_input").performScrollTo().performTextReplacement("1,GCL,GCL-NT12/66GDF720,720 Wp,BDS IEC 61215,BSTI Ref# 413438")
+        composeTestRule.onNodeWithTag("sreda_import_confirm_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sreda_registry_search_input").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sreda_official_table").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun solarDatasheetLabPane_supportsWattAndKwRangeFiltersAndColumnSorting() {
+        composeTestRule.setContent {
+            PerfectSimulatorTheme {
+                SolarDatasheetLabPane()
+            }
+        }
+        composeTestRule.onNodeWithTag("sd_panels_table").assertIsDisplayed()
+        // Sort panels by Pmax ascending then descending
+        composeTestRule.onNodeWithTag("sd_sort_panel_pmax").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_sort_panel_pmax").performScrollTo().performClick()
+        // Filter panels to 620-650W range
+        composeTestRule.onNodeWithTag("sd_panel_watt_620_650w").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_panel_watt_all_w").performScrollTo().performClick()
+
+        // Switch to Inverters and test kW range chip + AC kW sorting
+        composeTestRule.onNodeWithTag("sd_tab_inverters").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_inverters_table").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("sd_sort_inv_ac_kw").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_inv_kw_100kw").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("sd_inv_kw_all_kw").performScrollTo().performClick()
     }
 }

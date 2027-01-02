@@ -54,7 +54,7 @@ internal fun SmithChartCanvas(
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val tinyStyle = TextStyle(color = labelColor, fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily)
+    val tinyStyle = TextStyle(color = labelColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
 
     Canvas(modifier = modifier) {
         val margin = 20.dp.toPx()
@@ -186,7 +186,7 @@ internal fun StandingWaveCanvas(
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val axisStyle = TextStyle(color = labelColor, fontSize = 9.5.sp, fontFamily = JetBrainsMonoFontFamily)
+    val axisStyle = TextStyle(color = labelColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
 
     Canvas(modifier = modifier) {
         val padL = 12.dp.toPx()
@@ -257,8 +257,8 @@ internal fun MatchingNetworkDiagramCanvas(
     modifier: Modifier = Modifier
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val lblStyle = TextStyle(color = labelColor, fontSize = 9.5.sp, fontFamily = JetBrainsMonoFontFamily)
-    val valStyle = TextStyle(color = accentColor, fontSize = 9.5.sp, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold)
+    val lblStyle = TextStyle(color = labelColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
+    val valStyle = TextStyle(color = accentColor, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold)
 
     Canvas(modifier = modifier) {
         val padX = 24.dp.toPx()

@@ -11,6 +11,10 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
+import com.example.domain.calculators.MotorVfdCableEngine
+import com.example.domain.calculators.SubstationProtectionEngine
+import com.example.domain.calculators.SubstationProtectionInput
+import com.example.domain.calculators.SubstationProtectionResult
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,9 +29,11 @@ data class SldProjectMeta(
     val solarKwp: Double = 500.0,
     val primaryKv: Double = 11.0,
     val secondaryV: Double = 415.0,
+    val percentZ: Double = 5.0,
     val acbRatingA: Int = 1600,
     val vcbRatingA: Int = 630,
     val pfiKvar: Int = 300,
+    val inverterLabel: String = "3φ Grid-Tied String Inverter",
     val drawingNo: String = "SLD-UTL-001",
     val revision: String = "R0",
     val engineerName: String = "MD Atikul Islam",
@@ -51,7 +57,8 @@ object SingleLineDiagramPdfExporter {
         context: Context,
         meta: SldProjectMeta = SldProjectMeta(),
         branding: CompanyBrandingProfile? = CompanyBrandingStore.load(context),
-        logoBitmap: Bitmap? = branding?.let { CompanyBrandingStore.loadLogoBitmap(context, it) }
+        logoBitmap: Bitmap? = branding?.let { CompanyBrandingStore.loadLogoBitmap(context, it) },
+        protection: SubstationProtectionResult? = null
     ): File {
         val file = safeFile(context, "sld_utility_${meta.drawingNo}.pdf")
         val doc = PdfDocument()
@@ -262,10 +269,12 @@ object SingleLineDiagramPdfExporter {
         }
 
         // 1. Solar Rooftop Incomer Feeder
-        drawFeeder(185f, "SOLAR INCOMER", "MCCB 800A 4P", "${meta.solarKwp.toInt()} kWp PV", isSolar = true)
+        val solarAcA = if (meta.solarKwp > 0.0) (meta.solarKwp * 1000.0) / (kotlin.math.sqrt(3.0) * meta.secondaryV.coerceAtLeast(380.0) * 0.99) else 0.0
+        val solarBrkA = MotorVfdCableEngine.recommendBreakerForCurrent(solarAcA).ratingA
+        drawFeeder(185f, "SOLAR INCOMER", "MCCB ${solarBrkA}A 4P", "${meta.solarKwp.toInt()} kWp PV", isSolar = true)
         // Draw solar array details below solar feeder
         canvas.drawText("• Array: ${meta.solarKwp.toInt()}kWp TOPCon", 158f, busY + 110f, pMuted)
-        canvas.drawText("• Inverter: 500kW 3φ GTI", 158f, busY + 119f, pMuted)
+        canvas.drawText("• ${meta.inverterLabel.take(24)}", 158f, busY + 119f, pMuted)
         canvas.drawText("• DC/AC Type II SPD", 158f, busY + 128f, pMuted)
         canvas.drawText("• Bi-directional Export", 158f, busY + 137f, pMuted)
 
@@ -335,7 +344,7 @@ object SingleLineDiagramPdfExporter {
         canvas.drawText("CLIENT: ${meta.clientName.take(38)}", tbX + 6f, tbY + 22f, pMuted)
 
         canvas.drawText("LOCATION: ${meta.siteAddress.take(40)}", tbX + 6f, tbY + 38f, pMuted)
-        canvas.drawText("SYSTEM: 11kV/0.415kV 3φ 4W  •  Solar ${meta.solarKwp.toInt()}kWp  •  TX ${meta.transformerKva.toInt()}kVA", tbX + 6f, tbY + 48f, pTextBold.apply { textSize = 7.0f })
+        canvas.drawText("SYSTEM: ${meta.primaryKv.toInt()}kV/${meta.secondaryV.toInt()}V 3φ  •  Solar ${meta.solarKwp.toInt()}kWp  •  TX ${meta.transformerKva.toInt()}kVA", tbX + 6f, tbY + 48f, pTextBold.apply { textSize = 7.0f })
         pTextBold.textSize = 8.5f
 
         val todayDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -350,9 +359,167 @@ object SingleLineDiagramPdfExporter {
         canvas.drawText("ENGINEER: ${meta.engineerName.take(18)}", tbX + 6f, tbY + 95f, pMuted)
         canvas.drawText("CHECKED: ${meta.checkerName.take(18)}", tbX + 144f, tbY + 95f, pMuted)
         canvas.drawText("Perfect Simulator v${BuildConfig.VERSION_NAME}", tbX + 6f, tbY + 106f, pMuted)
-        canvas.drawText("SHEET 1 OF 1", tbX + 144f, tbY + 106f, pMuted)
+        canvas.drawText("SHEET 1 OF 2", tbX + 144f, tbY + 106f, pMuted)
 
+        val footer1 = CompanyBrandingStore.resolveFooterText(
+            branding = branding,
+            defaultDocTitle = "CAD SLD (${meta.drawingNo}) • Sheet 1/2",
+            fallbackAppLabel = "Perfect Simulator v${BuildConfig.VERSION_NAME}"
+        )
+        canvas.drawText(footer1.take(92), innerM + 8f, pageH - innerM - 6f, pMuted)
+        CompanyBrandingStore.drawPdfWatermark(canvas, pageW.toFloat(), pageH.toFloat(), branding, logoBitmap)
         doc.finishPage(page)
+
+        // ─────────────────────────────────────────────────────────────────────
+        // PAGE 2: COMPACT SUBSTATION, PROTECTION RELAY & AC FEEDER TABLES
+        // ─────────────────────────────────────────────────────────────────────
+        val subRes = protection ?: SubstationProtectionEngine.calculate(
+            SubstationProtectionInput(
+                transformerKva = meta.transformerKva,
+                primaryKv = meta.primaryKv,
+                secondaryV = meta.secondaryV,
+                percentZ = meta.percentZ,
+                solarKwp = meta.solarKwp
+            )
+        )
+        val solarAcCable = MotorVfdCableEngine.recommendAcFeederForInverter(
+            inverterAcKw = (meta.solarKwp / 1.1).coerceAtLeast(1.0),
+            isThreePhase = meta.solarKwp >= 8.0,
+            voltageV = if (meta.solarKwp >= 8.0) meta.secondaryV else 230.0,
+            cableLengthM = 35.0
+        )
+
+        val page2 = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, 2).create())
+        val c2 = page2.canvas
+        c2.drawColor(cBg)
+        c2.drawRect(outerM, outerM, pageW - outerM, pageH - outerM, pBorder)
+        c2.drawRect(innerM, innerM, pageW - innerM, pageH - innerM, pInnerBorder)
+
+        // Page 2 Header Strip
+        c2.drawRect(innerM, innerM, pageW - innerM, innerM + 40f, Paint().apply { color = Color.rgb(241, 245, 249) })
+        c2.drawLine(innerM, innerM + 40f, pageW - innerM, innerM + 40f, pInnerBorder)
+        c2.drawText("${compTitle.take(32)} — SUBSTATION & PROTECTION SCHEDULE (SHEET 2 OF 2)", innerM + 10f, innerM + 17f, pTextBold)
+        c2.drawText(
+            "Project: ${meta.projectName.take(44)}  •  Client: ${meta.clientName.take(30)}  •  Drawing: ${meta.drawingNo}  •  $todayDate",
+            innerM + 10f, innerM + 31f, pMuted
+        )
+
+        val padX = innerM + 12f
+        val tblW = (pageW - innerM * 2f - 36f) / 2f
+        val leftColX = padX
+        val rightColX = padX + tblW + 12f
+        val bgTblHdr = Paint().apply { color = Color.rgb(15, 118, 110) }
+        val bgZebra = Paint().apply { color = Color.rgb(241, 245, 249) }
+        val pWhiteBold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 8.0f; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
+
+        fun drawCompactTable(
+            canvasTarget: android.graphics.Canvas,
+            x: Float,
+            startY: Float,
+            width: Float,
+            title: String,
+            headers: List<String>,
+            colWidths: List<Float>,
+            rows: List<List<String>>
+        ): Float {
+            var yPos = startY
+            canvasTarget.drawText(title, x, yPos, pTextBold.apply { color = cLt })
+            pTextBold.color = cText
+            yPos += 6f
+            canvasTarget.drawRect(x, yPos, x + width, yPos + 17f, bgTblHdr)
+            var cx = x + 5f
+            headers.forEachIndexed { idx, h ->
+                canvasTarget.drawText(h, cx, yPos + 11.5f, pWhiteBold)
+                cx += width * colWidths[idx]
+            }
+            yPos += 17f
+            rows.forEachIndexed { rIdx, cols ->
+                if (rIdx % 2 == 1) canvasTarget.drawRect(x, yPos, x + width, yPos + 15f, bgZebra)
+                canvasTarget.drawLine(x, yPos + 15f, x + width, yPos + 15f, Paint().apply { color = Color.rgb(226, 232, 240); strokeWidth = 0.6f })
+                var rx = x + 5f
+                cols.forEachIndexed { idx, valStr ->
+                    val paint = if (idx == 0) pTextBold.apply { textSize = 7.3f } else pMono.apply { textSize = 7.2f }
+                    canvasTarget.drawText(valStr.take(40), rx, yPos + 10.5f, paint)
+                    rx += width * colWidths[idx]
+                }
+                pTextBold.textSize = 8.5f
+                pMono.textSize = 7.4f
+                yPos += 15f
+            }
+            canvasTarget.drawRect(x, startY + 6f, x + width, yPos, pInnerBorder)
+            return yPos
+        }
+
+        val yRow1 = innerM + 58f
+        val yLeft1 = drawCompactTable(
+            c2, leftColX, yRow1, tblW,
+            "1. TRANSFORMER & SHORT-CIRCUIT SCHEDULE",
+            listOf("Parameter", "Design Value", "Code / Basis"),
+            listOf(0.42f, 0.30f, 0.28f),
+            listOf(
+                listOf("Transformer Rating", "${meta.transformerKva.toInt()} kVA Dyn11", "${meta.primaryKv.toInt()}kV / ${meta.secondaryV.toInt()}V"),
+                listOf("HT Primary FLA", "${String.format(Locale.US, "%.1f", subRes.flaHtA)} A", "50 Hz, 3φ"),
+                listOf("LT Secondary FLA", "${String.format(Locale.US, "%.0f", subRes.flaLtA)} A", "Full Load"),
+                listOf("Impedance / Fault MVA", "${meta.percentZ}%Z / ${String.format(Locale.US, "%.1f", subRes.faultMva)} MVA", "IEC 60909"),
+                listOf("Symmetrical Isc (LT / HT)", "${String.format(Locale.US, "%.1f", subRes.iscLtKa)} / ${String.format(Locale.US, "%.1f", subRes.iscHtKa)} kA", "50/65 kA Frame"),
+                listOf("Solar / TX Penetration", "${String.format(Locale.US, "%.1f", subRes.solarToTransformerRatioPct)}%", if (subRes.solarToTransformerRatioPct <= 70.0) "SREDA ≤ 70% OK" else "CHECK > 70%"),
+                listOf("Earth Mesh Strip (Cu/Al)", "${String.format(Locale.US, "%.0f", subRes.minEarthCuMm2)} / ${String.format(Locale.US, "%.0f", subRes.minEarthAlMm2)} mm²", "Adiabatic k=143/95")
+            )
+        )
+
+        val yRight1 = drawCompactTable(
+            c2, rightColX, yRow1, tblW,
+            "2. PROTECTION RELAY & SWITCHGEAR SCHEDULE",
+            listOf("Device / ANSI Code", "Setting / Rating", "Standard / Notes"),
+            listOf(0.40f, 0.32f, 0.28f),
+            listOf(
+                listOf("11kV VCB Breaker", "${meta.vcbRatingA}A · ${subRes.vcbBreakingKa} kA", "IEC 62271-100"),
+                listOf("HT Protection CT", "${subRes.htCtRatio}", "Class 5P10 / 5P20"),
+                listOf("HT Metering CT", "${subRes.htMeteringCtRatio}", "Class 0.2S AMR"),
+                listOf("ANSI 51 Overcurrent", "${String.format(Locale.US, "%.1f", subRes.overcurrentPickupA)} A", "IDMT TMS 0.15"),
+                listOf("ANSI 50N/51N Earth Fault", "${String.format(Locale.US, "%.1f", subRes.earthFaultPickupA)} A", "15% Rated FLA"),
+                listOf("ANSI 50 Inst. Trip", "${String.format(Locale.US, "%.0f", subRes.instantaneousTripA)} A", "800% Rated FLA"),
+                listOf("LT Main Incomer ACB", "${subRes.ltAcbRatingA}A 4P (${subRes.ltAcbIcuKa}kA)", "Micrologic LSIG")
+            )
+        )
+
+        val yRow2 = maxOf(yLeft1, yRight1) + 18f
+        val solarCableStr = "${if (solarAcCable.cableResult.parallelRuns > 1) "${solarAcCable.cableResult.parallelRuns}× " else ""}${solarAcCable.cableResult.recommendedMm2.toInt()} mm² Cu XLPE"
+        val yAfterFeeder = drawCompactTable(
+            c2, padX, yRow2, pageW - innerM * 2f - 24f,
+            "3. MAIN LT SWITCHBOARD FEEDER & AC BREAKER SCHEDULE",
+            listOf("Feeder Bay", "Service / Load", "Breaker Frame", "Recommended Cable", "Drop / Remarks"),
+            listOf(0.18f, 0.24f, 0.19f, 0.21f, 0.18f),
+            listOf(
+                listOf("SOLAR PV INCOMER", "${meta.solarKwp.toInt()} kWp (${meta.inverterLabel.take(18)})", "${solarAcCable.breakerType} ${solarAcCable.recommendedBreakerA}A 4P", solarCableStr, "ΔV ${String.format(Locale.US, "%.2f", solarAcCable.cableResult.voltageDropPct)}% (<1.5%)"),
+                listOf("APFC PFI BANK", "${meta.pfiKvar} kVAR Detuned (7%)", "MCCB 630A 3P", "2× 3C×150 mm² Cu XLPE", "Target PF ≥ 0.98"),
+                listOf("PLANT FEEDER 1", "Production Drives (200 kW)", "MCCB 400A 4P", "2× 4C×95 mm² Cu XLPE", "Thermal/Magnetic"),
+                listOf("PLANT FEEDER 2", "Chiller & HVAC (160 kW)", "MCCB 315A 4P", "1× 4C×185 mm² Cu XLPE", "VFD Soft-Start"),
+                listOf("LIGHTING & SUB-DB", "Plant Lights & Office DB", "MCCB 160A 4P", "1× 4C×70 mm² Cu XLPE", "30mA RCCB Sub")
+            )
+        )
+
+        CompanyBrandingStore.drawSignatureAcceptanceBlock(
+            canvas = c2,
+            x = padX,
+            y = yAfterFeeder + 18f,
+            width = pageW - innerM * 2f - 24f,
+            engineerName = meta.engineerName,
+            clientName = meta.clientName,
+            dateStr = todayDate,
+            branding = branding,
+            accentColor = cLt
+        )
+
+        val footer2 = CompanyBrandingStore.resolveFooterText(
+            branding = branding,
+            defaultDocTitle = "Substation & Protection Schedule (${meta.drawingNo}) • Sheet 2/2",
+            fallbackAppLabel = "Perfect Simulator v${BuildConfig.VERSION_NAME}"
+        )
+        c2.drawText(footer2.take(92), innerM + 10f, pageH - innerM - 6f, pMuted)
+        CompanyBrandingStore.drawPdfWatermark(c2, pageW.toFloat(), pageH.toFloat(), branding, logoBitmap)
+        doc.finishPage(page2)
+
         file.outputStream().use { doc.writeTo(it) }
         doc.close()
         return file
@@ -362,15 +529,16 @@ object SingleLineDiagramPdfExporter {
         context: Context,
         meta: SldProjectMeta = SldProjectMeta(),
         branding: CompanyBrandingProfile? = CompanyBrandingStore.load(context),
-        logoBitmap: Bitmap? = branding?.let { CompanyBrandingStore.loadLogoBitmap(context, it) }
+        logoBitmap: Bitmap? = branding?.let { CompanyBrandingStore.loadLogoBitmap(context, it) },
+        protection: SubstationProtectionResult? = null
     ): Result<File> = runCatching {
-        val file = writeSldPdf(context, meta, branding, logoBitmap)
+        val file = writeSldPdf(context, meta, branding, logoBitmap, protection)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "Single Line Diagram (${meta.drawingNo}) — ${meta.projectName}")
-            putExtra(Intent.EXTRA_TEXT, "CAD Single Line Diagram (SLD) for utility submission: ${meta.clientName} | 11kV Substation & ${meta.solarKwp.toInt()} kWp Solar PV Net-Metering.")
+            putExtra(Intent.EXTRA_TEXT, "CAD Single Line Diagram (SLD) & Protection Schedule for utility submission: ${meta.clientName} | ${meta.primaryKv.toInt()}kV Substation & ${meta.solarKwp.toInt()} kWp Solar PV Net-Metering.")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "Share Single Line Diagram PDF").apply {

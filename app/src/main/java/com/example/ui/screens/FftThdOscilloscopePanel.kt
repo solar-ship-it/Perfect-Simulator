@@ -533,7 +533,7 @@ private fun SpectrumAnalyzerCanvasCard(
 
                     val axisStyle = TextStyle(
                         color = axisTextColor,
-                        fontSize = 8.5.sp,
+                        fontSize = 10.sp,
                         fontFamily = JetBrainsMonoFontFamily
                     )
 
@@ -631,7 +631,7 @@ private fun SpectrumAnalyzerCanvasCard(
                                     "H${harm.order}",
                                     TextStyle(
                                         color = dotColor,
-                                        fontSize = 8.sp,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = JetBrainsMonoFontFamily
                                     ),

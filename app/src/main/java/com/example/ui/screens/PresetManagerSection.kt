@@ -41,7 +41,15 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalLabColors
 
 private val labDisplayNames = mapOf(
+    "client_jobs_hub" to "Client Job Folders",
+    "report_tools_hub" to "Report Tools",
+    "solar_design_tools_hub" to "Solar Design Tools",
+    "rcc_solar_layout_lab" to "RCC Roof Layout & Shade",
     "substation_protection_lab" to "Substation & Protection",
+    "scada_telemetry_lab" to "IEC 61850 & Modbus SCADA",
+    "cloud_sync_markup_lab" to "Project Review & Sign-Off",
+    "solar_3d_rooftop_lab" to "3D Rooftop Solar Heatmap",
+    "thermal_drone_inspector_lab" to "Thermal Drone Inspector",
     "bess_dispatch_lab" to "BESS Peak Shaving",
     "solar_boq_tender_lab" to "Tender BOQ Pricing",
     "site_inspection_inspector_lab" to "Site Inspector & Photos",

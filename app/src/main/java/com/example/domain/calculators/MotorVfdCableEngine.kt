@@ -355,6 +355,85 @@ object MotorVfdCableEngine {
         )
     }
 
+    private val standardAcBreakersA = listOf(6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500)
+
+    data class AcBreakerRecommendation(
+        val ratingA: Int,
+        val designCurrentA: Double,
+        val breakerType: String,
+        val polesLabel: String
+    )
+
+    data class AcFeederSizingResult(
+        val inverterAcKw: Double,
+        val ratedCurrentA: Double,
+        val recommendedBreakerA: Int,
+        val breakerType: String,
+        val breakerPoles: String,
+        val cableResult: CableSizingResult
+    )
+
+    fun recommendBreakerForCurrent(
+        ratedCurrentA: Double,
+        isThreePhase: Boolean = true,
+        continuousFactor: Double = 1.25
+    ): AcBreakerRecommendation {
+        val safeI = ratedCurrentA.coerceAtLeast(0.5)
+        val designI = safeI * continuousFactor.coerceAtLeast(1.0)
+        val ratingA = standardAcBreakersA.firstOrNull { it >= designI } ?: standardAcBreakersA.last()
+        val breakerType = when {
+            ratingA <= 100 -> "MCB"
+            ratingA <= 800 -> "MCCB"
+            else -> "ACB"
+        }
+        val poles = if (isThreePhase) "4P" else "2P"
+        return AcBreakerRecommendation(
+            ratingA = ratingA,
+            designCurrentA = designI,
+            breakerType = breakerType,
+            polesLabel = poles
+        )
+    }
+
+    fun recommendAcFeederForInverter(
+        inverterAcKw: Double,
+        isThreePhase: Boolean = true,
+        voltageV: Double = if (isThreePhase) 400.0 else 230.0,
+        cableLengthM: Double = 30.0,
+        pf: Double = 0.99,
+        maxDropPct: Double = 1.5,
+        isCopper: Boolean = true,
+        isXlpe: Boolean = true
+    ): AcFeederSizingResult {
+        val safeKw = inverterAcKw.coerceAtLeast(0.5)
+        val safeV = voltageV.coerceAtLeast(100.0)
+        val safePf = pf.coerceIn(0.5, 1.0)
+        val ratedCurrent = if (isThreePhase) {
+            (safeKw * 1000.0) / (sqrt(3.0) * safeV * safePf)
+        } else {
+            (safeKw * 1000.0) / (safeV * safePf)
+        }
+        val brk = recommendBreakerForCurrent(ratedCurrent, isThreePhase = isThreePhase)
+        val cable = computeCable(
+            isThreePhase = isThreePhase,
+            currentA = ratedCurrent * 1.15,
+            voltageV = safeV,
+            lengthM = cableLengthM.coerceAtLeast(1.0),
+            pf = safePf,
+            maxDropPct = maxDropPct.coerceIn(0.5, 5.0),
+            isCopper = isCopper,
+            isXlpe = isXlpe
+        )
+        return AcFeederSizingResult(
+            inverterAcKw = safeKw,
+            ratedCurrentA = ratedCurrent,
+            recommendedBreakerA = brk.ratingA,
+            breakerType = brk.breakerType,
+            breakerPoles = brk.polesLabel,
+            cableResult = cable
+        )
+    }
+
     fun formatNum(value: Double, decimals: Int = 2): String {
         if (!value.isFinite()) return "—"
         if (decimals == 0 || (floor(value) == value && decimals <= 2)) {

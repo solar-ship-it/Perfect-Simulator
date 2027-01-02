@@ -115,13 +115,15 @@ object SolarEquipmentCatalog {
 
     val panelBrands = listOf(
         "LONGi", "Jinko Solar", "TW Solar", "JA Solar", "Omera Solar",
-        "Trina Solar", "Canadian Solar", "Astronergy", "Risen", "Lesso", "Yingli"
+        "Trina Solar", "Canadian Solar", "Astronergy", "Risen", "Lesso", "Yingli",
+        "GCL", "Sunman"
     )
 
     val inverterBrands = listOf(
         "Solis", "Growatt", "Deye", "GoodWe", "SolaX",
         "Gospower", "Huawei", "Hopetrek", "Lesso", "Crown",
-        "Sungrow", "Sofar", "SMA", "Fronius", "Sunways"
+        "Sungrow", "Sofar", "SMA", "Fronius", "Sunways",
+        "SAJ", "Chint Power", "KACO", "Inhenergy"
     )
 
     val panels: List<SolarPanelDatasheet> = listOf(
@@ -541,7 +543,7 @@ object SolarEquipmentCatalog {
                 modelCount = models.size,
                 sredaStatus = topStatus,
                 note = when (brand) {
-                    "Solis", "Growatt", "Deye", "GoodWe", "SolaX", "Huawei", "Sungrow", "Sofar", "SMA", "Fronius", "Sunways" ->
+                    "Solis", "Growatt", "Deye", "GoodWe", "SolaX", "Huawei", "Sungrow", "Sofar", "SMA", "Fronius", "Sunways", "SAJ", "Chint Power", "KACO", "Inhenergy" ->
                         "Grid-tied/selected hybrid models enlisted on SREDA"
                     "Crown" -> "VMGI 1Φ/3Φ models approved on SREDA; verify off-grid SKUs"
                     "Lesso" -> "Lesso 595W panel enlisted; verify inverter series on SREDA portal"
@@ -616,6 +618,133 @@ object SolarEquipmentCatalog {
             isCompatible = isCompatible,
             verdict = verdict,
             notes = notes
+        )
+    }
+
+    data class ArrayStringInverterPlan(
+        val panel: SolarPanelDatasheet,
+        val inverter: SolarInverterDatasheet,
+        val inverterCount: Int,
+        val nsPerString: Int,
+        val totalStrings: Int,
+        val stringsPerInverter: Int,
+        val stringVocColdV: Double,
+        val stringVmpHotV: Double,
+        val stringIscDesignA: Double,
+        val actualDcKwp: Double,
+        val totalAcKw: Double,
+        val dcAcRatio: Double,
+        val verdict: String
+    ) {
+        val inverterDisplayName: String
+            get() = if (inverterCount > 1) "${inverterCount}× ${inverter.brand} ${inverter.model}" else "${inverter.brand} ${inverter.model}"
+
+        val isThreePhaseAc: Boolean
+            get() = inverter.phaseLabel.startsWith("3") || totalAcKw >= 8.0
+
+        val acRatedCurrentA: Double
+            get() = if (isThreePhaseAc) {
+                (totalAcKw * 1000.0) / (kotlin.math.sqrt(3.0) * 400.0 * 0.99)
+            } else {
+                (totalAcKw * 1000.0) / (230.0 * 0.99)
+            }
+
+        val recommendedAcBreakerA: Int
+            get() = com.example.domain.calculators.MotorVfdCableEngine.recommendBreakerForCurrent(
+                ratedCurrentA = acRatedCurrentA,
+                isThreePhase = isThreePhaseAc
+            ).ratingA
+
+        val acBreakerType: String
+            get() = com.example.domain.calculators.MotorVfdCableEngine.recommendBreakerForCurrent(
+                ratedCurrentA = acRatedCurrentA,
+                isThreePhase = isThreePhaseAc
+            ).breakerType
+    }
+
+    fun recommendStringAndInverterForArray(
+        targetKwp: Double,
+        panelWatts: Double = 585.0,
+        moduleCount: Int = 0,
+        minAmbientC: Double = 5.0,
+        maxCellC: Double = 65.0
+    ): ArrayStringInverterPlan {
+        val safeKw = targetKwp.coerceAtLeast(1.0)
+        val panel = panels.minByOrNull {
+            val wattDiff = kotlin.math.abs(it.pmaxW - panelWatts)
+            val brandBonus = if (it.sredaStatus == SredaStatus.LISTED_BRAND) 0.0 else 5.0
+            wattDiff + brandBonus
+        } ?: panels.first()
+
+        val effModules = if (moduleCount > 0) moduleCount else ceil((safeKw * 1000.0) / panel.pmaxW).toInt().coerceAtLeast(1)
+        val actualDcKw = (effModules * panel.pmaxW) / 1000.0
+        val wantThreePhase = actualDcKw >= 8.0
+
+        val candidatePool = inverters
+            .filter { it.kind != InverterKind.OFF_GRID }
+            .filter { if (wantThreePhase) it.phaseLabel.startsWith("3") else it.phaseLabel.startsWith("1") }
+            .ifEmpty { inverters.filter { it.kind != InverterKind.OFF_GRID } }
+
+        var bestInv = candidatePool.first()
+        var bestCount = 1
+        var bestMatch = matchPanelToInverter(panel, bestInv, minAmbientC, maxCellC)
+        var bestScore = Double.MAX_VALUE
+
+        for (inv in candidatePool) {
+            val m = matchPanelToInverter(panel, inv, minAmbientC, maxCellC)
+            if (!m.isCompatible) continue
+            val idealAc = actualDcKw / 1.15
+            val cnt = kotlin.math.round(idealAc / inv.ratedAcKw.coerceAtLeast(0.5)).toInt().coerceAtLeast(1)
+            val totalAc = cnt * inv.ratedAcKw
+            val ratio = actualDcKw / totalAc.coerceAtLeast(0.1)
+            val ratioPenalty = when {
+                ratio in 1.04..1.26 -> kotlin.math.abs(ratio - 1.15) * 10.0
+                ratio in 0.90..1.40 -> kotlin.math.abs(ratio - 1.15) * 24.0 + 3.0
+                else -> kotlin.math.abs(ratio - 1.15) * 45.0 + 12.0
+            }
+            val unitPenalty = if (actualDcKw <= 130.0) (cnt - 1) * 3.5 else kotlin.math.abs(cnt - 2) * 1.2
+            val sredaPenalty = if (inv.sredaStatus == SredaStatus.LISTED_BRAND) 0.0 else 4.0
+            val phaseBonus = if (wantThreePhase == inv.phaseLabel.startsWith("3")) 0.0 else 15.0
+            val totalScore = ratioPenalty + unitPenalty + sredaPenalty + phaseBonus
+            if (totalScore < bestScore) {
+                bestScore = totalScore
+                bestInv = inv
+                bestCount = cnt
+                bestMatch = m
+            }
+        }
+
+        val nsMin = bestMatch.nsMinMpptHot.coerceAtLeast(bestMatch.nsMinStart).coerceAtLeast(1)
+        val nsMax = bestMatch.nsMaxVocCold.coerceAtMost(bestMatch.nsMaxMppt).coerceAtLeast(nsMin)
+        val recNs = bestMatch.nsRecommended.coerceIn(nsMin, nsMax)
+
+        // Pick series count in valid range that packs effModules with minimal leftover while staying close to recNs
+        val bestNs = (nsMin..nsMax).minByOrNull { cand ->
+            val rem = effModules % cand
+            val tailPenalty = if (rem == 0) 0.0 else minOf(rem, cand - rem).toDouble() / cand * 2.0
+            val distPenalty = kotlin.math.abs(cand - recNs) * 0.22
+            tailPenalty + distPenalty
+        } ?: recNs
+
+        val totalStrings = ceil(effModules.toDouble() / bestNs.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+        val stringsPerInv = ceil(totalStrings.toDouble() / bestCount.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+        val totalAc = bestCount * bestInv.ratedAcKw
+        val ratio = actualDcKw / totalAc.coerceAtLeast(0.1)
+
+        return ArrayStringInverterPlan(
+            panel = panel,
+            inverter = bestInv,
+            inverterCount = bestCount,
+            nsPerString = bestNs,
+            totalStrings = totalStrings,
+            stringsPerInverter = stringsPerInv,
+            stringVocColdV = bestNs * bestMatch.vocColdV,
+            stringVmpHotV = bestNs * bestMatch.vmpHotV,
+            stringIscDesignA = 1.25 * panel.iscA,
+            actualDcKwp = actualDcKw,
+            totalAcKw = totalAc,
+            dcAcRatio = ratio,
+            verdict = bestMatch.verdict
         )
     }
 

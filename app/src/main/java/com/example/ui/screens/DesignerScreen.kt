@@ -1013,11 +1013,11 @@ fun DesignerScreen(
                         OutlinedButton(
                             onClick = { showExportDialog = false; viewModel.exportAndShare(ExportFormat.CSV, exportStyle) },
                             modifier = Modifier.weight(1f).testTag("export_csv")
-                        ) { Text("CSV Data", maxLines = 1) }
+                        ) { Text("CSV Data", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         OutlinedButton(
                             onClick = { showExportDialog = false; viewModel.exportAndShare(ExportFormat.PROJECT_JSON, exportStyle) },
                             modifier = Modifier.weight(1f).testTag("export_project_json")
-                        ) { Text(".psim File", maxLines = 1) }
+                        ) { Text(".psim File", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         FilledTonalButton(
@@ -1026,7 +1026,7 @@ fun DesignerScreen(
                         ) {
                             Icon(Icons.Default.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Export .cir", maxLines = 1)
+                            Text("Export .cir", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { showExportDialog = false; showSpiceImportDialog = true },
@@ -1034,7 +1034,7 @@ fun DesignerScreen(
                         ) {
                             Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Import .cir", maxLines = 1)
+                            Text("Import .cir", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     OutlinedButton(
@@ -1043,7 +1043,7 @@ fun DesignerScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Open Bill of Materials (BOM CSV / PDF)", maxLines = 1)
+                        Text("Open Bill of Materials (BOM CSV / PDF)", maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             },

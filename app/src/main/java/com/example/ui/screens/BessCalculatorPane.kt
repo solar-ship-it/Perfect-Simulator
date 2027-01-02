@@ -408,7 +408,7 @@ private fun BessBlockDiagramCanvas(
             )
             val sLayout = textMeasurer.measure(
                 sub,
-                TextStyle(color = border, fontSize = 9.sp, fontFamily = JetBrainsMonoFontFamily)
+                TextStyle(color = border, fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
             )
             drawText(tLayout, topLeft = Offset(bx + (bw - tLayout.size.width) / 2f, by + bh * 0.20f))
             drawText(sLayout, topLeft = Offset(bx + (bw - sLayout.size.width) / 2f, by + bh * 0.56f))

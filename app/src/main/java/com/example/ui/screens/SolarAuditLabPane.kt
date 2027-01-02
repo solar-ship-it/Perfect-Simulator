@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -12,11 +17,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FolderShared
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.WarningAmber
@@ -33,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.storage.AuditCheckItem
 import com.example.data.storage.AuditCheckStatus
+import com.example.data.storage.AuditVerdict
+import com.example.data.storage.ClientJobStore
 import com.example.data.storage.LocalReportHistoryStore
 import com.example.data.storage.SavedSiteAuditRecord
 import com.example.data.storage.SiteAuditPdfExporter
@@ -46,15 +54,15 @@ import java.util.UUID
 import kotlin.math.abs
 
 private fun defaultAuditChecklist(): List<AuditCheckItem> = listOf(
-    AuditCheckItem("c1", "Structure", "Roof waterproofing & structural load checked"),
-    AuditCheckItem("c2", "Structure", "Module clamps, rails & wind bracing torqued"),
-    AuditCheckItem("c3", "Shading", "Parapet, tank & tree shadow sweep documented"),
-    AuditCheckItem("c4", "DC Side", "MC4 connectors seated & polarized (+ / −)"),
-    AuditCheckItem("c5", "DC Side", "DC gPV string fuses & isolator labeled"),
-    AuditCheckItem("c6", "AC / Grid", "Bi-directional net meter CT & phase sequence verified"),
-    AuditCheckItem("c7", "Protection", "DC & AC SPDs healthy (green flag indicator)"),
-    AuditCheckItem("c8", "Protection", "Earthing pit continuity < 5 Ω (bonded frame & rails)"),
-    AuditCheckItem("c9", "Safety", "Warning labels, SLD & rapid-shutdown decals posted")
+    AuditCheckItem("c1", "Structure", "Roof waterproofing & structural load checked", weight = 3, critical = true),
+    AuditCheckItem("c2", "Structure", "Module clamps, rails & wind bracing torqued", weight = 2, critical = false),
+    AuditCheckItem("c3", "Shading", "Parapet, tank & tree shadow sweep documented", weight = 1, critical = false),
+    AuditCheckItem("c4", "DC Side", "MC4 connectors seated & polarized (+ / −)", weight = 3, critical = true),
+    AuditCheckItem("c5", "DC Side", "DC gPV string fuses & isolator labeled", weight = 2, critical = false),
+    AuditCheckItem("c6", "AC / Grid", "Bi-directional net meter CT & phase sequence verified", weight = 3, critical = true),
+    AuditCheckItem("c7", "Protection", "DC & AC SPDs healthy (green flag indicator)", weight = 3, critical = true),
+    AuditCheckItem("c8", "Protection", "Earthing pit continuity < 5 Ω (bonded frame & rails)", weight = 3, critical = true),
+    AuditCheckItem("c9", "Safety", "Warning labels, SLD & rapid-shutdown decals posted", weight = 2, critical = false)
 )
 
 private fun defaultStringRows(): List<StringTestRow> = listOf(
@@ -64,6 +72,7 @@ private fun defaultStringRows(): List<StringTestRow> = listOf(
 
 @Composable
 fun SolarAuditLabPane(
+    initialPrefill: Map<String, String> = emptyMap(),
     onReportSnapshot: (List<Pair<String, String>>, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -95,7 +104,49 @@ fun SolarAuditLabPane(
     var checklist by remember { mutableStateOf(defaultAuditChecklist()) }
     var stringRows by remember { mutableStateOf(defaultStringRows()) }
     var history by remember { mutableStateOf(LocalReportHistoryStore.listAudits(context)) }
+    var activeJob by remember { mutableStateOf(ClientJobStore.getActiveJob(context)) }
+    var contactEmail by rememberSaveable { mutableStateOf(activeJob?.contactEmail ?: "") }
+    var plannedStringHint by rememberSaveable { mutableStateOf("") }
     var statusMsg by remember { mutableStateOf("") }
+
+    fun applyJobToAudit(job: com.example.data.storage.ClientJobFolder) {
+        clientName = job.clientName
+        siteAddress = job.siteLocation
+        utilityName = job.utilityProvider
+        meterLoadText = audFmt(job.systemKwp, 1).removeSuffix(".0")
+        contactEmail = job.contactEmail
+        val plan = com.example.domain.reference.SolarEquipmentCatalog.recommendStringAndInverterForArray(
+            targetKwp = job.systemKwp,
+            panelWatts = job.panelWatts
+        )
+        plannedStringHint = "Target ${plan.nsPerString}s × ${plan.totalStrings}p (${audFmt(plan.panel.vocV * plan.nsPerString, 0)}V Voc / ${audFmt(plan.panel.iscA, 1)}A Isc)"
+        statusMsg = "Loaded ${job.jobCode} (${job.clientName}, ${audFmt(job.systemKwp, 1)} kWp)."
+    }
+
+    LaunchedEffect(initialPrefill) {
+        if (initialPrefill.isNotEmpty()) {
+            initialPrefill["clientName"]?.takeIf { it.isNotBlank() }?.let { clientName = it }
+            initialPrefill["siteLocation"]?.takeIf { it.isNotBlank() }?.let { siteAddress = it }
+            initialPrefill["utility"]?.takeIf { it.isNotBlank() }?.let { utilityName = it }
+            (initialPrefill["arrayKw"] ?: initialPrefill["solarKwp"])?.takeIf { it.isNotBlank() }?.let { meterLoadText = it }
+            initialPrefill["contactEmail"]?.takeIf { it.isNotBlank() }?.let { contactEmail = it }
+            val ns = initialPrefill["ns"]
+            val np = initialPrefill["npTotal"] ?: initialPrefill["np"]
+            val voc = initialPrefill["modVoc"] ?: initialPrefill["voc"]
+            if (ns != null && np != null) {
+                plannedStringHint = "Target ${ns}s × ${np}p${voc?.let { " (mod Voc ${it}V)" }.orEmpty()}"
+            }
+            statusMsg = "Loaded active client job parameters."
+        }
+    }
+
+    var showAddCheck by remember { mutableStateOf(false) }
+    var newChkSection by remember { mutableStateOf("Protection") }
+    var newChkTitle by remember { mutableStateOf("") }
+    var newChkWeight by remember { mutableIntStateOf(2) }
+    var newChkCritical by remember { mutableStateOf(false) }
+    var checklistFilter by rememberSaveable { mutableStateOf("ALL") } // ALL, ISSUES, CRITICAL
+    var expandedNoteId by remember { mutableStateOf<String?>(null) }
 
     var showAddString by remember { mutableStateOf(false) }
     var newStrLabel by remember { mutableStateOf("STR-3") }
@@ -175,25 +226,27 @@ fun SolarAuditLabPane(
     val avgVoc = remember(stringRows) {
         stringRows.map { it.vocV }.takeIf { it.isNotEmpty() }?.average() ?: 0.0
     }
-    val flaggedStrings = remember(stringRows, avgVoc) {
-        stringRows.count { s ->
-            val spread = if (avgVoc > 1.0) abs(s.vocV - avgVoc) / avgVoc * 100.0 else 0.0
-            !s.polarityOk || s.insulationMOhm < 1.0 || spread > 5.0
-        }
-    }
-    val passCnt = checklist.count { it.status == AuditCheckStatus.PASS }
-    val failCnt = checklist.count { it.status == AuditCheckStatus.FAIL }
+    val liveRecord = remember(
+        recordId, clientName, siteAddress, roofType, utilityName, meterLoadText,
+        roofAreaText, tiltText, azimuthText, inspectorName, inverterSn, netMeterSn,
+        earthPitText, insulText, acLnText, acLeText, acNeText, rcdTripText, notesText,
+        checklist, stringRows
+    ) { buildCurrentRecord() }
+    val scoreSummary = remember(liveRecord) { LocalReportHistoryStore.evaluateAuditScore(liveRecord) }
+    val flaggedStrings = scoreSummary.flaggedStringCount
+    val passCnt = scoreSummary.passCount
+    val failCnt = scoreSummary.failCount
 
-    LaunchedEffect(clientName, passCnt, failCnt, stringRows.size, earthPitText) {
+    LaunchedEffect(clientName, scoreSummary.overallScorePct, scoreSummary.verdict, stringRows.size, earthPitText) {
         onReportSnapshot(
             listOf(
+                "Audit Verdict" to "${scoreSummary.verdict.label} (${scoreSummary.overallScorePct}%)",
                 "Client / Site" to "$clientName — $siteAddress",
-                "Checklist" to "Pass $passCnt / ${checklist.size} (Fail $failCnt)",
+                "Checklist Score" to "${scoreSummary.checklistScorePct}% (P:${passCnt} A:${scoreSummary.attnCount} F:${failCnt})",
                 "Strings Logged" to "${stringRows.size} (Flagged: $flaggedStrings)",
-                "Earth Pit R" to "${earthPitText} Ω",
-                "Saved Audits" to "${history.size} local"
+                "Earth / RCD" to "${earthPitText} Ω • ${rcdTripText} ms"
             ),
-            "IEC 62446 String Test: ΔVoc ≤ 5%, IR ≥ 1.0 MΩ, Earth R < 5.0 Ω"
+            "IEC 62446 Audit Score: 75% Weighted Checklist + 25% Electrical Tests; Critical Fail triggers HOLD"
         )
     }
 
@@ -227,33 +280,105 @@ fun SolarAuditLabPane(
         }
 
         // Action Bar
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(
                 onClick = {
                     val rec = buildCurrentRecord()
+                    val verdictTxt = "${scoreSummary.overallScorePct}/100 (${scoreSummary.verdict.label}) · ${stringRows.size} strings"
+                    activeJob = ClientJobStore.syncSizingToActiveJob(
+                        context = context,
+                        linkedAuditId = rec.id,
+                        linkedAuditSummary = verdictTxt
+                    )
                     val res = SiteAuditPdfExporter.shareAuditPdf(context, rec)
                     statusMsg = res.fold(
-                        onSuccess = { "Audit PDF exported: ${it.name}" },
+                        onSuccess = { "Audit PDF exported & synced: ${it.name}" },
                         onFailure = { "PDF failed: ${it.message}" }
                     )
                 },
-                modifier = Modifier.weight(1.35f).testTag("audit_export_pdf_btn")
+                modifier = Modifier.weight(1.1f).minimumInteractiveComponentSize().testTag("audit_export_pdf_btn")
             ) {
-                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Export PDF", maxLines = 1)
+                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("PDF", maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    val summaryTxt = buildString {
+                        appendLine("SOLAR SITE AUDIT [${scoreSummary.verdict.label} • ${scoreSummary.overallScorePct}%]")
+                        appendLine("Client: $clientName ($siteAddress) • Utility: $utilityName")
+                        appendLine("Checklist: ${scoreSummary.checklistScorePct}% (Pass $passCnt, Attn ${scoreSummary.attnCount}, Fail $failCnt, Crit Fails ${scoreSummary.criticalFailCount})")
+                        appendLine("Electrical: ${scoreSummary.electricalChecksPassed}/${scoreSummary.electricalChecksTotal} passed | Earth ${earthPitText}Ω | IR ${insulText}MΩ | RCD ${rcdTripText}ms")
+                        val failedItems = checklist.filter { it.status == AuditCheckStatus.FAIL || it.status == AuditCheckStatus.ATTENTION }
+                        if (failedItems.isNotEmpty()) {
+                            appendLine("Open Findings:")
+                            failedItems.forEach { itItem ->
+                                appendLine("- [${itItem.status.label}] ${itItem.section}: ${itItem.title}${if (itItem.note.isNotBlank()) " (${itItem.note})" else ""}")
+                            }
+                        }
+                    }.trim()
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Site Audit Score Summary", summaryTxt))
+                    statusMsg = "Audit score summary (${scoreSummary.overallScorePct}%) copied."
+                },
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("audit_copy_summary_btn")
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Copy", maxLines = 1)
             }
             OutlinedButton(
                 onClick = {
                     val rec = buildCurrentRecord()
                     history = LocalReportHistoryStore.saveAudit(context, rec)
-                    statusMsg = "Saved audit for ${rec.clientName} locally."
+                    val verdictTxt = "${scoreSummary.overallScorePct}/100 (${scoreSummary.verdict.label}) · ${stringRows.size} strings"
+                    activeJob = ClientJobStore.syncSizingToActiveJob(
+                        context = context,
+                        linkedAuditId = rec.id,
+                        linkedAuditSummary = verdictTxt
+                    )
+                    statusMsg = "Saved audit (${scoreSummary.overallScorePct}% ${scoreSummary.verdict.label}) & synced to job."
                 },
-                modifier = Modifier.weight(1f).testTag("audit_save_history_btn")
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("audit_save_history_btn")
             ) {
                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Text("Save", maxLines = 1)
+            }
+            IconButton(
+                onClick = {
+                    val subj = "Solar Site Audit [${scoreSummary.verdict.label} • ${scoreSummary.overallScorePct}%] - $clientName"
+                    val body = buildString {
+                        appendLine("SOLAR SITE AUDIT & COMMISSIONING REPORT")
+                        appendLine("Client: $clientName ($siteAddress) | Utility: $utilityName")
+                        appendLine("Inspector: $inspectorName | Verdict: ${scoreSummary.verdict.label} (${scoreSummary.overallScorePct}/100)")
+                        appendLine("Checklist: ${scoreSummary.checklistScorePct}% (Pass $passCnt, Attn ${scoreSummary.attnCount}, Fail $failCnt)")
+                        appendLine("Electrical Tests: ${scoreSummary.electricalChecksPassed}/${scoreSummary.electricalChecksTotal} passed | Earth ${earthPitText} Ω | IR ${insulText} MΩ | RCD ${rcdTripText} ms")
+                    }.trim()
+                    val recp = contactEmail.trim()
+                    runCatching {
+                        val mail = Intent(Intent.ACTION_SENDTO).apply {
+                            data = Uri.parse("mailto:${Uri.encode(recp)}")
+                            putExtra(Intent.EXTRA_SUBJECT, subj)
+                            putExtra(Intent.EXTRA_TEXT, body)
+                            if (recp.isNotBlank()) putExtra(Intent.EXTRA_EMAIL, arrayOf(recp))
+                        }
+                        val chooser = if (mail.resolveActivity(context.packageManager) != null) {
+                            Intent.createChooser(mail, "Email Audit Report")
+                        } else {
+                            Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, subj)
+                                putExtra(Intent.EXTRA_TEXT, body)
+                            }, "Share Audit Summary")
+                        }
+                        context.startActivity(chooser.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+                    }.onSuccess { statusMsg = "Prepared email summary for $clientName." }
+                        .onFailure { statusMsg = "Email share failed: ${it.message}" }
+                },
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("audit_email_btn")
+            ) {
+                Icon(Icons.Default.Email, contentDescription = "Email Audit Summary")
             }
         }
         if (statusMsg.isNotBlank()) {
@@ -270,6 +395,136 @@ fun SolarAuditLabPane(
         ) {
             when (activeTab) {
                 0 -> {
+                    activeJob?.let { job ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier.fillMaxWidth().testTag("audit_active_job_strip")
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Default.FolderShared, contentDescription = null, tint = cs.primary, modifier = Modifier.size(18.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "${job.jobCode} · ${job.clientName}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "${audFmt(job.systemKwp, 1)} kWp · ${job.utilityProvider}${if (job.linkedAuditSummary.isNotBlank()) " · ${job.linkedAuditSummary}" else ""}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { applyJobToAudit(job) },
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("audit_load_job_btn")
+                                    ) { Text("Load", maxLines = 1) }
+                                    TextButton(
+                                        onClick = {
+                                            val rec = buildCurrentRecord()
+                                            val verdictTxt = "${scoreSummary.overallScorePct}/100 (${scoreSummary.verdict.label}) · ${stringRows.size} strings"
+                                            activeJob = ClientJobStore.syncSizingToActiveJob(
+                                                context = context,
+                                                utilityProvider = utilityName.trim(),
+                                                linkedAuditId = rec.id,
+                                                linkedAuditSummary = verdictTxt
+                                            )
+                                            statusMsg = "Synced audit ($verdictTxt) to ${job.jobCode}."
+                                        },
+                                        modifier = Modifier.minimumInteractiveComponentSize().testTag("audit_sync_job_btn")
+                                    ) { Text("Sync", maxLines = 1) }
+                                }
+                                if (plannedStringHint.isNotBlank()) {
+                                    Text(
+                                        plannedStringHint,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = cs.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Readiness Pass/Fail Score Hero Card
+                    val verdictAccent = when (scoreSummary.verdict) {
+                        AuditVerdict.PASS -> lab.logicHigh
+                        AuditVerdict.CONDITIONAL -> lab.warningColor
+                        AuditVerdict.FAIL -> cs.error
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = verdictAccent.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, verdictAccent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth().testTag("audit_score_card")
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("Site Readiness Score", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                                    Text(
+                                        "${scoreSummary.overallScorePct} / 100",
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = verdictAccent,
+                                        modifier = Modifier.testTag("audit_score_value")
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = verdictAccent,
+                                    modifier = Modifier.testTag("audit_verdict_badge")
+                                ) {
+                                    Text(
+                                        scoreSummary.verdict.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = cs.surface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            LinearProgressIndicator(
+                                progress = { (scoreSummary.overallScorePct / 100f).coerceIn(0f, 1f) },
+                                color = verdictAccent,
+                                trackColor = cs.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth().height(7.dp)
+                            )
+                            Text(
+                                "Checklist ${scoreSummary.checklistScorePct}% (Pass ${scoreSummary.passCount} · Attn ${scoreSummary.attnCount} · Fail ${scoreSummary.failCount} · Crit Fails ${scoreSummary.criticalFailCount}) | Electrical ${scoreSummary.electricalChecksPassed}/${scoreSummary.electricalChecksTotal}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                color = cs.onSurface
+                            )
+                            if (scoreSummary.electricalFailures.isNotEmpty()) {
+                                Text(
+                                    "Hold triggers: ${scoreSummary.electricalFailures.joinToString("; ")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.error,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
                     AudCard("Site Survey Details") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(value = clientName, onValueChange = { clientName = it }, label = { Text("Client Name") }, singleLine = true, modifier = Modifier.weight(1f).testTag("audit_client_input"))
@@ -290,27 +545,174 @@ fun SolarAuditLabPane(
                         OutlinedTextField(value = inspectorName, onValueChange = { inspectorName = it }, label = { Text("Inspector / Engineer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
 
-                    AudCard("Checklist (Pass $passCnt • Fail $failCnt)") {
-                        checklist.forEachIndexed { idx, item ->
+                    AudCard("Weighted Checklist (Score ${scoreSummary.checklistScorePct}%)") {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("ALL" to "All (${checklist.size})", "ISSUES" to "Fail/Attn (${scoreSummary.failCount + scoreSummary.attnCount})", "CRITICAL" to "Critical")
+                                .forEach { (key, lbl) ->
+                                    FilterChip(
+                                        selected = checklistFilter == key,
+                                        onClick = { checklistFilter = key },
+                                        label = { Text(lbl, maxLines = 1) },
+                                        modifier = Modifier.testTag("audit_chk_filter_${key.lowercase()}")
+                                    )
+                                }
+                            AssistChip(
+                                onClick = { showAddCheck = !showAddCheck },
+                                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                                label = { Text(if (showAddCheck) "Close" else "Add Item", maxLines = 1) },
+                                modifier = Modifier.testTag("audit_add_check_btn")
+                            )
+                            AssistChip(
+                                onClick = {
+                                    checklist = checklist.map { it.copy(status = AuditCheckStatus.PASS) }
+                                    statusMsg = "Marked all checklist items Pass."
+                                },
+                                label = { Text("All Pass", maxLines = 1) },
+                                modifier = Modifier.testTag("audit_mark_all_pass_btn")
+                            )
+                        }
+
+                        if (showAddCheck) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = cs.surface,
+                                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth().testTag("audit_add_check_card")
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Add Custom Audit Check", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    OutlinedTextField(
+                                        value = newChkSection,
+                                        onValueChange = { newChkSection = it },
+                                        label = { Text("Section") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = newChkTitle,
+                                        onValueChange = { newChkTitle = it },
+                                        label = { Text("Inspection Requirement") },
+                                        placeholder = { Text("e.g., Inverter clearance >= 500mm verified") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth().testTag("audit_new_check_title")
+                                    )
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Weight:", style = MaterialTheme.typography.labelSmall)
+                                        listOf(1 to "1× Minor", 2 to "2× Std", 3 to "3× High").forEach { (w, lbl) ->
+                                            FilterChip(
+                                                selected = newChkWeight == w,
+                                                onClick = { newChkWeight = w },
+                                                label = { Text(lbl, maxLines = 1) }
+                                            )
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Safety Critical (Fail triggers HOLD)", style = MaterialTheme.typography.labelSmall)
+                                        Switch(checked = newChkCritical, onCheckedChange = { newChkCritical = it })
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = { showAddCheck = false }) { Text("Cancel") }
+                                        Spacer(Modifier.width(6.dp))
+                                        Button(
+                                            onClick = {
+                                                if (newChkTitle.isNotBlank()) {
+                                                    checklist = checklist + AuditCheckItem(
+                                                        id = "c_${UUID.randomUUID().toString().take(6)}",
+                                                        section = newChkSection.trim().ifBlank { "Custom" },
+                                                        title = newChkTitle.trim(),
+                                                        status = AuditCheckStatus.PASS,
+                                                        weight = newChkWeight,
+                                                        critical = newChkCritical
+                                                    )
+                                                    newChkTitle = ""
+                                                    showAddCheck = false
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("audit_confirm_add_check_btn")
+                                        ) { Text("Add Check") }
+                                    }
+                                }
+                            }
+                        }
+
+                        val visibleChecklist = checklist.filter { item ->
+                            when (checklistFilter) {
+                                "ISSUES" -> item.status == AuditCheckStatus.FAIL || item.status == AuditCheckStatus.ATTENTION
+                                "CRITICAL" -> item.critical
+                                else -> true
+                            }
+                        }
+                        if (visibleChecklist.isEmpty()) {
+                            Text(
+                                "No items match this filter.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                        visibleChecklist.forEachIndexed { visIdx, item ->
+                            val idx = checklist.indexOfFirst { it.id == item.id }.coerceAtLeast(0)
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "${item.section}: ${item.title}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${item.section}: ${item.title}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        if (item.critical) "CRIT·${item.weight}×" else "Wt ${item.weight}×",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        color = if (item.critical) cs.error else cs.onSurfaceVariant,
+                                        fontWeight = if (item.critical) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     AuditCheckStatus.entries.forEach { st ->
                                         FilterChip(
                                             selected = item.status == st,
                                             onClick = {
                                                 checklist = checklist.toMutableList().apply { set(idx, item.copy(status = st)) }
+                                                if (st == AuditCheckStatus.FAIL || st == AuditCheckStatus.ATTENTION) {
+                                                    expandedNoteId = item.id
+                                                }
                                             },
                                             label = { Text(st.label, maxLines = 1) },
                                             modifier = Modifier.testTag("audit_chk_${item.id}_${st.name.lowercase()}")
                                         )
                                     }
+                                    TextButton(
+                                        onClick = { expandedNoteId = if (expandedNoteId == item.id) null else item.id },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Text(if (item.note.isNotBlank()) "Note*" else "Note", maxLines = 1)
+                                    }
                                 }
-                                if (idx < checklist.lastIndex) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                                if (expandedNoteId == item.id || item.note.isNotBlank()) {
+                                    OutlinedTextField(
+                                        value = item.note,
+                                        onValueChange = { noteVal ->
+                                            checklist = checklist.toMutableList().apply { set(idx, item.copy(note = noteVal)) }
+                                        },
+                                        label = { Text("Defect / Verification Note") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth().testTag("audit_chk_note_${item.id}")
+                                    )
+                                }
+                                if (visIdx < visibleChecklist.lastIndex) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                             }
                         }
                     }

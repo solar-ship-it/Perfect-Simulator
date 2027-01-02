@@ -216,7 +216,7 @@ fun QuickComponentPalettePanel(
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = JetBrainsMonoFontFamily,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     DropdownMenu(
@@ -335,7 +335,7 @@ fun QuickComponentPalettePanel(
                             text = "All Parts",
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     modifier = Modifier.testTag("palette_family_all")
@@ -353,7 +353,7 @@ fun QuickComponentPalettePanel(
                                 text = "${family.shortCode} · ${family.label} ($count)",
                                 style = MaterialTheme.typography.labelSmall,
                                 maxLines = 1,
-                                softWrap = false
+                                overflow = TextOverflow.Ellipsis
                             )
                         },
                         modifier = Modifier.testTag("palette_family_${family.name.lowercase()}")
@@ -377,7 +377,7 @@ fun QuickComponentPalettePanel(
                     Text(
                         text = "All ($allMatchingCount)",
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
                 },
                 modifier = Modifier.testTag("palette_cat_all")
@@ -399,7 +399,7 @@ fun QuickComponentPalettePanel(
                         Text(
                             text = "${cat.code}. ${cat.displayName} ($count)",
                             maxLines = 1,
-                            softWrap = false
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     modifier = Modifier.testTag("palette_cat_${cat.code}")
@@ -472,7 +472,7 @@ fun QuickComponentPalettePanel(
                                         text = "${cat.code} · ${cat.displayName} ($count)",
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
-                                        softWrap = false
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 modifier = Modifier.testTag("palette_grid_cat_${cat.code}")
@@ -509,7 +509,7 @@ fun QuickComponentPalettePanel(
                                         text = lvl.badge,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
-                                        softWrap = false
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 modifier = Modifier.testTag("palette_sim_${lvl.name}")
@@ -544,7 +544,7 @@ fun QuickComponentPalettePanel(
                                     text = "ON/OFF Switchable",
                                     style = MaterialTheme.typography.labelSmall,
                                     maxLines = 1,
-                                    softWrap = false
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             modifier = Modifier.testTag("palette_filter_switchable")
@@ -558,7 +558,7 @@ fun QuickComponentPalettePanel(
                                         text = pinFilter.label,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
-                                        softWrap = false
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 },
                                 modifier = Modifier.testTag("palette_pins_${pinFilter.name}")

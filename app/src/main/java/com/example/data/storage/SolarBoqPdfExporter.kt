@@ -104,11 +104,14 @@ object SolarBoqPdfExporter {
         var canvas = page.canvas
 
         fun drawFooter() {
+            CompanyBrandingStore.drawPdfWatermark(canvas, pageW.toFloat(), pageH.toFloat(), branding, logoBitmap)
             canvas.drawLine(margin, footerTop, pageW - margin, footerTop, linePaint)
-            val footerLeft = branding?.companyName?.takeIf { it.isNotBlank() }?.let {
-                "$it • Turnkey Solar PV Proposal"
-            } ?: "Perfect Simulator v${BuildConfig.VERSION_NAME} • Turnkey Solar PV Proposal"
-            canvas.drawText(footerLeft.take(78), margin, footerTop + 14f, mutedPaint)
+            val footerLeft = CompanyBrandingStore.resolveFooterText(
+                branding = branding,
+                defaultDocTitle = "Turnkey Solar PV Proposal",
+                fallbackAppLabel = "Perfect Simulator v${BuildConfig.VERSION_NAME}"
+            )
+            canvas.drawText(footerLeft.take(86), margin, footerTop + 14f, mutedPaint)
             val pn = "Page $pageNum"
             canvas.drawText(pn, pageW - margin - mutedPaint.measureText(pn), footerTop + 14f, mutedPaint)
         }
@@ -261,8 +264,8 @@ object SolarBoqPdfExporter {
         totRow("GRAND TOTAL", meta.currency.formatAmount(summary.grandTotal), isGrand = true)
         totRow("Est. Annual Savings", "${meta.currency.formatAmount(summary.estAnnualSavings)}/yr")
 
-        y += 136f
-        if (y + 70f > bodyBottom) y = newPage()
+        y += 134f
+        if (y + 125f > bodyBottom) y = newPage()
 
         // Terms & Signature
         canvas.drawText("NOTES & COMPLIANCE", margin, y, sectionPaint)
@@ -272,11 +275,18 @@ object SolarBoqPdfExporter {
             y += 11f
             canvas.drawText(meta.notes.drop(105).take(105), margin, y, mutedPaint)
         }
-        y += 38f
-        canvas.drawLine(margin, y, margin + 170f, y, linePaint)
-        canvas.drawText("Prepared By (EPC Engineer)", margin, y + 12f, mutedPaint)
-        canvas.drawLine(pageW - margin - 170f, y, pageW - margin, y, linePaint)
-        canvas.drawText("Client Acceptance & Date", pageW - margin - 170f, y + 12f, mutedPaint)
+        y += 16f
+        CompanyBrandingStore.drawSignatureAcceptanceBlock(
+            canvas = canvas,
+            x = margin,
+            y = y,
+            width = contentW,
+            engineerName = "",
+            clientName = meta.clientName,
+            dateStr = today,
+            branding = branding,
+            accentColor = primary
+        )
 
         drawFooter()
         doc.finishPage(page)

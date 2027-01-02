@@ -12,6 +12,8 @@ data class BessDispatchInput(
     val gridTariffOffPeakBdt: Double = 8.5,
     val gridTariffPeakBdt: Double = 14.5,
     val exportTariffBdt: Double = 7.0,
+    val demandChargePerKwBdt: Double = 70.0,
+    val batteryCapexPerKwhBdt: Double = 18500.0,
     val minSocPercent: Double = 15.0,
     val maxSocPercent: Double = 95.0,
     val roundTripEfficiencyPct: Double = 92.0
@@ -37,8 +39,11 @@ data class BessDispatchResult(
     val dailyBatteryThroughputKwh: Double,
     val monthlyBillWithoutBessBdt: Double,
     val monthlyBillWithBessBdt: Double,
+    val demandChargeSavingsBdt: Double,
     val monthlySavingsBdt: Double,
     val annualSavingsBdt: Double,
+    val estCapexBdt: Double,
+    val simplePaybackYears: Double,
     val warnings: List<String>
 )
 
@@ -117,7 +122,7 @@ object BessDispatchEngine {
                 // Charge from excess solar
                 val excessSolarKw = -netLoad
                 val maxChargeKw = min(maxPcs, (battCap * (maxSoc / 100.0) - currentEnergyKwh) / sqrtRte)
-                bessPowerKw = -min(excessSolarKw, maxChargeKw).coerceAtMost(0.0)
+                bessPowerKw = -min(excessSolarKw, maxChargeKw).coerceAtLeast(0.0)
                 if (bessPowerKw < -1.0) {
                     action = "CHARGE"
                     currentEnergyKwh += (-bessPowerKw * sqrtRte)
@@ -159,28 +164,33 @@ object BessDispatchEngine {
         }
 
         // Monthly bill calculation (30 days)
-        // Assume 8 peak hours per day (17:00-01:00 or similar), rest off-peak
         val dailyImport = totalGridImportKwh
         val dailyExport = totalGridExportKwh
-        val peakImportFraction = 0.35 // 35% during peak tariff hours
+        val peakImportFraction = 0.35
         val offPeakImportFraction = 0.65
 
         val monthlyImportKwh = dailyImport * 30.0
         val monthlyExportKwh = dailyExport * 30.0
+        val demandReductionKw = max(0.0, maxGridBefore - maxGridAfter)
+        val demandChargePerKw = input.demandChargePerKwBdt.coerceAtLeast(0.0)
 
         val billWithoutBess = (monthlyImportKwh * offPeakImportFraction * input.gridTariffOffPeakBdt) +
-            (monthlyImportKwh * peakImportFraction * input.gridTariffPeakBdt) -
+            (monthlyImportKwh * peakImportFraction * input.gridTariffPeakBdt) +
+            (maxGridBefore * demandChargePerKw) -
             (monthlyExportKwh * input.exportTariffBdt)
 
-        // With BESS, peak import is reduced significantly via peak shaving
-        val reducedPeakImportFraction = 0.10 // shaved peak
+        val reducedPeakImportFraction = 0.10
         val reducedOffPeakImportFraction = 0.90
         val billWithBess = (monthlyImportKwh * reducedOffPeakImportFraction * input.gridTariffOffPeakBdt) +
-            (monthlyImportKwh * reducedPeakImportFraction * input.gridTariffPeakBdt) -
+            (monthlyImportKwh * reducedPeakImportFraction * input.gridTariffPeakBdt) +
+            (maxGridAfter * demandChargePerKw) -
             (monthlyExportKwh * input.exportTariffBdt)
 
+        val demandSavings = demandReductionKw * demandChargePerKw
         val monthlySavings = max(0.0, billWithoutBess - billWithBess)
         val annualSavings = monthlySavings * 12.0
+        val estCapex = battCap * input.batteryCapexPerKwhBdt.coerceAtLeast(1000.0)
+        val paybackYears = if (annualSavings > 0.0) estCapex / annualSavings else 0.0
 
         val warnings = mutableListOf<String>()
         if (maxGridAfter > input.peakShavingLimitKw * 1.1) {
@@ -194,7 +204,7 @@ object BessDispatchEngine {
             hourlyRecords = records,
             maxGridDemandBeforeKw = maxGridBefore,
             maxGridDemandAfterKw = maxGridAfter,
-            peakShavingReductionKw = max(0.0, maxGridBefore - maxGridAfter),
+            peakShavingReductionKw = demandReductionKw,
             dailySolarKwh = TotalEnergySummary(
                 totalSolarKwh = totalSolarKwh,
                 totalLoadKwh = totalLoadKwh,
@@ -204,8 +214,11 @@ object BessDispatchEngine {
             dailyBatteryThroughputKwh = totalThroughputKwh,
             monthlyBillWithoutBessBdt = billWithoutBess,
             monthlyBillWithBessBdt = billWithBess,
+            demandChargeSavingsBdt = demandSavings,
             monthlySavingsBdt = monthlySavings,
             annualSavingsBdt = annualSavings,
+            estCapexBdt = estCapex,
+            simplePaybackYears = paybackYears,
             warnings = warnings
         )
     }

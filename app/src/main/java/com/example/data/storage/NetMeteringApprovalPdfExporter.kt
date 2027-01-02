@@ -72,31 +72,48 @@ object NetMeteringApprovalPdfExporter {
         val rightM = pageW - 36f
 
         // Header
-        canvas.drawRect(leftM, y, rightM, y + 65f, pHeaderBg)
-        canvas.drawRect(leftM, y, rightM, y + 65f, pBorder)
-        
-        logoBitmap?.let { bmp ->
-            val scaled = Bitmap.createScaledBitmap(bmp, 42, 42, true)
-            canvas.drawBitmap(scaled, leftM + 12f, y + 12f, null)
+        canvas.drawRect(leftM, y, rightM, y + 68f, pHeaderBg)
+        canvas.drawRect(leftM, y, rightM, y + 68f, pBorder)
+
+        val textX = if (logoBitmap != null && logoBitmap.width > 0 && logoBitmap.height > 0) {
+            runCatching {
+                val scaled = Bitmap.createScaledBitmap(logoBitmap, 44, 44, true)
+                canvas.drawBitmap(scaled, leftM + 12f, y + 12f, null)
+            }
+            leftM + 66f
+        } else {
+            leftM + 14f
         }
 
-        canvas.drawText("APPLICATION FOR ROOFTOP SOLAR NET-METERING", leftM + 64f, y + 24f, pTitle)
-        canvas.drawText("Compliant with SREDA Guidelines & Bangladesh Electricity Grid Code (BDS IEC 61727)", leftM + 64f, y + 42f, pSubtitle)
-        canvas.drawText("Submitted to: ${meta.utilityProvider}", leftM + 64f, y + 56f, pSubtitle)
+        val epcTitle = branding?.displayTitle("APPLICATION FOR ROOFTOP SOLAR NET-METERING")
+            ?: "APPLICATION FOR ROOFTOP SOLAR NET-METERING"
+        if (branding?.hasBrandText == true) {
+            canvas.drawText(epcTitle.take(44), textX, y + 20f, pTitle.apply { textSize = 14f })
+            canvas.drawText("APPLICATION FOR ROOFTOP SOLAR NET-METERING (SREDA / IEC 61727)", textX, y + 36f, pBold.apply { textSize = 9.5f })
+            canvas.drawText("Submitted to: ${meta.utilityProvider.take(46)}", textX, y + 52f, pSubtitle)
+            pTitle.textSize = 16f
+            pBold.textSize = 12f
+        } else {
+            canvas.drawText("APPLICATION FOR ROOFTOP SOLAR NET-METERING", textX, y + 24f, pTitle)
+            canvas.drawText("Compliant with SREDA Guidelines & Bangladesh Electricity Grid Code (BDS IEC 61727)", textX, y + 42f, pSubtitle)
+            canvas.drawText("Submitted to: ${meta.utilityProvider.take(48)}", textX, y + 56f, pSubtitle)
+        }
 
-        y += 80f
+        y += 82f
 
         fun drawSection(title: String, rows: List<Pair<String, String>>) {
             canvas.drawRect(leftM, y, rightM, y + 22f, pHeaderBg)
-            canvas.drawText(title, leftM + 8f, y + 15f, pBold)
+            canvas.drawText(title, leftM + 8f, y + 15f, pBold.apply { textSize = 10.5f })
             y += 24f
 
             rows.forEach { (label, value) ->
                 canvas.drawRect(leftM, y, rightM, y + 20f, pBorder)
-                canvas.drawText(label, leftM + 8f, y + 14f, pText)
-                canvas.drawText(value, leftM + 210f, y + 14f, pBold)
+                canvas.drawText(label, leftM + 8f, y + 14f, pText.apply { textSize = 10f })
+                canvas.drawText(value.take(46), leftM + 195f, y + 14f, pBold.apply { textSize = 10.2f })
                 y += 20f
             }
+            pBold.textSize = 12f
+            pText.textSize = 11f
             y += 10f
         }
 
@@ -108,9 +125,12 @@ object NetMeteringApprovalPdfExporter {
             "Serving Substation:" to meta.substationName
         ))
 
+        val pctOfTx = if (meta.transformerCapacityKva > 0.0) {
+            String.format(Locale.US, "%.1f%% of TX", meta.solarCapacityKwp / meta.transformerCapacityKva * 100.0)
+        } else "N/A"
         drawSection("2. TECHNICAL SIZING & ELECTRICAL PARAMETERS", listOf(
             "Transformer Capacity:" to "${String.format(Locale.US, "%.0f", meta.transformerCapacityKva)} kVA (Dyn11)",
-            "Solar PV Capacity:" to "${String.format(Locale.US, "%.0f", meta.solarCapacityKwp)} kWp (${String.format(Locale.US, "%.1f", meta.solarCapacityKwp / meta.transformerCapacityKva * 100.0)}% of TX)",
+            "Solar PV Capacity:" to "${String.format(Locale.US, "%.1f", meta.solarCapacityKwp)} kWp ($pctOfTx)",
             "Inverter Equipment:" to meta.inverterBrandModel,
             "PV Module Specs:" to meta.panelBrandModel,
             "Anti-Islanding Safety:" to "IEC 62116 Certified (< 2.0s trip time)"
@@ -123,16 +143,34 @@ object NetMeteringApprovalPdfExporter {
             "Statutory Compliance:" to "SREDA Enlisted & BDS IEC 61439 Standard"
         ))
 
-        y += 10f
-        canvas.drawText("Declaration: I/We hereby declare that the information provided is correct and the solar system complies with all SREDA net-metering safety standards.", leftM, y, pSubtitle)
-        y += 40f
+        y += 8f
+        canvas.drawText(
+            "Declaration: I/We hereby declare that the solar PV interconnection complies with all SREDA & Utility Net-Metering safety standards.",
+            leftM, y, pSubtitle.apply { textSize = 8.6f }
+        )
+        y += 16f
 
-        // Signatures
-        canvas.drawLine(leftM, y, leftM + 180f, y, pBorder)
-        canvas.drawLine(rightM - 180f, y, rightM, y, pBorder)
-        y += 15f
-        canvas.drawText("Signature of Consumer / Applicant", leftM, y, pText)
-        canvas.drawText("Authorized Signature of EPC Engineer", rightM - 180f, y, pText)
+        CompanyBrandingStore.drawSignatureAcceptanceBlock(
+            canvas = canvas,
+            x = leftM,
+            y = y,
+            width = rightM - leftM,
+            engineerName = meta.engineerName,
+            clientName = meta.applicantName,
+            dateStr = meta.applicationDate,
+            branding = branding,
+            accentColor = Color.rgb(30, 58, 138)
+        )
+
+        CompanyBrandingStore.drawPdfWatermark(canvas, pageW.toFloat(), pageH.toFloat(), branding, logoBitmap)
+        val fy = pageH - 22f
+        canvas.drawLine(leftM, fy - 10f, rightM, fy - 10f, pBorder)
+        val footerText = CompanyBrandingStore.resolveFooterText(
+            branding = branding,
+            defaultDocTitle = "Net-Metering Application • ${meta.utilityProvider}",
+            fallbackAppLabel = "Perfect Simulator"
+        )
+        canvas.drawText(footerText.take(90), leftM, fy, pSubtitle.apply { textSize = 7.8f })
 
         doc.finishPage(page)
 
